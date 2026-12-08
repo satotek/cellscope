@@ -10,6 +10,7 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.content.pm.ServiceInfo
+import dev.satotek.cellscope.data.model.SignalThresholds
 import android.content.res.Configuration
 import android.os.Build
 import android.os.IBinder
@@ -69,6 +70,7 @@ class MonitorService : Service() {
         val monitoring: Boolean,
         val overlayEnabled: Boolean,
         val metric: StatusBarMetric,
+        val thresholds: SignalThresholds,
     )
 
     private data class PostedKey(
@@ -90,6 +92,9 @@ class MonitorService : Service() {
             monitoring = getString(R.string.notif_monitoring),
             hud = getString(R.string.overlay_running),
             waiting = getString(R.string.notif_waiting),
+            good = getString(R.string.quality_good),
+            fair = getString(R.string.quality_fair),
+            poor = getString(R.string.quality_poor),
         )
         ensureChannel()
         running = true
@@ -110,6 +115,7 @@ class MonitorService : Service() {
                 vm.backgroundMonitoring,
                 vm.overlayEnabled,
                 vm.statusBarMetric,
+                vm.appearance,
             ) { values ->
                 ServiceInputs(
                     snapshot = values[0] as Snapshot,
@@ -118,6 +124,7 @@ class MonitorService : Service() {
                     monitoring = values[3] as Boolean,
                     overlayEnabled = values[4] as Boolean,
                     metric = values[5] as StatusBarMetric,
+                    thresholds = (values[6] as dev.satotek.cellscope.ui.theme.Appearance).thresholds,
                 )
             }.collect { inputs ->
                 applyInputs(inputs, forceStartForeground = false)
@@ -189,6 +196,7 @@ class MonitorService : Service() {
         monitoring = vm.backgroundMonitoring.value,
         overlayEnabled = vm.overlayEnabled.value,
         metric = vm.statusBarMetric.value,
+        thresholds = vm.appearance.value.thresholds,
     )
 
     /** Returns true while the service remains active; false when it has stopped itself. */
@@ -223,6 +231,7 @@ class MonitorService : Service() {
             monitoring = inputs.monitoring,
             metric = inputs.metric,
             labels = labels,
+            thresholds = inputs.thresholds,
         )
 
         val canPromote = Build.VERSION.SDK_INT >= Build.VERSION_CODES.BAKLAVA &&
@@ -379,6 +388,7 @@ class MonitorService : Service() {
         val builder = NotificationCompat.Builder(this, CHANNEL_ID)
             .setContentTitle(content.title)
             .setContentText(content.text)
+            .setSubText(content.subText)
             .setContentIntent(openIntent)
             .setDeleteIntent(dismissedIntent)
             .setOngoing(true)
@@ -388,6 +398,11 @@ class MonitorService : Service() {
             .setRequestPromotedOngoing(requestPromoted)
             .addAction(0, getString(stopLabelRes), stopIntent)
             .addAction(0, getString(R.string.notif_action_open), openIntent)
+
+        content.badge?.let { builder.setLargeIcon(iconRenderer.renderBadge(it)) }
+        // A meter reads faster than a number: where the needle sits between the poor, fair and good
+        // bands. ProgressStyle exists from Android 16; earlier versions keep the plain layout.
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.BAKLAVA) content.meter?.let { builder.setStyle(meterStyle(it)) }
 
         if (content.recordingStartedAtMs != null) {
             // Native chronometer ticks elapsed recording time in SystemUI without waking the app.
@@ -412,6 +427,20 @@ class MonitorService : Service() {
         }
 
         return builder.build()
+    }
+
+    private fun meterStyle(m: MeterSpec): NotificationCompat.ProgressStyle {
+        val t = m.thresholds
+        val min = MeterSpec.MIN_DBM
+        return NotificationCompat.ProgressStyle()
+            // Keep each band its own colour instead of tinting everything up to the needle.
+            .setStyledByProgress(false)
+            .setProgressSegments(listOf(
+                NotificationCompat.ProgressStyle.Segment(t.rsrpFair - min).setColor(QualityColors.POOR),
+                NotificationCompat.ProgressStyle.Segment(t.rsrpGood - t.rsrpFair).setColor(QualityColors.FAIR),
+                NotificationCompat.ProgressStyle.Segment(MeterSpec.MAX_DBM - t.rsrpGood).setColor(QualityColors.GOOD),
+            ))
+            .setProgress(m.rsrp - min)
     }
 
     private fun hasLocationPermission(): Boolean =

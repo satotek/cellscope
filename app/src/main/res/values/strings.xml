@@ -416,6 +416,9 @@
     <string name="notif_recording">Recording</string>
     <string name="notif_monitoring">Monitoring</string>
     <string name="notif_waiting">Waiting for signal</string>
+    <string name="quality_good">Good</string>
+    <string name="quality_fair">Fair</string>
+    <string name="quality_poor">Poor</string>
     <string name="notif_action_stop_recording">Stop recording</string>
     <string name="notif_action_stop_monitoring">Stop</string>
     <string name="notif_action_close_hud">Close HUD</string>

@@ -2,6 +2,7 @@ package dev.satotek.cellscope.monitor
 
 import android.content.Context
 import android.graphics.Bitmap
+import dev.satotek.cellscope.data.model.SignalQuality
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
@@ -74,7 +75,37 @@ class StatusBarIconRenderer(private val context: Context) {
 
     companion object {
         private const val ICON_SIZE_DP = 24f
+        private const val BADGE_SIZE_DP = 48f
         private const val MIN_SIZE_PX = 48
         private const val MAX_SIZE_PX = 128
     }
+
+    /**
+     * The RAT as a filled disc in its quality colour, used as the large icon. Unlike the status-bar
+     * icon it keeps its colour, so the verdict is visible before the text is read.
+     */
+    fun renderBadge(spec: BadgeSpec): Bitmap {
+        val sizePx = (BADGE_SIZE_DP * context.resources.displayMetrics.density).roundToInt()
+        val bitmap = Bitmap.createBitmap(sizePx, sizePx, Bitmap.Config.ARGB_8888)
+        val canvas = Canvas(bitmap)
+        val r = sizePx / 2f
+        canvas.drawCircle(r, r, r, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = QualityColors.of(spec.quality) })
+        val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = QualityColors.ON_BADGE
+            textAlign = Paint.Align.CENTER
+            this.typeface = this@StatusBarIconRenderer.typeface
+        }
+        drawFitted(canvas, paint, spec.rat, r, topY = 0f, bandHeight = sizePx.toFloat(), initialSize = sizePx * 0.42f, maxWidth = sizePx * 0.7f)
+        return bitmap
+    }
+}
+
+/** The dark-theme signal colours (see Palette), fixed here because notifications have no Compose theme. */
+internal object QualityColors {
+    const val GOOD = 0xFF3DDC97.toInt()
+    const val FAIR = 0xFFFFC857.toInt()
+    const val POOR = 0xFFFF6B6B.toInt()
+    const val UNKNOWN = 0xFF9E9E9E.toInt()
+    const val ON_BADGE = 0xFF04110B.toInt()
+    fun of(q: SignalQuality?) = when (q) { SignalQuality.GOOD -> GOOD; SignalQuality.FAIR -> FAIR; SignalQuality.POOR -> POOR; null -> UNKNOWN }
 }

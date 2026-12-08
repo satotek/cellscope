@@ -399,6 +399,9 @@
     <string name="notif_recording">記録中</string>
     <string name="notif_monitoring">計測中</string>
     <string name="notif_waiting">電波を取得中</string>
+    <string name="quality_good">良好</string>
+    <string name="quality_fair">可</string>
+    <string name="quality_poor">不良</string>
     <string name="notif_action_stop_recording">記録を停止</string>
     <string name="notif_action_stop_monitoring">停止</string>
     <string name="notif_action_close_hud">HUDを閉じる</string>

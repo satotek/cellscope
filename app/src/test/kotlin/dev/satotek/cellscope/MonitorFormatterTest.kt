@@ -5,6 +5,10 @@ import dev.satotek.cellscope.data.model.Rat
 import dev.satotek.cellscope.data.model.Snapshot
 import dev.satotek.cellscope.monitor.MonitorFormatter
 import dev.satotek.cellscope.monitor.MonitorLabels
+import dev.satotek.cellscope.monitor.BadgeSpec
+import dev.satotek.cellscope.monitor.MeterSpec
+import dev.satotek.cellscope.data.model.SignalQuality
+import dev.satotek.cellscope.data.model.SignalThresholds
 import dev.satotek.cellscope.monitor.StatusBarIconSpec
 import dev.satotek.cellscope.monitor.StatusBarMetric
 import dev.satotek.cellscope.monitor.StopAction
@@ -22,6 +26,9 @@ class MonitorFormatterTest {
         monitoring = "Monitoring",
         hud = "HUD",
         waiting = "Waiting for signal",
+        good = "Good",
+        fair = "Fair",
+        poor = "Poor",
     )
 
     private fun cell(
@@ -82,8 +89,11 @@ class MonitorFormatterTest {
             labels = labels,
         )
 
-        assertEquals("5G NR n78 · −95 dBm", out.title)
-        assertEquals("PCI 123 · Recording", out.text)
+        assertEquals("n78 · −95 dBm Fair", out.title)
+        assertEquals("PCI 123 · SINR 15 dB", out.text)
+        assertEquals("Recording", out.subText)
+        assertEquals(BadgeSpec("5G", SignalQuality.FAIR), out.badge)
+        assertEquals(MeterSpec(-95, SignalThresholds.STANDARD), out.meter)
         assertEquals("5G −95", out.shortCriticalText)
         assertEquals(StatusBarIconSpec("5G", "−95"), out.iconSpec)
         assertEquals(1_700_000_000_000L, out.recordingStartedAtMs)
@@ -145,7 +155,9 @@ class MonitorFormatterTest {
 
         val ratRsrp = MonitorFormatter.format(bare, false, null, true, StatusBarMetric.RAT_RSRP, labels)
         assertEquals("WCDMA", ratRsrp.title)
-        assertEquals("Monitoring", ratRsrp.text)
+        assertEquals("SINR 15 dB", ratRsrp.text)
+        assertEquals("Monitoring", ratRsrp.subText)
+        assertNull(ratRsrp.meter)
         assertEquals("3G", ratRsrp.shortCriticalText)
         assertEquals(StatusBarIconSpec("3G"), ratRsrp.iconSpec)
 
@@ -166,8 +178,9 @@ class MonitorFormatterTest {
             labels = labels,
         )
 
-        assertEquals("5G NR n78 · −92 dBm", out.title)
-        assertEquals("PCI 10 · HUD", out.text)
+        assertEquals("n78 · −92 dBm Fair", out.title)
+        assertEquals("PCI 10 · SINR 15 dB", out.text)
+        assertEquals("HUD", out.subText)
         assertNull(out.shortCriticalText)
         assertNull(out.iconSpec)
         assertFalse(out.requestLiveUpdate)
@@ -186,7 +199,8 @@ class MonitorFormatterTest {
         )
 
         assertEquals("CellScope", out.title)
-        assertEquals("Recording · Waiting for signal", out.text)
+        assertEquals("Waiting for signal", out.text)
+        assertNull(out.badge)
         assertNull(out.shortCriticalText)
         assertNull(out.iconSpec)
         assertTrue(out.requestLiveUpdate)
@@ -200,5 +214,19 @@ class MonitorFormatterTest {
         val a = MonitorFormatter.format(first, true, 5000L, false, StatusBarMetric.RAT_RSRP, labels)
         val b = MonitorFormatter.format(second, true, 5000L, false, StatusBarMetric.RAT_RSRP, labels)
         assertEquals(a, b)
+    }
+
+    @Test
+    fun titleCarriesOperatorAndBodyOnlyReportedValues() {
+        val c = cell(Rat.NR, listOf(78), -85, 7).copy(sinr = 18)
+        val snap = Snapshot(
+            cells = listOf(c),
+            network = dev.satotek.cellscope.data.model.NetworkState(operatorName = "docomo"),
+            history = listOf(dev.satotek.cellscope.data.model.SignalSample(t = 0L, rat = Rat.NR, band = "n78", pci = 7, rsrp = -85, rsrq = null, sinr = 18, rxBps = 45_200_000L)),
+        )
+        val out = MonitorFormatter.format(snap, false, null, true, StatusBarMetric.RAT_RSRP, labels, SignalThresholds.STRICT)
+        assertEquals("docomo · n78 · −85 dBm Fair", out.title)
+        assertEquals("PCI 7 · SINR 18 dB · ↓ 45.2 Mbps", out.text)
+        assertEquals(MeterSpec(-85, SignalThresholds.STRICT), out.meter)
     }
 }

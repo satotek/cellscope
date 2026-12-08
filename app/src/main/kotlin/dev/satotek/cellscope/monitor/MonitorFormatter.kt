@@ -2,6 +2,8 @@ package dev.satotek.cellscope.monitor
 
 import dev.satotek.cellscope.data.model.CellEntry
 import dev.satotek.cellscope.data.model.Rat
+import dev.satotek.cellscope.data.model.SignalQuality
+import dev.satotek.cellscope.data.model.SignalThresholds
 import dev.satotek.cellscope.data.model.Snapshot
 
 /** Primary stop action presented on the ongoing notification. */
@@ -27,7 +29,25 @@ data class MonitorLabels(
     val monitoring: String,
     val hud: String,
     val waiting: String,
+    val good: String,
+    val fair: String,
+    val poor: String,
 )
+
+/** The RAT badge drawn as the notification's large icon, tinted by how good the signal is. */
+data class BadgeSpec(val rat: String, val quality: SignalQuality?)
+
+/**
+ * RSRP placed on a meter whose bands are the active thresholds. Carries the thresholds rather
+ * than finished segments so the formatter stays free of Android types.
+ */
+data class MeterSpec(val rsrp: Int, val thresholds: SignalThresholds) {
+    companion object {
+        /** Outer ends of the meter: the reporting range Android allows for RSRP. */
+        const val MIN_DBM = -140
+        const val MAX_DBM = -44
+    }
+}
 
 /**
  * Snapshot of everything visible in the ongoing notification. Comparing successive values lets
@@ -36,6 +56,9 @@ data class MonitorLabels(
 data class MonitorNotificationContent(
     val title: String,
     val text: String,
+    val subText: String,
+    val badge: BadgeSpec?,
+    val meter: MeterSpec?,
     val shortCriticalText: String?,
     val iconSpec: StatusBarIconSpec?,
     val recordingStartedAtMs: Long?,
@@ -54,11 +77,13 @@ object MonitorFormatter {
         monitoring: Boolean,
         metric: StatusBarMetric,
         labels: MonitorLabels,
+        thresholds: SignalThresholds = SignalThresholds.STANDARD,
     ): MonitorNotificationContent {
         val cell = snapshot.serving
         val sessionActive = recording || monitoring
-        val title = formatTitle(cell, labels.appName)
-        val text = formatBody(cell, recording, monitoring, labels)
+        val quality = cell?.rsrp?.let(thresholds::rsrpQuality)
+        val title = formatTitle(cell, snapshot.network.operatorName, quality, labels)
+        val text = formatBody(cell, snapshot.history.lastOrNull()?.rxBps, recording, monitoring, labels)
         val shortCriticalText = if (sessionActive) formatShortCriticalText(cell, metric) else null
         val iconSpec = if (sessionActive) formatIconSpec(cell, metric) else null
         val stopAction = when {
@@ -69,6 +94,13 @@ object MonitorFormatter {
         return MonitorNotificationContent(
             title = title,
             text = text,
+            subText = when {
+                recording -> labels.recording
+                monitoring -> labels.monitoring
+                else -> labels.hud
+            },
+            badge = cell?.let { BadgeSpec(compactRat(it.rat), quality) },
+            meter = cell?.rsrp?.let { MeterSpec(it.coerceIn(MeterSpec.MIN_DBM, MeterSpec.MAX_DBM), thresholds) },
             shortCriticalText = shortCriticalText,
             iconSpec = iconSpec,
             recordingStartedAtMs = if (recording) recordingStartedAtMs else null,
@@ -88,34 +120,40 @@ object MonitorFormatter {
     /** Uses a true minus sign (U+2212) to match the rest of the UI and stay legible at small sizes. */
     internal fun fmtSigned(value: Int): String = if (value < 0) "−${-value}" else "$value"
 
-    private fun formatTitle(cell: CellEntry?, appName: String): String {
-        if (cell == null) return appName
-        val left = listOfNotNull(
-            cell.rat.label,
-            cell.bandLabel.takeIf { it != "—" },
-        ).joinToString(" ")
-        val right = cell.rsrp?.let { "${fmtSigned(it)} dBm" }
-        return listOfNotNull(left.takeIf { it.isNotEmpty() }, right).joinToString(" · ")
-            .ifEmpty { appName }
+    /** Carrier, band and RSRP with its verdict: what someone glancing at the shade wants first. */
+    private fun formatTitle(cell: CellEntry?, operator: String, quality: SignalQuality?, labels: MonitorLabels): String {
+        if (cell == null) return labels.appName
+        val rsrp = cell.rsrp?.let { v ->
+            val verdict = when (quality) {
+                SignalQuality.GOOD -> labels.good
+                SignalQuality.FAIR -> labels.fair
+                SignalQuality.POOR -> labels.poor
+                null -> null
+            }
+            listOfNotNull("${fmtSigned(v)} dBm", verdict).joinToString(" ")
+        }
+        return listOfNotNull(
+            operator.takeIf { it.isNotBlank() && it != "—" },
+            cell.bandLabel.takeIf { it != "—" } ?: cell.rat.label,
+            rsrp,
+        ).joinToString(" · ").ifEmpty { labels.appName }
     }
 
+    /** The supporting numbers; anything the modem did not report is left out rather than shown as "—". */
     private fun formatBody(
         cell: CellEntry?,
+        rxBps: Long?,
         recording: Boolean,
         monitoring: Boolean,
         labels: MonitorLabels,
     ): String {
-        val mode = when {
-            recording -> labels.recording
-            monitoring -> labels.monitoring
-            else -> labels.hud
-        }
         if (cell == null) {
-            return if (recording || monitoring) "$mode · ${labels.waiting}" else labels.hud
+            return if (recording || monitoring) labels.waiting else labels.hud
         }
         return listOfNotNull(
             cell.pci?.let { "PCI $it" },
-            mode,
+            cell.sinr?.let { "SINR ${fmtSigned(it)} dB" },
+            rxBps?.takeIf { it > 0 }?.let { "↓ ${String.format(java.util.Locale.US, "%.1f", it / 1_000_000.0)} Mbps" },
         ).joinToString(" · ")
     }
 
