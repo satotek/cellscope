@@ -19,7 +19,10 @@ object Pinger {
         val p = ProcessBuilder("/system/bin/ping", "-c", "1", "-W", "1", "-n", host).redirectErrorStream(true).start()
         val out = p.inputStream.bufferedReader().readText()
         if (!p.waitFor(timeoutMs + 800L, TimeUnit.MILLISECONDS)) { p.destroyForcibly(); return -1.0 }
-        Regex("time=([0-9.]+) ms").find(out)?.groupValues?.get(1)?.toDoubleOrNull() ?: -1.0
+        val rtt = Regex("time=([0-9.]+) ms").find(out)?.groupValues?.get(1)?.toDoubleOrNull() ?: return -1.0
+        // A reply cannot take longer than we waited for it. Emulator NAT echoes corrupt
+        // timestamps (time=1555854702434607 ms), so an impossible value falls through to TCP.
+        rtt.takeIf { it <= timeoutMs + 800.0 }
     }.getOrNull()
 
     private fun tcp(host: String, timeoutMs: Int): Double = runCatching {
