@@ -13,12 +13,17 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Check
+import androidx.compose.material.icons.outlined.History
 import androidx.compose.material.icons.outlined.Layers
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledTonalIconButton
@@ -37,6 +42,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -49,6 +55,7 @@ import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -58,22 +65,31 @@ import dev.satotek.cellscope.MainViewModel
 import dev.satotek.cellscope.R
 import dev.satotek.cellscope.data.map.SiteMapGeoJson
 import dev.satotek.cellscope.data.map.TrackColorMapper
+import dev.satotek.cellscope.data.map.TrackDownsampler
 import dev.satotek.cellscope.data.map.TrackLegend
 import dev.satotek.cellscope.data.map.TrackMetric
 import dev.satotek.cellscope.data.map.TrackMetricPalette
 import dev.satotek.cellscope.data.model.Snapshot
 import dev.satotek.cellscope.data.replay.Track
+import dev.satotek.cellscope.data.storage.SessionKind
+import dev.satotek.cellscope.data.storage.SessionRecord
+import dev.satotek.cellscope.data.storage.TrackRangeResult
 import dev.satotek.cellscope.data.visits.SiteLocationEstimator
 import dev.satotek.cellscope.data.visits.SiteSummaries
 import dev.satotek.cellscope.ui.components.Panel
+import dev.satotek.cellscope.ui.components.Tag
 import dev.satotek.cellscope.ui.components.TrackMap
 import dev.satotek.cellscope.ui.theme.LocalSignalThresholds
 import dev.satotek.cellscope.ui.theme.Mono
 import dev.satotek.cellscope.ui.theme.Palette
 import java.util.Locale
 
-/** Windows offered on the map. Longer than the charts' default: the map answers "where", not "when". */
+/** Short live windows backed by in-memory history. */
 private val MapWindows = listOf(5, 15, 60)
+
+private const val PERIOD_MIN = "min"
+private const val PERIOD_TODAY = "today"
+private const val PERIOD_SESSION = "session"
 
 /**
  * The map as a screen of its own: the whole tab is the map, so one finger pans and pinches zoom
@@ -81,23 +97,113 @@ private val MapWindows = listOf(5, 15, 60)
  */
 @Composable
 fun MapScreen(vm: MainViewModel, s: Snapshot) {
+    var periodKind by rememberSaveable { mutableStateOf(PERIOD_MIN) }
     var minutes by rememberSaveable { mutableIntStateOf(MapWindows.last()) }
+    var pickedSessionId by rememberSaveable { mutableLongStateOf(-1L) }
+    var pickedSessionName by rememberSaveable { mutableStateOf("") }
+
     var selectedT by remember { mutableStateOf<Long?>(null) }
     var selectedSiteKey by remember { mutableStateOf<String?>(null) }
     var showLayersSheet by rememberSaveable { mutableStateOf(false) }
+    var showSessionSheet by rememberSaveable { mutableStateOf(false) }
     var overlayHeight by remember { mutableStateOf(0.dp) }
     val density = LocalDensity.current
 
     val metric by vm.mapTrackMetric.collectAsStateWithLifecycle()
     val showSites by vm.mapShowSites.collectAsStateWithLifecycle()
     val showEvents by vm.mapShowEvents.collectAsStateWithLifecycle()
+    val sessions by vm.sessions.collectAsStateWithLifecycle()
+
+    // Database-backed range state for "Today" and picked sessions.
+    var dbRange by remember { mutableStateOf<TrackRangeResult?>(null) }
+    var loadedSession by remember { mutableStateOf<SessionRecord?>(null) }
+    var loadingRange by remember { mutableStateOf(false) }
+
+    LaunchedEffect(periodKind, pickedSessionId, s.sim?.subId) {
+        when (periodKind) {
+            PERIOD_TODAY -> {
+                loadingRange = true
+                loadedSession = null
+                val now = System.currentTimeMillis()
+                val from = TrackDownsampler.startOfDayMs(now)
+                dbRange = runCatching { vm.loadTrackRange(from, now, s.sim?.subId) }.getOrNull()
+                loadingRange = false
+            }
+            PERIOD_SESSION -> {
+                if (pickedSessionId <= 0L) {
+                    dbRange = null
+                    loadedSession = null
+                    loadingRange = false
+                } else {
+                    loadingRange = true
+                    val res = runCatching { vm.loadSessionTrack(pickedSessionId) }.getOrNull()
+                    loadedSession = res?.first
+                    dbRange = res?.second
+                    loadingRange = false
+                }
+            }
+            else -> {
+                dbRange = null
+                loadedSession = null
+                loadingRange = false
+            }
+        }
+    }
 
     val h = s.history
     val windowMs = minutes * 60_000L
     val latest = h.lastOrNull()?.t ?: 0L
-    val vis = remember(h, windowMs) { h.filter { it.t >= latest - windowMs } }
-    val points = remember(vis) { Track.points(vis) }
-    val events = remember(s.events, vis) { s.events.filter { it.t >= (vis.firstOrNull()?.t ?: 0L) } }
+    val liveVis = remember(h, windowMs, periodKind) {
+        if (periodKind == PERIOD_MIN) h.filter { it.t >= latest - windowMs } else emptyList()
+    }
+    val liveEvents = remember(s.events, liveVis, periodKind) {
+        if (periodKind == PERIOD_MIN) s.events.filter { it.t >= (liveVis.firstOrNull()?.t ?: 0L) } else emptyList()
+    }
+
+    // For Today, append newly arrived in-memory fixes after the initial DB query so the track stays live
+    // without re-querying SQLite on every tick.
+    val todayTailSamples = remember(h, dbRange, periodKind) {
+        if (periodKind != PERIOD_TODAY) return@remember emptyList()
+        val cutoff = dbRange?.samples?.lastOrNull()?.t ?: TrackDownsampler.startOfDayMs(System.currentTimeMillis())
+        h.filter { it.t > cutoff && it.lat?.isFinite() == true && it.lon?.isFinite() == true }
+    }
+    val todayTailEvents = remember(s.events, dbRange, periodKind) {
+        if (periodKind != PERIOD_TODAY) return@remember emptyList()
+        val cutoff = dbRange?.samples?.lastOrNull()?.t ?: TrackDownsampler.startOfDayMs(System.currentTimeMillis())
+        s.events.filter { it.t > cutoff }
+    }
+
+    val activeSamples = remember(periodKind, liveVis, dbRange, todayTailSamples) {
+        when (periodKind) {
+            PERIOD_MIN -> liveVis
+            PERIOD_TODAY -> dbRange?.samples.orEmpty() + todayTailSamples
+            PERIOD_SESSION -> dbRange?.samples.orEmpty()
+            else -> liveVis
+        }
+    }
+    val activeEvents = remember(periodKind, liveEvents, dbRange, todayTailEvents) {
+        when (periodKind) {
+            PERIOD_MIN -> liveEvents
+            PERIOD_TODAY -> dbRange?.events.orEmpty() + todayTailEvents
+            PERIOD_SESSION -> dbRange?.events.orEmpty()
+            else -> liveEvents
+        }
+    }
+    val points = remember(periodKind, liveVis, dbRange, todayTailSamples) {
+        when (periodKind) {
+            PERIOD_MIN -> Track.points(liveVis)
+            PERIOD_TODAY -> dbRange?.points.orEmpty() + Track.points(todayTailSamples)
+            PERIOD_SESSION -> dbRange?.points.orEmpty()
+            else -> Track.points(liveVis)
+        }
+    }
+
+    val isLiveRange = when (periodKind) {
+        PERIOD_MIN, PERIOD_TODAY -> true
+        PERIOD_SESSION -> loadedSession?.active == true
+        else -> true
+    }
+    val startFollowing = periodKind == PERIOD_MIN
 
     val visited by vm.visitedCells.collectAsStateWithLifecycle()
     val rawSites by vm.visitedSites.collectAsStateWithLifecycle()
@@ -138,33 +244,37 @@ fun MapScreen(vm: MainViewModel, s: Snapshot) {
         TrackColorMapper.legend(points, metric, thresholds, metricPalette)
     }
 
+    val mapResetKey = remember(s.sim?.subId, periodKind, minutes, pickedSessionId) {
+        Triple(s.sim?.subId, periodKind, if (periodKind == PERIOD_MIN) minutes.toLong() else pickedSessionId)
+    }
+
     Box(Modifier.fillMaxSize()) {
         TrackMap(
-            points, events, selectedT,
+            points, activeEvents, selectedT,
             onSelect = {
                 selectedSiteKey = null
                 selectedT = it
             },
             modifier = Modifier.fillMaxSize(),
-            resetKey = s.sim?.subId to minutes,
-            live = true,
+            resetKey = mapResetKey,
+            live = isLiveRange,
             panWithOneFinger = true,
             topInset = overlayHeight,
-            startFollowing = true,
+            startFollowing = startFollowing,
             metric = metric,
             showEvents = showEvents,
-            liveSpeedMps = s.locationSpeedMps,
-            liveBearing = s.locationBearing,
-            liveHasBearing = s.locationHasBearing,
-            servingSite = servingSite,
-            servingPosition = s.location,
+            liveSpeedMps = if (isLiveRange) s.locationSpeedMps else null,
+            liveBearing = if (isLiveRange) s.locationBearing else null,
+            liveHasBearing = isLiveRange && s.locationHasBearing,
+            servingSite = if (isLiveRange) servingSite else null,
+            servingPosition = if (isLiveRange) s.location else null,
             sites = if (showSites) estimated else emptyList(),
             selectedSiteKey = selectedSiteKey,
             onSelectSite = { key ->
                 if (key != null) selectedT = null
                 selectedSiteKey = key
             },
-            accuracy = s.location?.let { (lat, lon) -> s.locationAccuracyM?.let { Triple(lat, lon, it) } },
+            accuracy = if (isLiveRange) s.location?.let { (lat, lon) -> s.locationAccuracyM?.let { Triple(lat, lon, it) } } else null,
         )
         Column(
             Modifier
@@ -186,13 +296,43 @@ fun MapScreen(vm: MainViewModel, s: Snapshot) {
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
                     MapWindows.forEach { m ->
+                        val label = if (m == 60) {
+                            stringResource(R.string.map_period_1h)
+                        } else {
+                            stringResource(R.string.signal_minutes, m)
+                        }
                         FilterChip(
-                            selected = minutes == m,
-                            onClick = { minutes = m },
-                            label = { Text(stringResource(R.string.signal_minutes, m)) },
+                            selected = periodKind == PERIOD_MIN && minutes == m,
+                            onClick = {
+                                periodKind = PERIOD_MIN
+                                minutes = m
+                                selectedT = null
+                            },
+                            label = { Text(label) },
                             colors = overlayChipColors(),
                         )
                     }
+                    FilterChip(
+                        selected = periodKind == PERIOD_TODAY,
+                        onClick = {
+                            periodKind = PERIOD_TODAY
+                            selectedT = null
+                        },
+                        label = { Text(stringResource(R.string.map_period_today)) },
+                        colors = overlayChipColors(),
+                    )
+                    val sessionChipLabel = if (periodKind == PERIOD_SESSION && pickedSessionName.isNotBlank()) {
+                        pickedSessionName
+                    } else {
+                        stringResource(R.string.map_period_session)
+                    }
+                    FilterChip(
+                        selected = periodKind == PERIOD_SESSION,
+                        onClick = { showSessionSheet = true },
+                        leadingIcon = { Icon(Icons.Outlined.History, null, Modifier.size(16.dp)) },
+                        label = { Text(sessionChipLabel, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                        colors = overlayChipColors(),
+                    )
                 }
                 FilledTonalIconButton(
                     onClick = { showLayersSheet = true },
@@ -208,11 +348,22 @@ fun MapScreen(vm: MainViewModel, s: Snapshot) {
                     Icon(Icons.Outlined.Layers, stringResource(R.string.map_layers), Modifier.size(20.dp))
                 }
             }
-            if (points.isEmpty()) {
+            if (loadingRange) {
                 Spacer(Modifier.height(8.dp))
                 Panel {
                     Text(
-                        stringResource(R.string.signal_map_empty),
+                        stringResource(R.string.map_range_loading),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = Palette.textDim,
+                    )
+                }
+            } else if (points.isEmpty()) {
+                Spacer(Modifier.height(8.dp))
+                Panel {
+                    Text(
+                        stringResource(
+                            if (periodKind == PERIOD_MIN) R.string.signal_map_empty else R.string.map_range_empty,
+                        ),
                         style = MaterialTheme.typography.bodySmall,
                         color = Palette.textDim,
                     )
@@ -247,7 +398,17 @@ fun MapScreen(vm: MainViewModel, s: Snapshot) {
     }
 
     selectedT?.let { t ->
-        if (h.isNotEmpty()) SampleSheet(h, s.events, t, onDismiss = { selectedT = null }, live = true, liveEdgeMs = windowMs / 30)
+        if (activeSamples.isNotEmpty()) {
+            SampleSheet(
+                samples = activeSamples,
+                events = activeEvents,
+                initialT = t,
+                onDismiss = { selectedT = null },
+                live = isLiveRange && periodKind == PERIOD_MIN,
+                liveEdgeMs = if (periodKind == PERIOD_MIN) windowMs / 30 else 0L,
+                pinned = periodKind != PERIOD_MIN,
+            )
+        }
     }
     if (showLayersSheet) {
         MapLayersSheet(
@@ -262,6 +423,21 @@ fun MapScreen(vm: MainViewModel, s: Snapshot) {
             },
             onShowEvents = vm::setMapShowEvents,
             onDismiss = { showLayersSheet = false },
+        )
+    }
+    if (showSessionSheet) {
+        MapSessionPickerSheet(
+            sessions = sessions,
+            selectedId = if (periodKind == PERIOD_SESSION) pickedSessionId else null,
+            onRefresh = vm::refreshSessions,
+            onPick = { session ->
+                pickedSessionId = session.id
+                pickedSessionName = session.name
+                periodKind = PERIOD_SESSION
+                selectedT = null
+                showSessionSheet = false
+            },
+            onDismiss = { showSessionSheet = false },
         )
     }
 }
@@ -458,6 +634,111 @@ private fun MapLayersSheet(
                 Switch(checked = showEvents, onCheckedChange = onShowEvents)
             }
         }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun MapSessionPickerSheet(
+    sessions: List<SessionRecord>,
+    selectedId: Long?,
+    onRefresh: () -> Unit,
+    onPick: (SessionRecord) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    LaunchedEffect(Unit) { onRefresh() }
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+    ) {
+        Column(
+            Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 20.dp)
+                .padding(bottom = 24.dp),
+        ) {
+            Text(
+                stringResource(R.string.map_pick_session),
+                style = MaterialTheme.typography.titleLarge,
+                color = Palette.text,
+            )
+            Spacer(Modifier.height(12.dp))
+            if (sessions.isEmpty()) {
+                Text(
+                    stringResource(R.string.map_sessions_empty),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = Palette.textDim,
+                    modifier = Modifier.padding(vertical = 12.dp),
+                )
+            } else {
+                LazyColumn(
+                    modifier = Modifier.heightIn(max = 380.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    items(sessions, key = { it.id }) { session ->
+                        val picked = session.id == selectedId
+                        val kindLabel = when {
+                            session.active -> stringResource(R.string.csv_recording)
+                            session.kind == SessionKind.SAVED -> stringResource(R.string.session_kind_saved)
+                            session.kind == SessionKind.AUTO -> stringResource(R.string.session_kind_auto)
+                            else -> null
+                        }
+                        Surface(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(12.dp))
+                                .clickable { onPick(session) },
+                            shape = RoundedCornerShape(12.dp),
+                            color = if (picked) MaterialTheme.colorScheme.secondaryContainer else Palette.surface,
+                        ) {
+                            Row(
+                                Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Column(Modifier.weight(1f)) {
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                    ) {
+                                        Text(
+                                            session.name,
+                                            style = MaterialTheme.typography.titleSmall,
+                                            color = Palette.text,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                            modifier = Modifier.weight(1f, fill = false),
+                                        )
+                                        kindLabel?.let {
+                                            Tag(it, if (session.active) Palette.poor else Palette.accent)
+                                        }
+                                    }
+                                    Spacer(Modifier.height(2.dp))
+                                    Text(
+                                        "${formatSessionDuration(session.durationMs())} · ${pluralStringResource(R.plurals.session_samples_count, session.sampleCount, session.sampleCount)}",
+                                        fontFamily = Mono,
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = Palette.textDim,
+                                    )
+                                }
+                                if (picked) {
+                                    Spacer(Modifier.width(8.dp))
+                                    Icon(Icons.Outlined.Check, null, tint = Palette.accent)
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+private fun formatSessionDuration(ms: Long): String {
+    val sec = (ms / 1000L).coerceAtLeast(0L)
+    return when {
+        sec >= 3600L -> String.format(Locale.US, "%dh %02dm", sec / 3600L, (sec % 3600L) / 60L)
+        sec >= 60L -> String.format(Locale.US, "%dm %02ds", sec / 60L, sec % 60L)
+        else -> "${sec}s"
     }
 }
 

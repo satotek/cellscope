@@ -1,5 +1,11 @@
 package dev.satotek.cellscope.data.storage
 
+import dev.satotek.cellscope.data.HistoryStore
+import dev.satotek.cellscope.data.map.TrackDownsampler
+import dev.satotek.cellscope.data.model.CellEvent
+import dev.satotek.cellscope.data.model.SignalSample
+import dev.satotek.cellscope.data.replay.Track
+import dev.satotek.cellscope.data.replay.TrackPoint
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -214,6 +220,56 @@ class MeasurementRepository(
             }
         }
 
+    /**
+     * Loads located samples, track points, and cell-change events for [[fromT], [toT]] and [subId]
+     * on [ioDispatcher], downsampling tracks larger than [maxPoints] while preserving cell changes.
+     */
+    suspend fun loadTrackRange(
+        fromT: Long,
+        toT: Long,
+        subId: Int? = null,
+        maxPoints: Int = TrackDownsampler.DEFAULT_MAX_POINTS,
+    ): TrackRangeResult = withContext(ioDispatcher) {
+        val rows = dbMutex.withLock {
+            flushLocked()
+            if (subId != null) {
+                db.querySamples(fromT, toT, subId = subId, includePassive = true)
+            } else {
+                val active = db.querySamples(fromT, toT, subId = null, includePassive = false)
+                active.ifEmpty { db.querySamples(fromT, toT, subId = null, includePassive = true) }
+            }
+        }
+        buildTrackRange(rows, maxPoints)
+    }
+
+    /** Loads a saved or active session's track on [ioDispatcher], downsampling if above [maxPoints]. */
+    suspend fun loadSessionTrack(
+        sessionId: Long,
+        maxPoints: Int = TrackDownsampler.DEFAULT_MAX_POINTS,
+    ): Pair<SessionRecord, TrackRangeResult> = withContext(ioDispatcher) {
+        val (session, rows) = dbMutex.withLock {
+            flushLocked()
+            val sess = db.getSession(sessionId)
+                ?: throw IllegalArgumentException("Session $sessionId not found")
+            sess to db.querySessionSamples(sess)
+        }
+        session to buildTrackRange(rows, maxPoints)
+    }
+
+    private fun buildTrackRange(rows: List<SampleRecord>, maxPoints: Int): TrackRangeResult {
+        val allSamples = rows.map { it.toSignalSample() }
+        val events = HistoryStore.eventsFrom(allSamples)
+        val located = allSamples.filter { it.lat?.isFinite() == true && it.lon?.isFinite() == true }
+        val eventTs = events.mapTo(HashSet(events.size)) { it.t }
+        val kept = TrackDownsampler.downsample(located, eventTs, maxPoints)
+        return TrackRangeResult(
+            samples = kept,
+            points = Track.points(kept),
+            events = events,
+            totalLocatedCount = located.size,
+        )
+    }
+
     /** Clears unprotected samples from the DB while leaving all sessions intact. */
     suspend fun clearUnprotectedHistory() = withContext(ioDispatcher) {
         dbMutex.withLock {
@@ -276,3 +332,11 @@ class MeasurementRepository(
         private const val MAX_BUFFERED_SAMPLES = 200
     }
 }
+
+/** Downsampled map track and cell-change events loaded from [MeasurementRepository]. */
+data class TrackRangeResult(
+    val samples: List<SignalSample>,
+    val points: List<TrackPoint>,
+    val events: List<CellEvent>,
+    val totalLocatedCount: Int,
+)

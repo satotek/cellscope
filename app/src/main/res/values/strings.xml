@@ -344,6 +344,13 @@
     <string name="map_layer_events_summary">Mark handover, band and RAT changes on the track.</string>
     <string name="map_legend_more">+%1$d</string>
     <string name="map_legend_no_data">No values</string>
+    <string name="map_period_1h">1 h</string>
+    <string name="map_period_today">Today</string>
+    <string name="map_period_session">Session</string>
+    <string name="map_pick_session">Choose a session</string>
+    <string name="map_sessions_empty">No saved sessions yet.</string>
+    <string name="map_range_loading">Loading track…</string>
+    <string name="map_range_empty">No GPS points recorded in this range.</string>
     <string name="tab_communication">Traffic</string>
     <string name="communication_live">Live</string>
     <string name="communication_history">Test history</string>

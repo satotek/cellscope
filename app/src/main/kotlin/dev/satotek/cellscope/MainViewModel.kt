@@ -13,6 +13,7 @@ import dev.satotek.cellscope.data.storage.ExportFormat
 import dev.satotek.cellscope.data.storage.SampleRecord
 import dev.satotek.cellscope.data.storage.SessionExporter
 import dev.satotek.cellscope.data.storage.SessionRecord
+import dev.satotek.cellscope.data.storage.TrackRangeResult
 import dev.satotek.cellscope.data.model.NbSample
 import dev.satotek.cellscope.data.model.NetworkState
 import dev.satotek.cellscope.data.model.ccSplit
@@ -843,6 +844,12 @@ class MainViewModel(private val dependencies: AppDependencies) : ViewModel() {
 
     suspend fun loadSessionSamples(sessionId: Long): Pair<SessionRecord, List<SampleRecord>> =
         storage.loadSessionSamples(sessionId)
+
+    suspend fun loadTrackRange(fromT: Long, toT: Long, subId: Int?): TrackRangeResult =
+        storage.loadTrackRange(fromT, toT, subId)
+
+    suspend fun loadSessionTrack(sessionId: Long): Pair<SessionRecord, TrackRangeResult> =
+        storage.loadSessionTrack(sessionId)
 
     suspend fun exportSessions(
         dir: File,
