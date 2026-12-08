@@ -58,6 +58,7 @@ class MainViewModel(private val dependencies: AppDependencies) : ViewModel() {
     val state: StateFlow<Snapshot> = _state
     private val visitedStore = dependencies.visits
     val visitedCells = visitedStore.entries
+    val visitedSites = visitedStore.sites
     val visitStoreFailed = visitedStore.failed
     private val visitSamples = Channel<Snapshot>(Channel.CONFLATED)
     fun reloadVisitedCells() = viewModelScope.launch { visitedStore.reload() }
