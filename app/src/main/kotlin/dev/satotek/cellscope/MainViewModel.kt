@@ -292,6 +292,7 @@ class MainViewModel(private val dependencies: AppDependencies) : ViewModel() {
         setPipAuto(settings.pipAuto)
         setGnbBits(settings.gnbBits)
         setUpdateAuto(settings.updateAuto)
+        if (_state.value.root.available == true) applyRootEnabled(settings.rootEnabled != false)
         speed.reload()
         viewModelScope.launch { visitedStore.reload() }
         reconcileOverlay()   // permission-gated: never start the service blindly
@@ -516,10 +517,20 @@ class MainViewModel(private val dependencies: AppDependencies) : ViewModel() {
     fun probeRoot() = viewModelScope.launch {
         val ok = RootShell.available()
         _state.update { it.copy(root = it.root.copy(available = ok)) }
-        if (ok) { setRootEnabled(true); refreshPrivApp() }
+        if (ok) {
+            applyRootEnabled(settings.rootEnabled != false)
+            refreshPrivApp()
+        } else {
+            applyRootEnabled(false)
+        }
     }
 
     fun setRootEnabled(on: Boolean) {
+        settings.rootEnabled = on
+        applyRootEnabled(on)
+    }
+
+    private fun applyRootEnabled(on: Boolean) {
         _state.update { it.copy(root = it.root.copy(enabled = on)) }
         rootJob?.cancel()
         if (!on) {

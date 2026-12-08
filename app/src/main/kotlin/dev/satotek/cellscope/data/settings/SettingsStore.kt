@@ -55,6 +55,15 @@ class SettingsStore(context: Context) : SpeedResultStore {
         get() = prefs.getBoolean("update_auto", true)
         set(value) { prefs.edit().putBoolean("update_auto", value).apply() }
 
+    /** Absent until the user toggles root mode, so first launch still auto-enables when su is available. */
+    var rootEnabled: Boolean?
+        get() = if (prefs.contains("root_enabled")) prefs.getBoolean("root_enabled", true) else null
+        set(value) {
+            prefs.edit().apply {
+                if (value == null) remove("root_enabled") else putBoolean("root_enabled", value)
+            }.apply()
+        }
+
     override fun load(): List<SpeedResult> {
         val raw = prefs.getString("speed_results", null) ?: return emptyList()
         return runCatching {
