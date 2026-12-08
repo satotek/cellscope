@@ -21,6 +21,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Refresh
 import androidx.compose.material.icons.outlined.AdminPanelSettings
 import androidx.compose.material.icons.outlined.AirplanemodeActive
+import androidx.compose.material.icons.outlined.AspectRatio
 import androidx.compose.material.icons.outlined.BrightnessAuto
 import androidx.compose.material.icons.outlined.BrightnessHigh
 import androidx.compose.material.icons.outlined.CellTower
@@ -35,6 +36,7 @@ import androidx.compose.material.icons.outlined.Map
 import androidx.compose.material.icons.outlined.MyLocation
 import androidx.compose.material.icons.outlined.NetworkPing
 import androidx.compose.material.icons.outlined.Numbers
+import androidx.compose.material.icons.outlined.Opacity
 import androidx.compose.material.icons.outlined.Palette
 import androidx.compose.material.icons.outlined.PhotoLibrary
 import androidx.compose.material.icons.outlined.PictureInPictureAlt
@@ -96,6 +98,7 @@ import dev.satotek.cellscope.MainViewModel
 import dev.satotek.cellscope.data.model.PrivilegeLevel
 import dev.satotek.cellscope.data.model.SignalThresholds
 import dev.satotek.cellscope.data.model.Snapshot
+import dev.satotek.cellscope.overlay.HudSize
 import dev.satotek.cellscope.ui.components.InfoButton
 import dev.satotek.cellscope.ui.components.Tag
 import dev.satotek.cellscope.ui.theme.Mono
@@ -150,6 +153,8 @@ fun SettingsScreen(vm: MainViewModel, s: Snapshot, section: String) {
     val gpsEnabled by vm.gpsEnabled.collectAsStateWithLifecycle()
     val snapshotIncludeLocation by vm.snapshotIncludeLocation.collectAsStateWithLifecycle()
     val snapshotSaveGallery by vm.snapshotSaveGallery.collectAsStateWithLifecycle()
+    val hudSize by vm.hudSize.collectAsStateWithLifecycle()
+    val hudOpacity by vm.hudOpacity.collectAsStateWithLifecycle()
     val recording by vm.recordingFlow.collectAsStateWithLifecycle()
     val privApp by vm.privApp.collectAsStateWithLifecycle()
     val privAppError by vm.privAppError.collectAsStateWithLifecycle()
@@ -253,6 +258,24 @@ fun SettingsScreen(vm: MainViewModel, s: Snapshot, section: String) {
                         },
                         subtitle = stringResource(R.string.overlay_summary),
                         info = { InfoButton(stringResource(R.string.overlay), stringResource(R.string.overlay_p1), stringResource(R.string.overlay_p2)) },
+                    )
+                    SettingRow(stringResource(R.string.hud_size), Icons.Outlined.AspectRatio)
+                    ChoiceChips(
+                        listOf(
+                            HudSize.COMPACT to stringResource(R.string.hud_size_compact),
+                            HudSize.STANDARD to stringResource(R.string.hud_size_standard),
+                            HudSize.DETAILED to stringResource(R.string.hud_size_detailed),
+                        ),
+                        hudSize,
+                        { vm.setHudSize(it) },
+                        enabled = overlayOn,
+                    )
+                    SettingRow(stringResource(R.string.hud_opacity), Icons.Outlined.Opacity)
+                    ChoiceChips(
+                        listOf(60 to "60%", 80 to "80%", 100 to "100%"),
+                        hudOpacity,
+                        { vm.setHudOpacity(it) },
+                        enabled = overlayOn,
                     )
                     GroupDivider()
                     SettingHeading(stringResource(R.string.signal_colours), Icons.Outlined.SignalCellularAlt) {

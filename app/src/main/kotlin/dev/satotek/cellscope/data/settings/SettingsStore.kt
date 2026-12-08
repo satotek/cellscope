@@ -4,6 +4,7 @@ import android.content.Context
 import dev.satotek.cellscope.data.model.SignalThresholds
 import dev.satotek.cellscope.data.speed.SpeedResult
 import dev.satotek.cellscope.data.speed.SpeedResultStore
+import dev.satotek.cellscope.overlay.HudSize
 import org.json.JSONArray
 
 /** Retains the existing keys so upgrades and backup restoration share the same format. */
@@ -84,6 +85,26 @@ class SettingsStore(context: Context) : SpeedResultStore {
     var signalThresholds: SignalThresholds
         get() = SignalThresholds.fromKey(prefs.getString("signal_thresholds", SignalThresholds.STANDARD.key))
         set(value) { prefs.edit().putString("signal_thresholds", value.key).apply() }
+
+    var hudSize: HudSize
+        get() = HudSize.fromKey(prefs.getString("hud_size", HudSize.STANDARD.key))
+        set(value) { prefs.edit().putString("hud_size", value.key).apply() }
+
+    var hudOpacity: Int
+        get() = prefs.getInt("hud_opacity", 100).coerceIn(60, 100)
+        set(value) { prefs.edit().putInt("hud_opacity", value.coerceIn(60, 100)).apply() }
+
+    /** Saved overlay origin in dp; null uses the default top-left offset. */
+    var hudPosDp: Pair<Int, Int>?
+        get() = if (prefs.contains("hud_x_dp") && prefs.contains("hud_y_dp")) {
+            prefs.getInt("hud_x_dp", 24) to prefs.getInt("hud_y_dp", 120)
+        } else null
+        set(value) {
+            prefs.edit().apply {
+                if (value == null) remove("hud_x_dp").remove("hud_y_dp")
+                else putInt("hud_x_dp", value.first).putInt("hud_y_dp", value.second)
+            }.apply()
+        }
 
     override fun load(): List<SpeedResult> {
         val raw = prefs.getString("speed_results", null) ?: return emptyList()

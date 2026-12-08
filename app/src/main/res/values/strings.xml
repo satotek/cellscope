@@ -63,6 +63,11 @@
     <string name="group_screen">Screen</string>
     <string name="keep_screen_on">Keep screen on</string>
     <string name="keep_screen_on_summary">Prevents the screen from sleeping while the app is open.</string>
+    <string name="hud_size">Overlay size</string>
+    <string name="hud_size_compact">Compact</string>
+    <string name="hud_size_standard">Standard</string>
+    <string name="hud_size_detailed">Detailed</string>
+    <string name="hud_opacity">Overlay opacity</string>
     <string name="signal_colours">Signal colours</string>
     <string name="signal_colours_p1">Sets the good / fair / poor boundaries used to colour RSRP, RSRQ and SINR across values, charts, the drive map and stats.</string>
     <string name="signal_colours_p2">Strict suits urban 5G throughput checks; Lenient suits rural or indoor reception. RTT thresholds stay fixed at 50 / 120 ms.</string>

@@ -55,6 +55,11 @@
     <string name="group_screen">画面</string>
     <string name="keep_screen_on">画面を点灯したままにする</string>
     <string name="keep_screen_on_summary">アプリを表示している間、画面が消灯しないようにします。</string>
+    <string name="hud_size">オーバーレイのサイズ</string>
+    <string name="hud_size_compact">コンパクト</string>
+    <string name="hud_size_standard">標準</string>
+    <string name="hud_size_detailed">詳細</string>
+    <string name="hud_opacity">オーバーレイの不透明度</string>
     <string name="signal_colours">電波の色分け基準</string>
     <string name="signal_colours_p1">数値・グラフ・走行マップ・統計で RSRP / RSRQ / SINR を良好・可・不良に色分けするしきい値を選びます。</string>
     <string name="signal_colours_p2">「厳しめ」は都市部の 5G 速度確認向き、「緩め」は屋内や郊外の圏内確認向きです。RTT のしきい値は 50 / 120 ms で固定です。</string>

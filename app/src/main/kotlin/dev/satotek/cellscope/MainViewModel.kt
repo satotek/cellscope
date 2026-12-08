@@ -23,6 +23,7 @@ import dev.satotek.cellscope.data.speed.SpeedResult
 import dev.satotek.cellscope.data.telephony.CellMapper
 import dev.satotek.cellscope.data.telephony.RatLock
 import dev.satotek.cellscope.data.telephony.SimInfo
+import dev.satotek.cellscope.overlay.HudSize
 import dev.satotek.cellscope.ui.theme.Appearance
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -227,6 +228,21 @@ class MainViewModel(private val dependencies: AppDependencies) : ViewModel() {
     val hudPage: StateFlow<HudPage> = _hudPage
     fun cycleHud() { _hudPage.value = _hudPage.value.next() }
 
+    private val _hudSize = MutableStateFlow(settings.hudSize)
+    val hudSize: StateFlow<HudSize> = _hudSize
+    fun setHudSize(size: HudSize) { _hudSize.value = size; settings.hudSize = size }
+
+    private val _hudOpacity = MutableStateFlow(settings.hudOpacity)
+    val hudOpacity: StateFlow<Int> = _hudOpacity
+    fun setHudOpacity(percent: Int) {
+        val clamped = percent.coerceIn(60, 100)
+        _hudOpacity.value = clamped; settings.hudOpacity = clamped
+    }
+
+    private val _hudPosDp = MutableStateFlow(settings.hudPosDp)
+    val hudPosDp: StateFlow<Pair<Int, Int>?> = _hudPosDp
+    fun setHudPosDp(pos: Pair<Int, Int>?) { _hudPosDp.value = pos; settings.hudPosDp = pos }
+
     // ---- snapshot card ----------------------------------------------------------------------
     private val _snapshotIncludeLocation = MutableStateFlow(settings.snapshotIncludeLocation)
     val snapshotIncludeLocation: StateFlow<Boolean> = _snapshotIncludeLocation
@@ -313,6 +329,9 @@ class MainViewModel(private val dependencies: AppDependencies) : ViewModel() {
         setGpsEnabled(settings.gpsEnabled)
         setSnapshotIncludeLocation(settings.snapshotIncludeLocation)
         setSnapshotSaveGallery(settings.snapshotSaveGallery)
+        setHudSize(settings.hudSize)
+        setHudOpacity(settings.hudOpacity)
+        setHudPosDp(settings.hudPosDp)
         setGnbBits(settings.gnbBits)
         setUpdateAuto(settings.updateAuto)
         if (_state.value.root.available == true) applyRootEnabled(settings.rootEnabled != false)
