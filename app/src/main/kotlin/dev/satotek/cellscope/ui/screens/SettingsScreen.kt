@@ -152,11 +152,17 @@ fun SettingsScreen(vm: MainViewModel, s: Snapshot, showTitle: Boolean = true, se
 
         // ---- status strip ------------------------------------------------------------------
         if (section == null || section == "privilege") item {
+            val context = LocalContext.current
             Row(Modifier.padding(start = SettingTextStart, end = 16.dp, top = 4.dp, bottom = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                 Tag(stringResource(s.privilege.labelRes), when (s.privilege) { PrivilegeLevel.PRIV_APP -> Palette.nr; PrivilegeLevel.ROOT -> Palette.lte; else -> Palette.textDim })
-                Tag(if (s.permissionsGranted) stringResource(R.string.status_perm_ok) else stringResource(R.string.status_perm_missing), if (s.permissionsGranted) Palette.nr else Palette.poor)
+                Tag(
+                    if (s.permissionsGranted) stringResource(R.string.status_perm_ok) else stringResource(R.string.status_perm_missing),
+                    if (s.permissionsGranted) Palette.nr else Palette.poor,
+                    onClick = if (s.permissionsGranted) null else ({
+                        context.startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", context.packageName, null)))
+                    }),
+                )
                 Tag(when (s.root.available) { true -> "su"; false -> "su ✗"; null -> "su ?" }, if (s.root.available == true) Palette.nr else Palette.textDim)
-                s.location?.let { Text(String.format("%.4f, %.4f", it.first, it.second), fontFamily = Mono, fontSize = 11.sp, color = Palette.textDim) }
             }
         }
 
@@ -226,6 +232,7 @@ fun SettingsScreen(vm: MainViewModel, s: Snapshot, showTitle: Boolean = true, se
                 SwitchRow(
                     stringResource(R.string.pure_black), Icons.Outlined.DarkMode, appearance.pureBlack, { vm.setPureBlack(it) },
                     subtitle = stringResource(R.string.pure_black_summary),
+                    enabled = appearance.mode != "light",
                 )
                 GroupDivider()
                 // Per-app locale (API 33+): setting it recreates the activity, so no state of our own.

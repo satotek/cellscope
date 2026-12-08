@@ -2,6 +2,7 @@ package dev.satotek.cellscope.ui.components
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -22,6 +23,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -82,8 +84,14 @@ fun RatChip(rat: Rat, text: String = rat.label, filled: Boolean = true) {
 }
 
 @Composable
-fun Tag(text: String, color: Color = Palette.textDim) {
-    Box(Modifier.clip(MaterialTheme.shapes.small).background(color.copy(alpha = 0.14f)).padding(horizontal = 8.dp, vertical = 3.dp)) {
+fun Tag(text: String, color: Color = Palette.textDim, onClick: (() -> Unit)? = null) {
+    Box(
+        Modifier
+            .clip(MaterialTheme.shapes.small)
+            .background(color.copy(alpha = 0.14f))
+            .then(if (onClick != null) Modifier.clickable(role = Role.Button, onClick = onClick) else Modifier)
+            .padding(horizontal = 8.dp, vertical = 3.dp),
+    ) {
         Text(text, fontFamily = Mono, fontSize = 11.sp, color = color)
     }
 }
