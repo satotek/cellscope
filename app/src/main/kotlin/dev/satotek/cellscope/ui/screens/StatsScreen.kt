@@ -89,7 +89,7 @@ fun StatsScreen(s: Snapshot) {
                                 ChartWindows.minutes.lastIndex -> ButtonGroupDefaults.connectedTrailingButtonShapes()
                                 else -> ButtonGroupDefaults.connectedMiddleButtonShapes()
                             },
-                        ) { Text(stringResource(R.string.signal_minutes, m), fontSize = 12.sp) }
+                        ) { Text(stringResource(R.string.signal_minutes, m), style = MaterialTheme.typography.labelMedium) }
                     }
                 }
             }
@@ -126,11 +126,11 @@ private fun BandSharePanel(agg: StatsAgg) {
             Row(Modifier.fillMaxWidth().padding(vertical = 3.dp), verticalAlignment = Alignment.CenterVertically) {
                 Box(Modifier.size(10.dp).clip(CircleShape).background(colors[i]))
                 Spacer(Modifier.width(10.dp))
-                Text(b.label, fontFamily = Mono, fontWeight = FontWeight.Bold, fontSize = 14.sp, color = colors[i], modifier = Modifier.width(64.dp))
+                Text(b.label, fontFamily = Mono, fontWeight = FontWeight.Bold, style = MaterialTheme.typography.bodyMedium, color = colors[i], modifier = Modifier.width(64.dp))
                 Text(b.rat.label, style = MaterialTheme.typography.bodySmall, color = Palette.textDim, modifier = Modifier.weight(1f))
-                Text(fmtDur(b.ms), fontFamily = Mono, fontSize = 12.sp, color = Palette.textDim)
+                Text(fmtDur(b.ms), fontFamily = Mono, style = MaterialTheme.typography.bodySmall, color = Palette.textDim)
                 Spacer(Modifier.width(14.dp))
-                Text(pct(b.ms, agg.bandTotal), fontFamily = Mono, fontWeight = FontWeight.SemiBold, fontSize = 14.sp, color = Palette.text, modifier = Modifier.width(44.dp), textAlign = TextAlign.End)
+                Text(pct(b.ms, agg.bandTotal), fontFamily = Mono, fontWeight = FontWeight.SemiBold, style = MaterialTheme.typography.bodyMedium, color = Palette.text, modifier = Modifier.width(44.dp), textAlign = TextAlign.End)
             }
         }
     }
@@ -229,7 +229,7 @@ private fun ShareLabel(label: String, ms: Long, total: Long, color: Color) {
         Spacer(Modifier.width(6.dp))
         Text(label, style = MaterialTheme.typography.bodySmall, color = Palette.textDim)
         Spacer(Modifier.width(4.dp))
-        Text(pct(ms, total), fontFamily = Mono, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = color)
+        Text(pct(ms, total), fontFamily = Mono, style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.SemiBold, color = color)
     }
 }
 
@@ -262,7 +262,7 @@ private fun CaRow(rat: String, ms: List<Long>, labels: List<String>, colors: Lis
                 labels.zip(ms).zip(colors).filter { it.first.second > 0 }.forEach { (lm, c) ->
                     Box(Modifier.size(8.dp).clip(CircleShape).background(c).align(Alignment.CenterVertically))
                     Spacer(Modifier.width(5.dp))
-                    Text("${lm.first} ${pct(lm.second, total)}", fontFamily = Mono, fontSize = 12.sp, color = Palette.text)
+                    Text("${lm.first} ${pct(lm.second, total)}", fontFamily = Mono, style = MaterialTheme.typography.bodySmall, color = Palette.text)
                     Spacer(Modifier.width(14.dp))
                 }
             }
@@ -288,7 +288,7 @@ private fun RatePanel(agg: StatsAgg) {
             Spacer(Modifier.height(8.dp))
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(stringResource(R.string.stats_loss), style = MaterialTheme.typography.labelSmall, color = Palette.textDim, modifier = Modifier.width(96.dp))
-                Text(String.format(Locale.US, "%.1f %%", it), fontFamily = Mono, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = if (it > 5) Palette.poor else if (it > 0) Palette.fair else Palette.good)
+                Text(String.format(Locale.US, "%.1f %%", it), fontFamily = Mono, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold, color = if (it > 5) Palette.poor else if (it > 0) Palette.fair else Palette.good)
             }
         }
     }

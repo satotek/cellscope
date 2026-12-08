@@ -291,7 +291,7 @@ private fun ReplayBody(data: ReplayData, fileName: String) {
                                     Text("min ${fmtMs(st.min)} · avg ${fmtMs(st.avg)} · max ${fmtMs(st.max)} · jitter ${fmtMs(st.jitter)} · loss ${String.format(Locale.US, "%.1f", st.lossPct)}%", fontFamily = Mono, fontSize = 11.sp, color = Palette.text)
                                 }
                                 val c = when { lastRtt == null -> Palette.textDim; lastRtt < 0 -> Palette.poor; lastRtt < 50 -> Palette.good; lastRtt < 120 -> Palette.fair; else -> Palette.poor }
-                                Text(if (lastRtt == null) "—" else if (lastRtt < 0) "LOST" else lastRtt.toInt().toString(), fontFamily = Mono, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold, fontSize = 28.sp, color = c)
+                                Text(if (lastRtt == null) "—" else if (lastRtt < 0) "LOST" else lastRtt.toInt().toString(), fontFamily = Mono, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold, style = MaterialTheme.typography.headlineMedium, color = c)
                                 Text(" ms", style = MaterialTheme.typography.bodySmall, color = Palette.textDim, modifier = Modifier.padding(top = 10.dp))
                             }
                             Spacer(Modifier.height(6.dp))

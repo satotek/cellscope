@@ -260,10 +260,10 @@ fun CarrierAggregationCard(cc: List<CarrierComponent>, priv: PrivilegeLevel) {
                 Spacer(Modifier.width(8.dp))
                 RatChip(c.rat, c.rat.name, filled = false)
                 Spacer(Modifier.width(8.dp))
-                Text(c.bandLabel, fontFamily = Mono, fontWeight = FontWeight.Bold, fontSize = 16.sp, color = Palette.rat(c.rat))
+                Text(c.bandLabel, fontFamily = Mono, fontWeight = FontWeight.Bold, style = MaterialTheme.typography.bodyLarge, color = Palette.rat(c.rat))
                 Spacer(Modifier.weight(1f))
                 Column(horizontalAlignment = Alignment.End) {
-                    Text("${fmtBw(c.dlKhz)}↓ ${c.ulKhz?.let { fmtBw(it) + "↑" } ?: ""}", fontFamily = Mono, fontSize = 12.sp, color = Palette.text)
+                    Text("${fmtBw(c.dlKhz)}↓ ${c.ulKhz?.let { fmtBw(it) + "↑" } ?: ""}", fontFamily = Mono, style = MaterialTheme.typography.bodySmall, color = Palette.text)
                     Text("PCI ${fmt(c.pci)} · ARFCN ${fmt(c.dlArfcn)} · ${c.dlFreqKhz?.let { "${it / 1000} MHz" } ?: c.frequencyRange ?: ""}", fontFamily = Mono, fontSize = 11.sp, color = Palette.textDim)
                 }
             }
@@ -289,14 +289,14 @@ fun NeighbourRow(c: CellEntry) {
                 Spacer(Modifier.width(8.dp))
                 Text("PCI ${fmt(c.pci)}", fontFamily = Mono, fontSize = 13.sp, color = Palette.text)
                 Spacer(Modifier.width(8.dp))
-                Text("${fmt(c.arfcn)} · ${fmtMhz(c.dlMhz)} MHz", fontFamily = Mono, fontSize = 12.sp, color = Palette.textDim)
+                Text("${fmt(c.arfcn)} · ${fmtMhz(c.dlMhz)} MHz", fontFamily = Mono, style = MaterialTheme.typography.bodySmall, color = Palette.textDim)
             }
             Spacer(Modifier.height(4.dp))
             LevelBar(c.rsrp, -140, -44, Palette.rsrp(c.rsrp), Modifier.fillMaxWidth())
         }
         Spacer(Modifier.width(10.dp))
         Column(horizontalAlignment = Alignment.End) {
-            Text(fmt(c.rsrp), fontFamily = Mono, fontWeight = FontWeight.SemiBold, fontSize = 16.sp, color = Palette.rsrp(c.rsrp))
+            Text(fmt(c.rsrp), fontFamily = Mono, fontWeight = FontWeight.SemiBold, style = MaterialTheme.typography.bodyLarge, color = Palette.rsrp(c.rsrp))
             Text("${fmt(c.rsrq)} / ${fmt(c.sinr)}", fontFamily = Mono, fontSize = 11.sp, color = Palette.textDim)
         }
     }

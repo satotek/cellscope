@@ -328,7 +328,7 @@ private fun LogsPane(onOpen: (File) -> Unit) {
             supportingContent = {
                 Text(
                     "${fmtSize(f.length())} · ${fmtT.format(Date(f.lastModified()))} · $kind",
-                    fontFamily = Mono, fontSize = 12.sp, color = Palette.textDim,
+                    fontFamily = Mono, style = MaterialTheme.typography.bodySmall, color = Palette.textDim,
                 )
             },
             trailingContent = {
@@ -447,7 +447,7 @@ private fun BackupPane(vm: MainViewModel?) {
             Text(stringResource(R.string.backup_import))
         }
         val note = if (busy) stringResource(R.string.backup_working) else message
-        if (note != null) Text(note, fontFamily = Mono, fontSize = 12.sp, color = Palette.textDim)
+        if (note != null) Text(note, fontFamily = Mono, style = MaterialTheme.typography.bodySmall, color = Palette.textDim)
     }
 }
 
@@ -460,7 +460,7 @@ internal fun SpeedHistoryPane(vm: MainViewModel, results: List<SpeedResult>) {
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(16.dp)) {
         item {
             Row(Modifier.fillMaxWidth().padding(bottom = 8.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
-                Text("${visible.size}", fontFamily = Mono, fontSize = 12.sp, color = Palette.textDim)
+                Text("${visible.size}", fontFamily = Mono, style = MaterialTheme.typography.bodySmall, color = Palette.textDim)
                 if (visible.isNotEmpty()) {
                     TextButton(onClick = {
                         val dir = File(context.getExternalFilesDir(null), "logs").apply { mkdirs() }
@@ -487,7 +487,7 @@ internal fun SpeedHistoryPane(vm: MainViewModel, results: List<SpeedResult>) {
                                     supportingContent = {
                                         Text(
                                             "RTT ${r.minRttMs?.let { String.format(Locale.US, "%.0f", it) } ?: "—"} ms · ${r.rat} ${r.band} PCI ${r.pci ?: "—"} · ${r.rsrp ?: "—"} dBm",
-                                            fontFamily = Mono, fontSize = 12.sp, color = Palette.textDim,
+                                            fontFamily = Mono, style = MaterialTheme.typography.bodySmall, color = Palette.textDim,
                                         )
                                     },
                                     colors = ListItemDefaults.colors(containerColor = Palette.surface),
@@ -524,7 +524,7 @@ private fun SnapshotsPane() {
         ListItem(
             headlineContent = { Text(meta.time, fontFamily = Mono, fontSize = 13.sp) },
             supportingContent = {
-                Text(meta.summary, fontFamily = Mono, fontSize = 12.sp, color = Palette.textDim)
+                Text(meta.summary, fontFamily = Mono, style = MaterialTheme.typography.bodySmall, color = Palette.textDim)
             },
             leadingContent = {
                 if (thumb != null) {
@@ -631,7 +631,7 @@ private fun FileListScaffold(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.SpaceBetween,
                 ) {
-                    Text("${files.size} · ${fmtSize(totalBytes)}", fontFamily = Mono, fontSize = 12.sp, color = Palette.textDim)
+                    Text("${files.size} · ${fmtSize(totalBytes)}", fontFamily = Mono, style = MaterialTheme.typography.bodySmall, color = Palette.textDim)
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         headerAction()
                         if (files.isNotEmpty()) {
@@ -845,7 +845,7 @@ private fun UpdatePanel(
             },
         )
         checkedAt?.takeIf { it > 0 }?.let {
-            Text(stringResource(R.string.update_checked_at, time.format(Date(it))), fontSize = 12.sp, color = Palette.textDim)
+            Text(stringResource(R.string.update_checked_at, time.format(Date(it))), style = MaterialTheme.typography.bodySmall, color = Palette.textDim)
         }
         val notes = (update as? UpdateState.Available)?.latest?.notes?.let { Releases.noteLines(it) }.orEmpty()
         if (notes.isNotEmpty()) {
@@ -861,20 +861,20 @@ private fun UpdatePanel(
             }
         }
         if (update is UpdateState.Available && !canInstall) {
-            Text(stringResource(R.string.update_debug_hint), fontSize = 12.sp, color = Palette.textDim, modifier = Modifier.padding(top = 4.dp))
+            Text(stringResource(R.string.update_debug_hint), style = MaterialTheme.typography.bodySmall, color = Palette.textDim, modifier = Modifier.padding(top = 4.dp))
         }
         when (install) {
             is InstallState.Downloading -> {
-                Text(stringResource(R.string.update_downloading), fontSize = 12.sp, color = Palette.text, modifier = Modifier.padding(top = 6.dp))
+                Text(stringResource(R.string.update_downloading), style = MaterialTheme.typography.bodySmall, color = Palette.text, modifier = Modifier.padding(top = 6.dp))
                 val f = install.fraction
                 if (f == null) androidx.compose.material3.LinearProgressIndicator(Modifier.fillMaxWidth().padding(top = 4.dp))
                 else androidx.compose.material3.LinearProgressIndicator(progress = { f }, modifier = Modifier.fillMaxWidth().padding(top = 4.dp))
             }
-            InstallState.Verifying -> Text(stringResource(R.string.update_verifying), fontSize = 12.sp, color = Palette.text, modifier = Modifier.padding(top = 6.dp))
+            InstallState.Verifying -> Text(stringResource(R.string.update_verifying), style = MaterialTheme.typography.bodySmall, color = Palette.text, modifier = Modifier.padding(top = 6.dp))
             InstallState.Installing, is InstallState.NeedsConfirmation ->
-                Text(stringResource(if (silent) R.string.update_installing_root else R.string.update_installing), fontSize = 12.sp, color = Palette.text, modifier = Modifier.padding(top = 6.dp))
+                Text(stringResource(if (silent) R.string.update_installing_root else R.string.update_installing), style = MaterialTheme.typography.bodySmall, color = Palette.text, modifier = Modifier.padding(top = 6.dp))
             is InstallState.Failed -> Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(stringResource(R.string.update_install_failed, install.message), fontSize = 12.sp, color = Palette.poor, modifier = Modifier.weight(1f))
+                Text(stringResource(R.string.update_install_failed, install.message), style = MaterialTheme.typography.bodySmall, color = Palette.poor, modifier = Modifier.weight(1f))
                 TextButton(onClick = onDismissInstall) { Text(stringResource(R.string.close)) }
             }
             InstallState.Idle -> {}
@@ -913,7 +913,7 @@ private fun UpdatePanel(
         Row(verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
                 Text(stringResource(R.string.update_auto), style = MaterialTheme.typography.bodyMedium, color = Palette.text)
-                Text(stringResource(R.string.update_auto_desc), fontSize = 12.sp, color = Palette.textDim)
+                Text(stringResource(R.string.update_auto_desc), style = MaterialTheme.typography.bodySmall, color = Palette.textDim)
             }
             Switch(checked = auto, onCheckedChange = withToggleHaptic(onAuto))
         }
@@ -936,7 +936,7 @@ private fun ReleaseNotes(lines: List<NoteLine>) {
 private fun LinkRow(title: String, value: String?, external: Boolean = false, onClick: () -> Unit) {
     ListItem(
         headlineContent = { Text(title) },
-        supportingContent = value?.let { { Text(it, fontFamily = Mono, fontSize = 12.sp, color = Palette.textDim) } },
+        supportingContent = value?.let { { Text(it, fontFamily = Mono, style = MaterialTheme.typography.bodySmall, color = Palette.textDim) } },
         trailingContent = {
             Icon(if (external) Icons.AutoMirrored.Outlined.OpenInNew else Icons.AutoMirrored.Outlined.KeyboardArrowRight, null, tint = Palette.textDim)
         },
@@ -951,7 +951,7 @@ private fun AssetTextPane(name: String) {
     val context = LocalContext.current
     val text = remember(name) { runCatching { context.assets.open(name).bufferedReader().readText() }.getOrElse { "—" } }
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp)) {
-        Panel { Text(text, fontFamily = Mono, fontSize = 12.sp, color = Palette.text) }
+        Panel { Text(text, fontFamily = Mono, style = MaterialTheme.typography.bodySmall, color = Palette.text) }
     }
 }
 
@@ -977,7 +977,7 @@ private fun OssPane() {
                 Panel(padding = 0.dp) {
                     ListItem(
                         headlineContent = { Text("OpenStreetMap") },
-                        supportingContent = { Text("© OpenStreetMap contributors · ODbL 1.0", fontFamily = Mono, fontSize = 12.sp, color = Palette.textDim) },
+                        supportingContent = { Text("© OpenStreetMap contributors · ODbL 1.0", fontFamily = Mono, style = MaterialTheme.typography.bodySmall, color = Palette.textDim) },
                         trailingContent = { Icon(Icons.AutoMirrored.Outlined.OpenInNew, null, tint = Palette.textDim) },
                         modifier = Modifier.clickable { open("https://www.openstreetmap.org/copyright") },
                         colors = ListItemDefaults.colors(containerColor = Color.Transparent),
@@ -985,7 +985,7 @@ private fun OssPane() {
                     HorizontalDivider(color = Palette.outline)
                     ListItem(
                         headlineContent = { Text(stringResource(R.string.oss_tile_policy)) },
-                        supportingContent = { Text("operations.osmfoundation.org/policies/tiles", fontFamily = Mono, fontSize = 12.sp, color = Palette.textDim) },
+                        supportingContent = { Text("operations.osmfoundation.org/policies/tiles", fontFamily = Mono, style = MaterialTheme.typography.bodySmall, color = Palette.textDim) },
                         trailingContent = { Icon(Icons.AutoMirrored.Outlined.OpenInNew, null, tint = Palette.textDim) },
                         modifier = Modifier.clickable { open("https://operations.osmfoundation.org/policies/tiles/") },
                         colors = ListItemDefaults.colors(containerColor = Color.Transparent),
@@ -999,7 +999,7 @@ private fun OssPane() {
                 Panel(padding = 0.dp) {
                     ListItem(
                         headlineContent = { Text("Measurement Lab (NDT7)") },
-                        supportingContent = { Text("measurementlab.net", fontFamily = Mono, fontSize = 12.sp, color = Palette.textDim) },
+                        supportingContent = { Text("measurementlab.net", fontFamily = Mono, style = MaterialTheme.typography.bodySmall, color = Palette.textDim) },
                         trailingContent = { Icon(Icons.AutoMirrored.Outlined.OpenInNew, null, tint = Palette.textDim) },
                         modifier = Modifier.clickable { open("https://www.measurementlab.net/") },
                         colors = ListItemDefaults.colors(containerColor = Color.Transparent),
@@ -1034,7 +1034,7 @@ private fun OssPane() {
             Panel(padding = 0.dp) {
                 ListItem(
                     headlineContent = { Text("Apache License 2.0") },
-                    supportingContent = { Text("apache.org/licenses/LICENSE-2.0", fontFamily = Mono, fontSize = 12.sp, color = Palette.textDim) },
+                    supportingContent = { Text("apache.org/licenses/LICENSE-2.0", fontFamily = Mono, style = MaterialTheme.typography.bodySmall, color = Palette.textDim) },
                     trailingContent = { Icon(Icons.AutoMirrored.Outlined.OpenInNew, null, tint = Palette.textDim) },
                     modifier = Modifier.clickable { open("https://www.apache.org/licenses/LICENSE-2.0") },
                     colors = ListItemDefaults.colors(containerColor = Color.Transparent),

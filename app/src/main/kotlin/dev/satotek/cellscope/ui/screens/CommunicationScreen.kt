@@ -126,7 +126,7 @@ fun CommunicationScreen(vm: MainViewModel, s: Snapshot) {
                         Text("min ${fmtMs(st.min)} · avg ${fmtMs(st.avg)} · max ${fmtMs(st.max)} · jitter ${fmtMs(st.jitter)} · loss ${String.format(Locale.US, "%.1f", st.lossPct)}%", fontFamily = Mono, fontSize = 11.sp, color = Palette.text)
                     }
                     val c = when { lastRtt == null -> Palette.textDim; lastRtt < 0 -> Palette.poor; lastRtt < 50 -> Palette.good; lastRtt < 120 -> Palette.fair; else -> Palette.poor }
-                    Text(if (lastRtt == null) "—" else if (lastRtt < 0) "LOST" else lastRtt.toInt().toString(), fontFamily = Mono, fontWeight = FontWeight.Bold, fontSize = 28.sp, color = c)
+                    Text(if (lastRtt == null) "—" else if (lastRtt < 0) "LOST" else lastRtt.toInt().toString(), fontFamily = Mono, fontWeight = FontWeight.Bold, style = MaterialTheme.typography.headlineMedium, color = c)
                     Text(" ms", style = MaterialTheme.typography.bodySmall, color = Palette.textDim, modifier = Modifier.padding(top = 10.dp))
                 }
                 Spacer(Modifier.height(6.dp))
@@ -166,7 +166,7 @@ private fun LiveCard(s: Snapshot) {
     Panel(title = stringResource(R.string.communication_live)) {
         Text(stringResource(R.string.communication_scope), style = MaterialTheme.typography.bodySmall, color = Palette.textDim)
         standbyDdsLabel(s)?.let { dds ->
-            Text(stringResource(R.string.sim_metrics_on_dds, dds), fontSize = 12.sp, color = Palette.accent)
+            Text(stringResource(R.string.sim_metrics_on_dds, dds), style = MaterialTheme.typography.bodySmall, color = Palette.accent)
         }
         Spacer(Modifier.height(12.dp))
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
@@ -192,7 +192,7 @@ private fun SpeedBlock(
     var confirm by remember { mutableStateOf(false) }
     val running = progress != null && progress.phase != SpeedPhase.DONE && progress.phase != SpeedPhase.ERROR
     if (ddsNote != null) {
-        Text(ddsNote, fontSize = 12.sp, color = Palette.accent, modifier = Modifier.padding(bottom = 8.dp))
+        Text(ddsNote, style = MaterialTheme.typography.bodySmall, color = Palette.accent, modifier = Modifier.padding(bottom = 8.dp))
     }
     if (running && progress != null) {
         val phaseLabel = when (progress.phase) {
@@ -226,14 +226,14 @@ private fun SpeedBlock(
             Text(stringResource(R.string.speed_test))
         }
         if (progress?.phase == SpeedPhase.ERROR) {
-            Text(progress.error ?: "—", fontFamily = Mono, fontSize = 12.sp, color = Palette.poor, modifier = Modifier.padding(top = 6.dp))
+            Text(progress.error ?: "—", fontFamily = Mono, style = MaterialTheme.typography.bodySmall, color = Palette.poor, modifier = Modifier.padding(top = 6.dp))
         }
         val shown = progress?.result ?: last
         shown?.let { r ->
             val tm = SimpleDateFormat("HH:mm", Locale.US).format(Date(r.t))
             Text(
                 "▼ ${fmtSpeed(r.dlMbps)} Mbps · ▲ ${fmtSpeed(r.ulMbps)} Mbps · RTT ${r.minRttMs?.let { String.format(Locale.US, "%.0f", it) } ?: "—"} ms · $tm",
-                fontFamily = Mono, fontSize = 12.sp, color = Palette.text, modifier = Modifier.padding(top = 8.dp),
+                fontFamily = Mono, style = MaterialTheme.typography.bodySmall, color = Palette.text, modifier = Modifier.padding(top = 8.dp),
             )
         }
     }

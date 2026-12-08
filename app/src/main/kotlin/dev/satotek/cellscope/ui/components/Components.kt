@@ -78,7 +78,7 @@ fun RatChip(rat: Rat, text: String = rat.label, filled: Boolean = true) {
             .clip(MaterialTheme.shapes.small)
             .background(if (filled) c else c.copy(alpha = 0.14f))
             .padding(horizontal = 9.dp, vertical = 4.dp)
-    ) { Text(text, fontFamily = Mono, fontWeight = FontWeight.Bold, fontSize = 12.sp, color = if (filled) Palette.bg else c) }
+    ) { Text(text, fontFamily = Mono, fontWeight = FontWeight.Bold, style = MaterialTheme.typography.bodySmall, color = if (filled) Palette.bg else c) }
 }
 
 @Composable
@@ -114,13 +114,13 @@ fun fmtBw(khz: Int?): String = khz?.let { if (it % 1000 == 0) "${it / 1000} MHz"
 fun EventRow(e: CellEvent) {
     val fmtT = SimpleDateFormat("HH:mm:ss", Locale.US)
     Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-        Text(fmtT.format(Date(e.t)), fontFamily = Mono, fontSize = 12.sp, color = Palette.textDim)
+        Text(fmtT.format(Date(e.t)), fontFamily = Mono, style = MaterialTheme.typography.bodySmall, color = Palette.textDim)
         Spacer(Modifier.width(8.dp))
         Tag(e.kind, when (e.kind) { "RAT" -> Palette.wcdma; "BAND" -> Palette.lte; else -> Palette.textDim })
         Spacer(Modifier.width(8.dp))
-        Text("${e.from.band} PCI ${fmt(e.from.pci)}", fontFamily = Mono, fontSize = 12.sp, color = Palette.rat(e.from.rat))
-        Text("  →  ", fontFamily = Mono, fontSize = 12.sp, color = Palette.textDim)
-        Text("${e.to.band} PCI ${fmt(e.to.pci)}", fontFamily = Mono, fontSize = 12.sp, color = Palette.rat(e.to.rat), fontWeight = FontWeight.SemiBold)
+        Text("${e.from.band} PCI ${fmt(e.from.pci)}", fontFamily = Mono, style = MaterialTheme.typography.bodySmall, color = Palette.rat(e.from.rat))
+        Text("  →  ", fontFamily = Mono, style = MaterialTheme.typography.bodySmall, color = Palette.textDim)
+        Text("${e.to.band} PCI ${fmt(e.to.pci)}", fontFamily = Mono, style = MaterialTheme.typography.bodySmall, color = Palette.rat(e.to.rat), fontWeight = FontWeight.SemiBold)
         Spacer(Modifier.weight(1f))
         Text("${fmt(e.from.rsrp)}→${fmt(e.to.rsrp)}", fontFamily = Mono, fontSize = 11.sp, color = Palette.textDim)
     }

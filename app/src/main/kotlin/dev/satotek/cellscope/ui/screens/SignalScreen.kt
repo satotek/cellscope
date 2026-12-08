@@ -96,7 +96,7 @@ fun SignalScreen(s: Snapshot) {
             Column {
                 standbyDdsLabel(s)?.let {
                     Spacer(Modifier.height(8.dp))
-                    Text(stringResource(R.string.sim_standby), fontSize = 12.sp, color = Palette.textDim)
+                    Text(stringResource(R.string.sim_standby), style = MaterialTheme.typography.bodySmall, color = Palette.textDim)
                 }
             }
         }
@@ -123,14 +123,14 @@ fun SignalScreen(s: Snapshot) {
                                 ChartWindows.minutes.lastIndex -> ButtonGroupDefaults.connectedTrailingButtonShapes()
                                 else -> ButtonGroupDefaults.connectedMiddleButtonShapes()
                             },
-                        ) { Text(stringResource(R.string.signal_minutes, m), fontSize = 12.sp) }
+                        ) { Text(stringResource(R.string.signal_minutes, m), style = MaterialTheme.typography.labelMedium) }
                     }
                 }
                 pinnedEnd?.let { end ->
                     val fmt = remember { java.text.SimpleDateFormat("HH:mm:ss", java.util.Locale.getDefault()) }
                     Row(Modifier.fillMaxWidth().padding(top = 6.dp), verticalAlignment = Alignment.CenterVertically) {
                         Text(stringResource(R.string.signal_viewing, fmt.format(java.util.Date(end - windowMs)), fmt.format(java.util.Date(end))),
-                            fontFamily = Mono, fontSize = 12.sp, color = Palette.accent, modifier = Modifier.weight(1f))
+                            fontFamily = Mono, style = MaterialTheme.typography.bodySmall, color = Palette.accent, modifier = Modifier.weight(1f))
                         TextButton(onClick = { pinnedEnd = null }, contentPadding = ButtonDefaults.ExtraSmallContentPadding) {
                             Text(stringResource(R.string.signal_go_live))
                         }

@@ -75,12 +75,12 @@ internal fun ChartPanel(
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
                 Text(title.uppercase(), style = MaterialTheme.typography.labelSmall, color = Palette.textDim)
-                if (subtitle != null) Text(subtitle, fontFamily = Mono, fontSize = 12.sp, color = Palette.text)
+                if (subtitle != null) Text(subtitle, fontFamily = Mono, style = MaterialTheme.typography.bodySmall, color = Palette.text)
                 else Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) { Legend(servingColor, stringResource(R.string.signal_serving)); if (hasNr) Legend(Palette.nr, "NR SCC") }
             }
             if (subtitle == null) {
                 if (hasNr) { Metric("NR", fmt(nrNow), unit, Palette.nr); Spacer(Modifier.width(16.dp)) }
-                Text(fmt(now), fontFamily = Mono, fontWeight = FontWeight.Bold, fontSize = 24.sp, color = color)
+                Text(fmt(now), fontFamily = Mono, fontWeight = FontWeight.Bold, style = MaterialTheme.typography.headlineSmall, color = color)
                 Text(" $unit", style = MaterialTheme.typography.bodySmall, color = Palette.textDim, modifier = Modifier.padding(top = 10.dp))
             }
         }
@@ -187,7 +187,7 @@ fun SampleSheet(samples: List<SignalSample>, events: List<CellEvent>, initialT: 
                         RatChip(nb.rat, nb.rat.name, filled = false); Spacer(Modifier.width(8.dp))
                         Text("${nb.band} PCI ${fmt(nb.pci)}", fontFamily = Mono, fontSize = 13.sp, color = Palette.rat(nb.rat), modifier = Modifier.width(120.dp))
                         LevelBar(nb.rsrp, -140, -44, Palette.rsrp(nb.rsrp), Modifier.weight(1f)); Spacer(Modifier.width(8.dp))
-                        Text("${fmt(nb.rsrp)} · ${fmt(nb.rsrq)} · ${fmt(nb.sinr)}", fontFamily = Mono, fontSize = 12.sp, color = Palette.text)
+                        Text("${fmt(nb.rsrp)} · ${fmt(nb.rsrq)} · ${fmt(nb.sinr)}", fontFamily = Mono, style = MaterialTheme.typography.bodySmall, color = Palette.text)
                     }
                 }
             }

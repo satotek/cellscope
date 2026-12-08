@@ -172,7 +172,7 @@ fun SettingsScreen(vm: MainViewModel, s: Snapshot, showTitle: Boolean = true, se
                                     gnbChoices.lastIndex -> ButtonGroupDefaults.connectedTrailingButtonShapes()
                                     else -> ButtonGroupDefaults.connectedMiddleButtonShapes()
                                 },
-                            ) { Text("$b", fontFamily = Mono, fontSize = 12.sp) }
+                            ) { Text("$b", fontFamily = Mono, style = MaterialTheme.typography.labelMedium) }
                         }
                     }
                 }
@@ -269,7 +269,7 @@ fun SettingsScreen(vm: MainViewModel, s: Snapshot, showTitle: Boolean = true, se
                 HorizontalDivider(color = Palette.outline)
                 ListItem(
                     headlineContent = { Text(stringResource(R.string.wifi)) },
-                    supportingContent = if (!hasRoot) ({ Text(stringResource(R.string.needs_root), color = Palette.textDim, fontSize = 12.sp) }) else null,
+                    supportingContent = if (!hasRoot) ({ Text(stringResource(R.string.needs_root), color = Palette.textDim, style = MaterialTheme.typography.bodySmall) }) else null,
                     trailingContent = { Switch(checked = wifiOn, onCheckedChange = withToggleHaptic { vm.setWifi(it) }, enabled = hasRoot) },
                     colors = ListItemDefaults.colors(containerColor = Color.Transparent),
                 )
@@ -352,7 +352,7 @@ fun SettingsScreen(vm: MainViewModel, s: Snapshot, showTitle: Boolean = true, se
                     headlineContent = { Text(stringResource(R.string.check_su)) },
                     trailingContent = {
                         FilledTonalButton(onClick = { vm.probeRoot() }, shapes = ButtonDefaults.shapes(), contentPadding = ButtonDefaults.ExtraSmallContentPadding) {
-                            Icon(Icons.Outlined.Refresh, null, Modifier.height(16.dp))
+                            Icon(Icons.Outlined.Refresh, stringResource(R.string.check_su), Modifier.height(16.dp))
                         }
                     },
                     colors = ListItemDefaults.colors(containerColor = Color.Transparent),
@@ -365,7 +365,7 @@ fun SettingsScreen(vm: MainViewModel, s: Snapshot, showTitle: Boolean = true, se
             Group(stringResource(R.string.group_record), showTitle = section == null) {
                 ListItem(
                     headlineContent = { Text(stringResource(R.string.csv_log)) },
-                    supportingContent = { Text(if (recording) vm.logFile?.name ?: stringResource(R.string.csv_recording) else stringResource(R.string.csv_stopped), color = if (recording) Palette.nr else Palette.textDim, fontFamily = Mono, fontSize = 12.sp) },
+                    supportingContent = { Text(if (recording) vm.logFile?.name ?: stringResource(R.string.csv_recording) else stringResource(R.string.csv_stopped), color = if (recording) Palette.nr else Palette.textDim, fontFamily = Mono, style = MaterialTheme.typography.bodySmall) },
                     trailingContent = {
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             InfoButton(stringResource(R.string.csv_log), stringResource(R.string.csv_log_p1), stringResource(R.string.csv_log_p2))
@@ -377,7 +377,7 @@ fun SettingsScreen(vm: MainViewModel, s: Snapshot, showTitle: Boolean = true, se
                 HorizontalDivider(color = Palette.outline)
                 ListItem(
                     headlineContent = { Text(stringResource(R.string.clear_history)) },
-                    supportingContent = { Text("${s.history.size} samples · ${s.events.size} events", color = Palette.textDim, fontFamily = Mono, fontSize = 12.sp) },
+                    supportingContent = { Text("${s.history.size} samples · ${s.events.size} events", color = Palette.textDim, fontFamily = Mono, style = MaterialTheme.typography.bodySmall) },
                     trailingContent = { FilledTonalButton(onClick = { confirm = "clear" }, shapes = ButtonDefaults.shapes(), contentPadding = ButtonDefaults.ExtraSmallContentPadding) { Text(stringResource(R.string.clear)) } },
                     colors = ListItemDefaults.colors(containerColor = Color.Transparent),
                 )
@@ -425,7 +425,7 @@ private fun SegmentRow(title: String, choices: List<Pair<String, String>>, selec
                         choices.lastIndex -> ButtonGroupDefaults.connectedTrailingButtonShapes()
                         else -> ButtonGroupDefaults.connectedMiddleButtonShapes()
                     },
-                ) { Text(label, fontSize = 12.sp, maxLines = 1) }
+                ) { Text(label, style = MaterialTheme.typography.labelMedium, maxLines = 1) }
             }
         }
     }
