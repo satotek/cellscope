@@ -43,6 +43,10 @@ android {
         targetSdk = 37
         versionCode = appVersionCode
         versionName = appVersion
+        // MapLibre ships ~13 MB of native code per ABI, stored uncompressed. CellScope's audience
+        // runs KernelSU/Magisk on arm64 GKI kernels (and Apple-silicon emulators are arm64 too),
+        // so the other three ABIs would only add ~36 MB nobody installs.
+        ndk { abiFilters += "arm64-v8a" }
     }
 
     signingConfigs {
