@@ -1,5 +1,7 @@
 package dev.satotek.cellscope.ui.screens
 
+import dev.satotek.cellscope.ui.components.withSegmentHaptic
+import dev.satotek.cellscope.ui.components.withToggleHaptic
 import androidx.compose.foundation.layout.Arrangement
 import dev.satotek.cellscope.R
 import androidx.compose.runtime.LaunchedEffect
@@ -130,7 +132,7 @@ fun SettingsScreen(vm: MainViewModel, s: Snapshot, showTitle: Boolean = true, se
                     trailingContent = {
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             InfoButton(stringResource(R.string.ping), stringResource(R.string.ping_p1), stringResource(R.string.ping_p2))
-                            Switch(checked = pingOn, onCheckedChange = { vm.setPingEnabled(it) })
+                            Switch(checked = pingOn, onCheckedChange = withToggleHaptic { vm.setPingEnabled(it) })
                         }
                     },
                     colors = ListItemDefaults.colors(containerColor = Color.Transparent),
@@ -203,7 +205,7 @@ fun SettingsScreen(vm: MainViewModel, s: Snapshot, showTitle: Boolean = true, se
                     trailingContent = {
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             InfoButton(stringResource(R.string.pip_auto), stringResource(R.string.pip_auto_p1), stringResource(R.string.pip_auto_p2))
-                            Switch(checked = pipAuto && !overlayOn, onCheckedChange = { vm.setPipAuto(it) }, enabled = !overlayOn)
+                            Switch(checked = pipAuto && !overlayOn, onCheckedChange = withToggleHaptic { vm.setPipAuto(it) }, enabled = !overlayOn)
                         }
                     },
                     colors = ListItemDefaults.colors(containerColor = Color.Transparent),
@@ -216,7 +218,7 @@ fun SettingsScreen(vm: MainViewModel, s: Snapshot, showTitle: Boolean = true, se
                             InfoButton(stringResource(R.string.overlay), stringResource(R.string.overlay_p1), stringResource(R.string.overlay_p2))
                             Switch(
                                 checked = overlayOn,
-                                onCheckedChange = { on ->
+                                onCheckedChange = withToggleHaptic { on ->
                                     if (on && !Settings.canDrawOverlays(context)) {
                                         vm.setOverlayEnabled(true)
                                         context.startActivity(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:${context.packageName}")))
@@ -253,7 +255,7 @@ fun SettingsScreen(vm: MainViewModel, s: Snapshot, showTitle: Boolean = true, se
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(ButtonGroupDefaults.ConnectedSpaceBetween)) {
                         ratModes.forEachIndexed { i, (mode, label) ->
                             ToggleButton(
-                                checked = ratLock == mode, onCheckedChange = { vm.setRatLock(mode) }, enabled = isPriv, modifier = Modifier.weight(1f),
+                                checked = ratLock == mode, onCheckedChange = withSegmentHaptic<Boolean> { vm.setRatLock(mode) }, enabled = isPriv, modifier = Modifier.weight(1f),
                                 contentPadding = PaddingValues(horizontal = 2.dp, vertical = 8.dp),
                                 shapes = when (i) {
                                     0 -> ButtonGroupDefaults.connectedLeadingButtonShapes()
@@ -268,13 +270,13 @@ fun SettingsScreen(vm: MainViewModel, s: Snapshot, showTitle: Boolean = true, se
                 ListItem(
                     headlineContent = { Text(stringResource(R.string.wifi)) },
                     supportingContent = if (!hasRoot) ({ Text(stringResource(R.string.needs_root), color = Palette.textDim, fontSize = 12.sp) }) else null,
-                    trailingContent = { Switch(checked = wifiOn, onCheckedChange = { vm.setWifi(it) }, enabled = hasRoot) },
+                    trailingContent = { Switch(checked = wifiOn, onCheckedChange = withToggleHaptic { vm.setWifi(it) }, enabled = hasRoot) },
                     colors = ListItemDefaults.colors(containerColor = Color.Transparent),
                 )
                 HorizontalDivider(color = Palette.outline)
                 ListItem(
                     headlineContent = { Text(stringResource(R.string.airplane)) },
-                    trailingContent = { Switch(checked = airplaneOn, onCheckedChange = { vm.setAirplane(it) }, enabled = hasRoot) },
+                    trailingContent = { Switch(checked = airplaneOn, onCheckedChange = withToggleHaptic { vm.setAirplane(it) }, enabled = hasRoot) },
                     colors = ListItemDefaults.colors(containerColor = Color.Transparent),
                 )
                 HorizontalDivider(color = Palette.outline)
@@ -301,7 +303,7 @@ fun SettingsScreen(vm: MainViewModel, s: Snapshot, showTitle: Boolean = true, se
                     trailingContent = {
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             InfoButton(stringResource(R.string.root_mode), stringResource(R.string.root_mode_p1), stringResource(R.string.root_mode_p2), stringResource(R.string.root_mode_p3))
-                            Switch(checked = s.root.enabled, onCheckedChange = { vm.setRootEnabled(it) }, enabled = s.root.available == true)
+                            Switch(checked = s.root.enabled, onCheckedChange = withToggleHaptic { vm.setRootEnabled(it) }, enabled = s.root.available == true)
                         }
                     },
                     colors = ListItemDefaults.colors(containerColor = Color.Transparent),
@@ -367,7 +369,7 @@ fun SettingsScreen(vm: MainViewModel, s: Snapshot, showTitle: Boolean = true, se
                     trailingContent = {
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             InfoButton(stringResource(R.string.csv_log), stringResource(R.string.csv_log_p1), stringResource(R.string.csv_log_p2))
-                            Switch(checked = recording, onCheckedChange = { vm.toggleRecording() })
+                            Switch(checked = recording, onCheckedChange = withToggleHaptic { vm.toggleRecording() })
                         }
                     },
                     colors = ListItemDefaults.colors(containerColor = Color.Transparent),
@@ -410,13 +412,14 @@ private fun ConfirmDialog(kind: String, onDismiss: () -> Unit, onConfirm: () -> 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 private fun SegmentRow(title: String, choices: List<Pair<String, String>>, selected: String, onSelect: (String) -> Unit) {
+    val select = withSegmentHaptic(onSelect)
     Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp)) {
         Text(title, style = MaterialTheme.typography.bodyLarge, color = Palette.text)
         Spacer(Modifier.height(8.dp))
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(ButtonGroupDefaults.ConnectedSpaceBetween)) {
             choices.forEachIndexed { i, (id, label) ->
                 ToggleButton(
-                    checked = selected == id, onCheckedChange = { if (selected != id) onSelect(id) }, modifier = Modifier.weight(1f),
+                    checked = selected == id, onCheckedChange = { if (selected != id) select(id) }, modifier = Modifier.weight(1f),
                     shapes = when (i) {
                         0 -> ButtonGroupDefaults.connectedLeadingButtonShapes()
                         choices.lastIndex -> ButtonGroupDefaults.connectedTrailingButtonShapes()

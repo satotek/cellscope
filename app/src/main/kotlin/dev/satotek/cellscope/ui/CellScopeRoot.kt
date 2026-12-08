@@ -9,8 +9,10 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.compositionLocalOf
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.unit.Dp
 import dev.satotek.cellscope.R
 import androidx.compose.ui.res.stringResource
@@ -114,9 +116,11 @@ fun CellScopeRoot(
     val scope = rememberCoroutineScope()
     var switchHintShown by rememberSaveable { mutableStateOf(false) }
     val copyLabel = stringResource(R.string.snapshot_copy_image)
+    val haptics = LocalHapticFeedback.current
 
     val selectSub: (Int) -> Unit = { subId ->
         if (subId != state.sim?.subId) {
+            haptics.performHapticFeedback(HapticFeedbackType.SegmentTick)
             vm.setSelectedSub(subId)
             val label = state.sims.firstOrNull { it.subId == subId }?.label.orEmpty()
             val message = resources.getString(if (switchHintShown) R.string.sim_switched else R.string.sim_switched_first, label)
@@ -133,6 +137,7 @@ fun CellScopeRoot(
     LaunchedEffect(snapshotState) {
         when (val st = snapshotState) {
             is SnapshotState.Done -> {
+                haptics.performHapticFeedback(HapticFeedbackType.Confirm)
                 val result = snackbarHostState.showSnackbar(st.file.name, copyLabel, withDismissAction = true, duration = SnackbarDuration.Long)
                 if (result == SnackbarResult.ActionPerformed) {
                     val message = runCatching { SnapshotWriter.copyImage(context, st.file) }.fold(
@@ -144,6 +149,7 @@ fun CellScopeRoot(
                 vm.ackSnapshotState()
             }
             is SnapshotState.Error -> {
+                haptics.performHapticFeedback(HapticFeedbackType.Reject)
                 snackbarHostState.showSnackbar(st.msg)
                 vm.ackSnapshotState()
             }
@@ -250,7 +256,10 @@ fun CellScopeRoot(
                                         onEnterPip = onEnterPip,
                                         onTakeSnapshot = { vm.takeSnapshot() },
                                         recording = recording,
-                                        onToggleRecording = { vm.toggleRecording() },
+                                        onToggleRecording = {
+                                            haptics.performHapticFeedback(if (recording) HapticFeedbackType.ToggleOff else HapticFeedbackType.ToggleOn)
+                                            vm.toggleRecording()
+                                        },
                                     )
                                     Tab.CELLS -> CellsScreen(state)
                                     Tab.SIGNAL -> SignalScreen(state)

@@ -1,5 +1,6 @@
 package dev.satotek.cellscope.ui.screens
 
+import dev.satotek.cellscope.ui.components.withToggleHaptic
 import dev.satotek.cellscope.BuildConfig
 import dev.satotek.cellscope.data.update.UpdateState
 import dev.satotek.cellscope.data.update.InstallState
@@ -914,7 +915,7 @@ private fun UpdatePanel(
                 Text(stringResource(R.string.update_auto), style = MaterialTheme.typography.bodyMedium, color = Palette.text)
                 Text(stringResource(R.string.update_auto_desc), fontSize = 12.sp, color = Palette.textDim)
             }
-            Switch(checked = auto, onCheckedChange = onAuto)
+            Switch(checked = auto, onCheckedChange = withToggleHaptic(onAuto))
         }
     }
 }
