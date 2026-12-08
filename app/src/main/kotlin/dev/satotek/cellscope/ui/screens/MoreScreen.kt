@@ -585,7 +585,7 @@ private fun LogsPane(
                         horizontalArrangement = Arrangement.SpaceBetween,
                     ) {
                         Text(
-                            "${visibleSessions.size}",
+                            pluralStringResource(R.plurals.session_count, visibleSessions.size, visibleSessions.size),
                             fontFamily = Mono,
                             style = MaterialTheme.typography.bodySmall,
                             color = Palette.textDim,
