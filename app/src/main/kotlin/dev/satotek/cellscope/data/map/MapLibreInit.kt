@@ -18,6 +18,11 @@ object MapLibreInit {
 
     fun ensure(context: Context) {
         val app = context.applicationContext
+        // The instance must exist before the HTTP client is set: touching HttpRequestUtil loads
+        // HttpRequestImpl, whose static initializer asks MapLibre for the application context.
+        if (!MapLibre.hasInstance()) {
+            MapLibre.getInstance(app)
+        }
         if (!configured) {
             configured = true
             val ua = "CellScope/${BuildConfig.VERSION_NAME} (${BuildConfig.APPLICATION_ID})"
@@ -35,9 +40,6 @@ object MapLibreInit {
                 .build()
             HttpRequestUtil.setOkHttpClient(client)
             HttpRequestUtil.setLogEnabled(false)
-        }
-        if (!MapLibre.hasInstance()) {
-            MapLibre.getInstance(app)
         }
     }
 }
