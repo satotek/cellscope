@@ -45,6 +45,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.IntSize
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
@@ -112,6 +113,8 @@ fun TrackMap(
     resetKey: Any? = points,
     live: Boolean = false,
     panWithOneFinger: Boolean = false,
+    /** Height of anything the caller floats over the map's top edge, so the map's own buttons clear it. */
+    topInset: Dp = 0.dp,
     onExpand: (() -> Unit)? = null,
 ) {
     val context = LocalContext.current
@@ -360,7 +363,7 @@ fun TrackMap(
         )
         if (cameraMode != CameraMode.FIT || live) {
             Row(
-                modifier = Modifier.align(Alignment.TopEnd).padding(6.dp),
+                modifier = Modifier.align(Alignment.TopEnd).padding(top = topInset).padding(6.dp),
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {

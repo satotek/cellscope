@@ -201,6 +201,10 @@ fun SignalScreen(s: Snapshot) {
                 
             }
         }
+        // Moved here from the old Traffic tab: they are time series like the radio charts and
+        // read best against the same window.
+        item { ThroughputChartPanel(h, s.events, windowMs, range, selectedT, onTap, pan) }
+        item { RttChartPanel(h, s.events, windowMs, range, selectedT, onTap, pan) }
         item {
             // The same window as the charts above, so the map and the curves describe one stretch of time.
             val track = remember(vis) { Track.points(vis) }

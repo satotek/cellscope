@@ -57,89 +57,97 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.satotek.cellscope.MainViewModel
+import dev.satotek.cellscope.data.model.CellEvent
 import dev.satotek.cellscope.data.model.PingStats
+import dev.satotek.cellscope.data.model.SignalSample
 import dev.satotek.cellscope.data.model.SignalThresholds
 import dev.satotek.cellscope.ui.components.SignalChart
 import dev.satotek.cellscope.ui.components.Series
 import dev.satotek.cellscope.ui.components.Zone
 
+/**
+ * The speed test with its result history. It lives under More: it is run now and then, while the
+ * bottom bar is kept for screens that are watched continuously.
+ */
 @Composable
-fun CommunicationScreen(vm: MainViewModel, s: Snapshot) {
+fun SpeedTestPane(vm: MainViewModel, s: Snapshot) {
     val progress by vm.speedState.collectAsStateWithLifecycle()
     val results by vm.speedResults.collectAsStateWithLifecycle()
     var history by rememberSaveable { mutableStateOf(false) }
-    var minutes by rememberSaveable { androidx.compose.runtime.mutableIntStateOf(ChartWindows.DEFAULT_MINUTES) }
     androidx.activity.compose.BackHandler(history) { history = false }
     Column(Modifier.fillMaxSize()) {
-        Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
-            verticalAlignment = Alignment.CenterVertically) {
-            Text(stringResource(R.string.tab_communication), style = MaterialTheme.typography.headlineMedium,
-                color = Palette.text, modifier = Modifier.weight(1f))
+        Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp), horizontalArrangement = Arrangement.End) {
             TextButton(onClick = { history = !history }) {
                 Text(stringResource(if (history) R.string.communication_live else R.string.communication_history))
             }
         }
         Box(Modifier.weight(1f)) {
             if (history) SpeedHistoryPane(vm, results)
-            else {
-                val h = s.history
-                val windowMs = minutes * 60_000L
-                val vis = h.filter { it.t >= (h.lastOrNull()?.t ?: 0L) - windowMs }
-                val last = h.lastOrNull()
-                LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(16.dp),
-                    verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    item {
-                        val dds = s.sims.firstOrNull { it.isDds }
-                        Text(stringResource(R.string.communication_source, dds?.label ?: "—"),
-                            style = MaterialTheme.typography.bodyMedium, color = Palette.accent)
-                    }
-                    item { SpeedTestCard(s, progress, results.firstOrNull(), vm::startSpeedTest, vm::cancelSpeedTest) }
-                    item { LiveCard(s) }
-                    item {
-                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                            ChartWindows.minutes.forEach { m ->
-                                androidx.compose.material3.FilterChip(selected = minutes == m,
-                                    onClick = { minutes = m }, label = { Text(stringResource(R.string.signal_minutes, m)) })
-                            }
-                        }
-                    }
-        item {
-            val maxMbps = (vis.maxOfOrNull { maxOf(it.rxBps ?: 0, it.txBps ?: 0) } ?: 0L) / 1_000_000.0
-            val top = listOf(5, 10, 20, 50, 100, 200, 500, 1000, 2000).firstOrNull { it > maxMbps } ?: 4000
-            ChartPanel(stringResource(R.string.stats_throughput), "Mbps", last?.rxBps?.let { (it / 1_000_000).toInt() }, Palette.text, false, null, subtitle = "▼ ${fmtMbps(last?.rxBps)}  ▲ ${fmtMbps(last?.txBps)} Mbps") {
-                SignalChart(h, s.events, listOf(
-                    Series("rx", Palette.nr) { it.rxBps?.let { b -> (b / 100_000).toInt() } },
-                    Series("tx", Palette.wcdma) { it.txBps?.let { b -> (b / 100_000).toInt() } },
-                ), 0, top * 10, top * 10 / 5, emptyList(), windowMs, heightDp = 140, yFormat = { (it / 10).toString() })
-            }
-        }
-        item {
-            val rtts = vis.mapNotNull { it.rttMs }
-            val ok = rtts.filter { it >= 0 }
-            val st = PingStats(rtts.size, rtts.count { it < 0 }, ok.minOrNull(), ok.average().takeIf { ok.isNotEmpty() }, ok.maxOrNull(),
-                jitter = if (ok.size > 1) ok.zipWithNext { a, b -> kotlin.math.abs(a - b) }.average() else null)
-            val top = listOf(50, 100, 200, 500, 1000, 2000).firstOrNull { it > (st.max ?: 0.0) } ?: 5000
-            val lastRtt = last?.rttMs
-            Panel {
-                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                    Column(Modifier.weight(1f)) {
-                        Text(stringResource(R.string.ping_rtt), style = MaterialTheme.typography.labelSmall, color = Palette.textDim)
-                        Text("min ${fmtMs(st.min)} · avg ${fmtMs(st.avg)} · max ${fmtMs(st.max)} · jitter ${fmtMs(st.jitter)} · loss ${String.format(Locale.US, "%.1f", st.lossPct)}%", fontFamily = Mono, fontSize = 11.sp, color = Palette.text)
-                    }
-                    val c = Palette.rtt(lastRtt)
-                    Text(if (lastRtt == null) "—" else if (lastRtt < 0) "LOST" else lastRtt.toInt().toString(), fontFamily = Mono, fontWeight = FontWeight.Bold, style = MaterialTheme.typography.headlineMedium, color = c)
-                    Text(" ms", style = MaterialTheme.typography.bodySmall, color = Palette.textDim, modifier = Modifier.padding(top = 10.dp))
+            else LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(16.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                item {
+                    val dds = s.sims.firstOrNull { it.isDds }
+                    Text(stringResource(R.string.communication_source, dds?.label ?: "—"),
+                        style = MaterialTheme.typography.bodyMedium, color = Palette.accent)
                 }
-                Spacer(Modifier.height(6.dp))
-                SignalChart(h, s.events, listOf(Series("rtt", Palette.nr) { it.rttMs?.takeIf { r -> r >= 0 }?.toInt() }),
-                    0, top, top / 5, listOf(Zone(SignalThresholds.RTT_GOOD_MS, Palette.good.copy(alpha = 0.05f)), Zone(SignalThresholds.RTT_FAIR_MS, Palette.fair.copy(alpha = 0.06f)), Zone(top, Palette.poor.copy(alpha = 0.07f))), windowMs, heightDp = 140)
-            }
-        }
-                }
+                item { SpeedTestCard(s, progress, results.firstOrNull(), vm::startSpeedTest, vm::cancelSpeedTest) }
+                item { LiveCard(s) }
             }
         }
     }
 }
+
+/** Throughput over the chart window; the scale steps up so a 5 Mbps trickle is not a flat line. */
+@Composable
+fun ThroughputChartPanel(
+    h: List<SignalSample>, events: List<CellEvent>, windowMs: Long,
+    range: LongRange? = null, cursorT: Long? = null, onTapSample: ((SignalSample) -> Unit)? = null, chartModifier: Modifier = Modifier,
+) {
+    val vis = visibleSamples(h, windowMs, range)
+    val last = vis.lastOrNull() ?: h.lastOrNull()
+    val maxMbps = (vis.maxOfOrNull { maxOf(it.rxBps ?: 0, it.txBps ?: 0) } ?: 0L) / 1_000_000.0
+    val top = listOf(5, 10, 20, 50, 100, 200, 500, 1000, 2000).firstOrNull { it > maxMbps } ?: 4000
+    ChartPanel(stringResource(R.string.stats_throughput), "Mbps", last?.rxBps?.let { (it / 1_000_000).toInt() }, Palette.text, false, null, subtitle = "▼ ${fmtMbps(last?.rxBps)}  ▲ ${fmtMbps(last?.txBps)} Mbps") {
+        SignalChart(h, events, listOf(
+            Series("rx", Palette.nr) { it.rxBps?.let { b -> (b / 100_000).toInt() } },
+            Series("tx", Palette.wcdma) { it.txBps?.let { b -> (b / 100_000).toInt() } },
+        ), 0, top * 10, top * 10 / 5, emptyList(), windowMs, heightDp = 140, yFormat = { (it / 10).toString() },
+            cursorT = cursorT, onTapSample = onTapSample, range = range, modifier = chartModifier)
+    }
+}
+
+@Composable
+fun RttChartPanel(
+    h: List<SignalSample>, events: List<CellEvent>, windowMs: Long,
+    range: LongRange? = null, cursorT: Long? = null, onTapSample: ((SignalSample) -> Unit)? = null, chartModifier: Modifier = Modifier,
+) {
+    val vis = visibleSamples(h, windowMs, range)
+    val rtts = vis.mapNotNull { it.rttMs }
+    val ok = rtts.filter { it >= 0 }
+    val st = PingStats(rtts.size, rtts.count { it < 0 }, ok.minOrNull(), ok.average().takeIf { ok.isNotEmpty() }, ok.maxOrNull(),
+        jitter = if (ok.size > 1) ok.zipWithNext { a, b -> kotlin.math.abs(a - b) }.average() else null)
+    val top = listOf(50, 100, 200, 500, 1000, 2000).firstOrNull { it > (st.max ?: 0.0) } ?: 5000
+    val lastRtt = (vis.lastOrNull() ?: h.lastOrNull())?.rttMs
+    Panel {
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text(stringResource(R.string.ping_rtt), style = MaterialTheme.typography.labelSmall, color = Palette.textDim)
+                Text("min ${fmtMs(st.min)} · avg ${fmtMs(st.avg)} · max ${fmtMs(st.max)} · jitter ${fmtMs(st.jitter)} · loss ${String.format(Locale.US, "%.1f", st.lossPct)}%", fontFamily = Mono, fontSize = 11.sp, color = Palette.text)
+            }
+            val c = Palette.rtt(lastRtt)
+            Text(if (lastRtt == null) "—" else if (lastRtt < 0) "LOST" else lastRtt.toInt().toString(), fontFamily = Mono, fontWeight = FontWeight.Bold, style = MaterialTheme.typography.headlineMedium, color = c)
+            Text(" ms", style = MaterialTheme.typography.bodySmall, color = Palette.textDim, modifier = Modifier.padding(top = 10.dp))
+        }
+        Spacer(Modifier.height(6.dp))
+        SignalChart(h, events, listOf(Series("rtt", Palette.nr) { it.rttMs?.takeIf { r -> r >= 0 }?.toInt() }),
+            0, top, top / 5, listOf(Zone(SignalThresholds.RTT_GOOD_MS, Palette.good.copy(alpha = 0.05f)), Zone(SignalThresholds.RTT_FAIR_MS, Palette.fair.copy(alpha = 0.06f)), Zone(top, Palette.poor.copy(alpha = 0.07f))), windowMs, heightDp = 140,
+            cursorT = cursorT, onTapSample = onTapSample, range = range, modifier = chartModifier)
+    }
+}
+
+/** A panned chart shows [range]; otherwise the window ending at the newest sample. */
+private fun visibleSamples(h: List<SignalSample>, windowMs: Long, range: LongRange?): List<SignalSample> =
+    if (range != null) h.filter { it.t in range } else h.filter { it.t >= (h.lastOrNull()?.t ?: 0L) - windowMs }
 
 // Live traffic and the speed test sit in separate cards: during an upload phase the live ▼ drops
 // to ACK traffic, which reads as a broken download result when both share one card.

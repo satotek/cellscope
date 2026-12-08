@@ -76,6 +76,7 @@ import androidx.compose.material.icons.outlined.CellTower
 import androidx.compose.material.icons.outlined.DataObject
 import androidx.compose.material.icons.outlined.History
 import androidx.compose.material.icons.outlined.Palette
+import androidx.compose.material.icons.outlined.Speed
 import androidx.compose.material.icons.outlined.Storage
 import androidx.compose.material.icons.outlined.Tune
 import androidx.annotation.StringRes
@@ -221,6 +222,7 @@ fun MoreScreen(state: Snapshot, privApp: PrivAppInstaller.State?, setup: @Compos
         else -> when (s) {
         "visits" -> SubScreen(stringResource(R.string.more_visits), onBack = goBack) { if (vm != null) VisitedCellsScreen(vm) }
         "stats" -> SubScreen(stringResource(R.string.tab_stats), onBack = goBack) { StatsScreen(state) }
+        "speed" -> SubScreen(stringResource(R.string.speed_test), onBack = goBack) { if (vm != null) SpeedTestPane(vm, state) }
         "raw" -> SubScreen(stringResource(R.string.more_raw), onBack = goBack) { RawScreen(state, showTitle = false) }
         "logs" -> {
             val rf = shown.replay
@@ -311,6 +313,7 @@ private val settingsRows = listOf(
     MoreRow("set:record", R.string.group_record, Icons.Outlined.Storage),
 )
 private val toolsRows = listOf(
+    MoreRow("speed", R.string.speed_test, Icons.Outlined.Speed),
     MoreRow("set:radio", R.string.group_radio, Icons.Outlined.CellTower),
     MoreRow("raw", R.string.more_raw, Icons.Outlined.Terminal),
     MoreRow("backup", R.string.more_backup, Icons.Outlined.Backup),

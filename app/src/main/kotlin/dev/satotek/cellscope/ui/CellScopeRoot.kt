@@ -36,7 +36,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CellTower
 import androidx.compose.material.icons.filled.ShowChart
 import androidx.compose.material.icons.filled.ViewList
-import androidx.compose.material.icons.outlined.Speed
+import androidx.compose.material.icons.outlined.Map
 import androidx.compose.material.icons.outlined.MoreHoriz
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -83,7 +83,7 @@ import dev.satotek.cellscope.ui.screens.MoreScreen
 import dev.satotek.cellscope.ui.screens.OverviewScreen
 import dev.satotek.cellscope.ui.screens.PipHud
 import dev.satotek.cellscope.ui.screens.SignalScreen
-import dev.satotek.cellscope.ui.screens.CommunicationScreen
+import dev.satotek.cellscope.ui.screens.MapScreen
 import dev.satotek.cellscope.ui.snapshot.SnapshotCaptureHost
 import dev.satotek.cellscope.ui.theme.Palette
 
@@ -91,7 +91,7 @@ private enum class Tab(@param:StringRes val labelRes: Int, val icon: ImageVector
     OVERVIEW(R.string.tab_home, Icons.Filled.CellTower),
     CELLS(R.string.tab_cells, Icons.Filled.ViewList),
     SIGNAL(R.string.tab_signal, Icons.Filled.ShowChart),
-    COMMUNICATION(R.string.tab_communication, Icons.Outlined.Speed),
+    MAP(R.string.tab_map, Icons.Outlined.Map),
     MORE(R.string.tab_more, Icons.Outlined.MoreHoriz),
 }
 
@@ -298,7 +298,7 @@ fun CellScopeRoot(
                                     )
                                     Tab.CELLS -> CellsScreen(state)
                                     Tab.SIGNAL -> SignalScreen(state)
-                                    Tab.COMMUNICATION -> CommunicationScreen(vm, state)
+                                    Tab.MAP -> MapScreen(vm, state)
                                     Tab.MORE -> MoreScreen(vm, state, onExit = onExit)
                                 }
                             }
