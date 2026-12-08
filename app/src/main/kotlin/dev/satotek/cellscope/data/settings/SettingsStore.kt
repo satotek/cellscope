@@ -47,6 +47,10 @@ class SettingsStore(context: Context) : SpeedResultStore {
         get() = prefs.getBoolean("overlay", false)
         set(value) { prefs.edit().putBoolean("overlay", value).apply() }
 
+    var keepScreenOn: Boolean
+        get() = prefs.getBoolean("keep_screen_on", false)
+        set(value) { prefs.edit().putBoolean("keep_screen_on", value).apply() }
+
     var gnbBits: Int
         get() = prefs.getInt("gnb_bits", 24)
         set(value) { prefs.edit().putInt("gnb_bits", value).apply() }

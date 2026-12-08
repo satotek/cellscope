@@ -196,6 +196,10 @@ class MainViewModel(private val dependencies: AppDependencies) : ViewModel() {
     val pipAuto: StateFlow<Boolean> = _pipAuto
     fun setPipAuto(on: Boolean) { _pipAuto.value = on; settings.pipAuto = on }
 
+    private val _keepScreenOn = MutableStateFlow(settings.keepScreenOn)
+    val keepScreenOn: StateFlow<Boolean> = _keepScreenOn
+    fun setKeepScreenOn(on: Boolean) { _keepScreenOn.value = on; settings.keepScreenOn = on }
+
     private val _overlayEnabled = MutableStateFlow(settings.overlayEnabled)
     val overlayEnabled: StateFlow<Boolean> = _overlayEnabled
     fun setOverlayEnabled(on: Boolean) {
@@ -290,6 +294,7 @@ class MainViewModel(private val dependencies: AppDependencies) : ViewModel() {
         setPureBlack(settings.pureBlack)
         setAccentSeed(settings.accentSeed)
         setPipAuto(settings.pipAuto)
+        setKeepScreenOn(settings.keepScreenOn)
         setGnbBits(settings.gnbBits)
         setUpdateAuto(settings.updateAuto)
         if (_state.value.root.available == true) applyRootEnabled(settings.rootEnabled != false)

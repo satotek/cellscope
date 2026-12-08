@@ -17,6 +17,7 @@ import android.provider.Settings
 import android.util.Rational
 import android.view.View
 import android.view.ViewTreeObserver
+import android.view.WindowManager
 import android.view.animation.PathInterpolator
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
@@ -109,9 +110,21 @@ class MainActivity : ComponentActivity() {
         syncPipParams()
         lifecycleScope.launch {
             repeatOnLifecycle(Lifecycle.State.STARTED) {
-                combine(vm.pipAuto, vm.overlayEnabled, vm.state) { auto, overlay, st -> Triple(auto, overlay, st.permissionsGranted) }
-                    .distinctUntilChanged()
-                    .collect { syncPipParams() }
+                launch {
+                    combine(vm.pipAuto, vm.overlayEnabled, vm.state) { auto, overlay, st -> Triple(auto, overlay, st.permissionsGranted) }
+                        .distinctUntilChanged()
+                        .collect { syncPipParams() }
+                }
+                launch {
+                    try {
+                        vm.keepScreenOn.collect { on ->
+                            if (on) window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+                            else window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+                        }
+                    } finally {
+                        window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+                    }
+                }
             }
         }
     }

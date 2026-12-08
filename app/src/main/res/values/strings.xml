@@ -61,6 +61,9 @@
     <string name="overlay_running">HUD</string>
     <string name="hud_cycle">Switch display</string>
     <string name="overlay_close">Close</string>
+    <string name="group_screen">Screen</string>
+    <string name="keep_screen_on">Keep screen on</string>
+    <string name="keep_screen_on_summary">Prevents the screen from sleeping while the app is open.</string>
 
     <!-- settings: privilege -->
     <string name="group_privilege">Privilege</string>

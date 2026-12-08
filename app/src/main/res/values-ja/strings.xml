@@ -53,6 +53,9 @@
     <string name="overlay_running">HUD</string>
     <string name="hud_cycle">表示切替</string>
     <string name="overlay_close">閉じる</string>
+    <string name="group_screen">画面</string>
+    <string name="keep_screen_on">画面を点灯したままにする</string>
+    <string name="keep_screen_on_summary">アプリを表示している間、画面が消灯しないようにします。</string>
 
     <string name="group_privilege">権限</string>
     <string name="root_mode">root モード</string>

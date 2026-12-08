@@ -22,6 +22,7 @@ import androidx.compose.material.icons.outlined.Refresh
 import androidx.compose.material.icons.outlined.AdminPanelSettings
 import androidx.compose.material.icons.outlined.AirplanemodeActive
 import androidx.compose.material.icons.outlined.BrightnessAuto
+import androidx.compose.material.icons.outlined.BrightnessHigh
 import androidx.compose.material.icons.outlined.CellTower
 import androidx.compose.material.icons.outlined.DarkMode
 import androidx.compose.material.icons.outlined.DeleteSweep
@@ -35,6 +36,7 @@ import androidx.compose.material.icons.outlined.Numbers
 import androidx.compose.material.icons.outlined.Palette
 import androidx.compose.material.icons.outlined.PictureInPictureAlt
 import androidx.compose.material.icons.outlined.SettingsEthernet
+import androidx.compose.material.icons.outlined.Smartphone
 import androidx.compose.material.icons.outlined.Speed
 import androidx.compose.material.icons.outlined.Sync
 import androidx.compose.material.icons.outlined.Terminal
@@ -141,6 +143,7 @@ fun SettingsScreen(vm: MainViewModel, s: Snapshot, showTitle: Boolean = true, se
     val speedServer by vm.speedServer.collectAsStateWithLifecycle()
     val pipAuto by vm.pipAuto.collectAsStateWithLifecycle()
     val overlayOn by vm.overlayEnabled.collectAsStateWithLifecycle()
+    val keepScreenOn by vm.keepScreenOn.collectAsStateWithLifecycle()
     val recording by vm.recordingFlow.collectAsStateWithLifecycle()
     val privApp by vm.privApp.collectAsStateWithLifecycle()
     val privAppError by vm.privAppError.collectAsStateWithLifecycle()
@@ -260,6 +263,12 @@ fun SettingsScreen(vm: MainViewModel, s: Snapshot, showTitle: Boolean = true, se
                     },
                     subtitle = stringResource(R.string.overlay_summary),
                     info = { InfoButton(stringResource(R.string.overlay), stringResource(R.string.overlay_p1), stringResource(R.string.overlay_p2)) },
+                )
+                GroupDivider()
+                SettingHeading(stringResource(R.string.group_screen), Icons.Outlined.Smartphone)
+                SwitchRow(
+                    stringResource(R.string.keep_screen_on), Icons.Outlined.BrightnessHigh, keepScreenOn, { vm.setKeepScreenOn(it) },
+                    subtitle = stringResource(R.string.keep_screen_on_summary),
                 )
             }
         }
