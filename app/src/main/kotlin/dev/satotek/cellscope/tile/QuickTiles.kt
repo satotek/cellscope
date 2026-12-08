@@ -13,9 +13,11 @@ import dev.satotek.cellscope.data.telephony.RatLock
 import dev.satotek.cellscope.overlay.OverlayService
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 /** Toggles the overlay HUD without opening the app. */
 class HudTileService : TileService() {
@@ -52,20 +54,25 @@ class HudTileService : TileService() {
 class RatTileService : TileService() {
     private val vm get() = (application as CellScopeApp).vm
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+    private var stepJob: Job? = null
 
     override fun onDestroy() { scope.cancel(); super.onDestroy() }
 
     override fun onStartListening() { vm.refreshRatLock(); render() }
 
     override fun onClick() {
-        if (vm.ratLockRaw.value == null) return
+        if (vm.ratLockRaw.value == null) vm.refreshRatLock()
+        if (vm.ratLockRaw.value == null) { render(); return }
+        if (stepJob?.isActive == true) return
         // A changed RAT can drop the data connection, so it is not something to do from the lock screen.
         if (isLocked) unlockAndRun { step() } else step()
     }
 
     private fun step() {
-        val next = next(vm.ratLock.value)
-        scope.launch {
+        if (stepJob?.isActive == true) return
+        stepJob = scope.launch {
+            withContext(Dispatchers.IO) { vm.refreshRatLock() }
+            val next = next(vm.ratLock.value, vm.ratTileCycle.value)
             vm.setRatLock(next).join()
             render()
         }
@@ -89,12 +96,12 @@ class RatTileService : TileService() {
     }
 
     companion object {
-        /** Most-used first; 3G-only stays in Settings, where landing on it by accident is unlikely. */
-        val CYCLE = listOf(RatLock.Mode.AUTO, RatLock.Mode.NR_LTE, RatLock.Mode.NR_ONLY, RatLock.Mode.LTE_ONLY)
+        val CYCLE: List<RatLock.Mode> get() = RatLock.DEFAULT_CYCLE
 
-        fun next(current: RatLock.Mode?): RatLock.Mode {
-            val i = CYCLE.indexOf(current)
-            return if (i < 0) RatLock.Mode.AUTO else CYCLE[(i + 1) % CYCLE.size]
+        fun next(current: RatLock.Mode?, cycle: List<RatLock.Mode> = RatLock.DEFAULT_CYCLE): RatLock.Mode {
+            val list = RatLock.normalizeCycle(cycle)
+            val i = list.indexOf(current)
+            return if (i < 0) list.first() else list[(i + 1) % list.size]
         }
 
         @StringRes fun label(mode: RatLock.Mode): Int = when (mode) {

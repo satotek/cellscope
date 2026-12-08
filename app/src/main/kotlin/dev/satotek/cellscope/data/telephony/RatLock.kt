@@ -53,6 +53,15 @@ object RatLock {
         }
     }
 
+    /** Default modes stepped by the Quick Settings tile; 3G modes stay opt-in so accidental taps avoid them. */
+    val DEFAULT_CYCLE: List<Mode> = listOf(Mode.AUTO, Mode.NR_LTE, Mode.NR_ONLY, Mode.LTE_ONLY)
+
+    /** Keeps canonical [Mode] order and enforces at least two entries; smaller sets fall back to [DEFAULT_CYCLE]. */
+    fun normalizeCycle(modes: Collection<Mode>): List<Mode> {
+        val clean = Mode.entries.filter { it in modes }
+        return if (clean.size >= 2) clean else DEFAULT_CYCLE
+    }
+
     @SuppressLint("MissingPermission")
     fun current(tm: TelephonyManager): Long? =
         runCatching { tm.getAllowedNetworkTypesForReason(TelephonyManager.ALLOWED_NETWORK_TYPES_REASON_USER) }.getOrNull()

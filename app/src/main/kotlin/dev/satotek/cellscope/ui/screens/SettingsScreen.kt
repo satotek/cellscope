@@ -19,6 +19,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Refresh
+import androidx.compose.material.icons.outlined.Repeat
 import androidx.compose.material.icons.outlined.AdminPanelSettings
 import androidx.compose.material.icons.outlined.AirplanemodeActive
 import androidx.compose.material.icons.outlined.AspectRatio
@@ -52,6 +53,7 @@ import androidx.compose.material.icons.outlined.Translate
 import androidx.compose.material.icons.outlined.Wifi
 import dev.satotek.cellscope.ui.components.ChoiceChips
 import dev.satotek.cellscope.ui.components.GroupDivider
+import dev.satotek.cellscope.ui.components.MultiChoiceChips
 import dev.satotek.cellscope.ui.components.SettingHeading
 import dev.satotek.cellscope.ui.components.SettingRow
 import dev.satotek.cellscope.ui.components.SettingTextStart
@@ -136,6 +138,7 @@ fun SettingsScreen(vm: MainViewModel, s: Snapshot, section: String) {
     val ratLock by vm.ratLock.collectAsStateWithLifecycle()
     val ratLockRaw by vm.ratLockRaw.collectAsStateWithLifecycle()
     val ratLockError by vm.ratLockError.collectAsStateWithLifecycle()
+    val ratTileCycle by vm.ratTileCycle.collectAsStateWithLifecycle()
     val wifiOn by vm.wifiOn.collectAsStateWithLifecycle()
     val airplaneOn by vm.airplaneOn.collectAsStateWithLifecycle()
     val reconnecting by vm.reconnecting.collectAsStateWithLifecycle()
@@ -328,6 +331,18 @@ fun SettingsScreen(vm: MainViewModel, s: Snapshot, section: String) {
                             modifier = Modifier.padding(start = SettingTextStart, end = 16.dp, bottom = 6.dp))
                     }
                     ChoiceChips(ratModes.map { (mode, label) -> mode to stringResource(label) }, ratLock, { vm.setRatLock(it) }, enabled = isPriv)
+                    SettingRow(
+                        stringResource(R.string.rat_tile_cycle),
+                        Icons.Outlined.Repeat,
+                        subtitle = { Text(stringResource(R.string.rat_tile_cycle_summary)) },
+                    )
+                    MultiChoiceChips(
+                        ratModes.map { (mode, label) -> mode to stringResource(label) },
+                        ratTileCycle.toSet(),
+                        { vm.toggleRatTileMode(it) },
+                        enabled = isPriv,
+                        minSelected = 2,
+                    )
                     GroupDivider()
                     SettingHeading(stringResource(R.string.connectivity), Icons.Outlined.SettingsEthernet)
                     val rootNote = if (!hasRoot) stringResource(R.string.needs_root) else null

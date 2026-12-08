@@ -130,6 +130,8 @@
     <string name="rat_lte_wcdma">4G+3G</string>
     <string name="rat_wcdma">3G</string>
     <string name="rat_custom">その他</string>
+    <string name="rat_tile_cycle">クイック設定タイルの切替対象</string>
+    <string name="rat_tile_cycle_summary">ネットワーク種別タイルで順に切り替えるモード（2つ以上）。</string>
     <string name="wifi">Wi‑Fi</string>
     <string name="airplane">機内モード</string>
     <string name="reconnect">再登録</string>

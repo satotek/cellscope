@@ -24,6 +24,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
@@ -134,6 +136,42 @@ fun <T> ChoiceChips(choices: List<Pair<T, String>>, selected: T?, onSelect: (T) 
             FilterChip(
                 selected = selected == id,
                 onClick = { if (selected != id) select(id) },
+                label = { Text(label) },
+                enabled = enabled,
+            )
+        }
+    }
+}
+
+/**
+ * Multi-select chips indented to [SettingTextStart]. Attempts to deselect past [minSelected]
+ * give a reject haptic rather than disabling selected chips.
+ */
+@Composable
+fun <T> MultiChoiceChips(
+    choices: List<Pair<T, String>>,
+    selected: Set<T>,
+    onToggle: (T) -> Unit,
+    enabled: Boolean = true,
+    minSelected: Int = 0,
+) {
+    val haptics = LocalHapticFeedback.current
+    FlowRow(
+        Modifier.fillMaxWidth().padding(start = SettingTextStart, end = 16.dp, bottom = 8.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        choices.forEach { (id, label) ->
+            val isSelected = id in selected
+            FilterChip(
+                selected = isSelected,
+                onClick = {
+                    if (isSelected && selected.size <= minSelected) {
+                        haptics.performHapticFeedback(HapticFeedbackType.Reject)
+                    } else {
+                        haptics.performHapticFeedback(HapticFeedbackType.SegmentTick)
+                        onToggle(id)
+                    }
+                },
                 label = { Text(label) },
                 enabled = enabled,
             )

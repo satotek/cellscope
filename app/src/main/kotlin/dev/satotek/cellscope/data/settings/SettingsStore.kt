@@ -4,6 +4,7 @@ import android.content.Context
 import dev.satotek.cellscope.data.model.SignalThresholds
 import dev.satotek.cellscope.data.speed.SpeedResult
 import dev.satotek.cellscope.data.speed.SpeedResultStore
+import dev.satotek.cellscope.data.telephony.RatLock
 import dev.satotek.cellscope.overlay.HudSize
 import org.json.JSONArray
 
@@ -104,6 +105,17 @@ class SettingsStore(context: Context) : SpeedResultStore {
                 if (value == null) remove("hud_x_dp").remove("hud_y_dp")
                 else putInt("hud_x_dp", value.first).putInt("hud_y_dp", value.second)
             }.apply()
+        }
+
+    var ratTileCycle: List<RatLock.Mode>
+        get() {
+            val raw = prefs.getString("rat_tile_cycle", null) ?: return RatLock.DEFAULT_CYCLE
+            val parsed = raw.split(',').mapNotNull { name -> RatLock.Mode.entries.firstOrNull { it.name == name } }
+            return RatLock.normalizeCycle(parsed)
+        }
+        set(value) {
+            val clean = RatLock.normalizeCycle(value)
+            prefs.edit().putString("rat_tile_cycle", clean.joinToString(",") { it.name }).apply()
         }
 
     override fun load(): List<SpeedResult> {

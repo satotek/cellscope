@@ -131,14 +131,48 @@ class MainViewModel(private val dependencies: AppDependencies) : ViewModel() {
     val ratLockRaw: StateFlow<Long?> = _ratLockRaw
     private val _ratLockError = MutableStateFlow<String?>(null)
     val ratLockError: StateFlow<String?> = _ratLockError
+    private val _ratTileCycle = MutableStateFlow(settings.ratTileCycle)
+    val ratTileCycle: StateFlow<List<RatLock.Mode>> = _ratTileCycle
+
+    fun setRatTileCycle(modes: List<RatLock.Mode>) {
+        val clean = RatLock.normalizeCycle(modes)
+        _ratTileCycle.value = clean
+        settings.ratTileCycle = clean
+    }
+
+    fun toggleRatTileMode(mode: RatLock.Mode) {
+        val cur = _ratTileCycle.value
+        val next = if (mode in cur) {
+            if (cur.size <= 2) return
+            cur - mode
+        } else {
+            cur + mode
+        }
+        setRatTileCycle(next)
+    }
 
     fun refreshRatLock() {
         val raw = repo.allowedNetworkTypes()
         _ratLockRaw.value = raw; _ratLock.value = raw?.let { RatLock.Mode.of(it) }
     }
     fun setRatLock(mode: RatLock.Mode) = viewModelScope.launch {
-        _ratLockError.value = repo.setRatLock(mode)
-        refreshRatLock()
+        val err = withContext(Dispatchers.IO) { repo.setRatLock(mode) }
+        _ratLockError.value = err
+        if (err != null) {
+            refreshRatLock()
+            return@launch
+        }
+        // PhoneInterfaceManager applies setAllowedNetworkTypesForReason asynchronously on the
+        // telephony thread, so an immediate readback can still return the previous bitmask.
+        var raw = withContext(Dispatchers.IO) { repo.allowedNetworkTypes() }
+        var tries = 0
+        while (raw != null && RatLock.Mode.of(raw) != mode && tries < 6) {
+            delay(60L)
+            raw = withContext(Dispatchers.IO) { repo.allowedNetworkTypes() }
+            tries++
+        }
+        _ratLockRaw.value = raw
+        _ratLock.value = raw?.let { RatLock.Mode.of(it) }
     }
 
     private val _wifiOn = MutableStateFlow(false)
@@ -332,6 +366,7 @@ class MainViewModel(private val dependencies: AppDependencies) : ViewModel() {
         setHudSize(settings.hudSize)
         setHudOpacity(settings.hudOpacity)
         setHudPosDp(settings.hudPosDp)
+        setRatTileCycle(settings.ratTileCycle)
         setGnbBits(settings.gnbBits)
         setUpdateAuto(settings.updateAuto)
         if (_state.value.root.available == true) applyRootEnabled(settings.rootEnabled != false)
