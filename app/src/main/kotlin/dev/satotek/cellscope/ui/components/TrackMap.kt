@@ -1,82 +1,105 @@
 package dev.satotek.cellscope.ui.components
 
-import androidx.compose.foundation.Canvas
+import android.annotation.SuppressLint
+import android.content.ComponentCallbacks2
+import android.content.Context
+import android.content.res.Configuration
+import android.graphics.Color as AndroidColor
+import android.view.MotionEvent
+import android.view.ViewConfiguration
 import androidx.compose.foundation.background
-import androidx.compose.foundation.gestures.awaitEachGesture
-import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxWithConstraints
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.MyLocation
 import androidx.compose.material.icons.filled.OpenInFull
+import androidx.compose.material3.FilledIconButton
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.FilledTonalButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableFloatStateOf
-import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.isSpecified
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.ImageBitmap
-import androidx.compose.ui.graphics.StrokeCap
-import androidx.compose.ui.graphics.asImageBitmap
-import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.input.pointer.PointerEventPass
-import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.compose.ui.util.fastForEach
+import androidx.compose.ui.viewinterop.AndroidView
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import dev.satotek.cellscope.R
+import dev.satotek.cellscope.data.map.MapLibreInit
+import dev.satotek.cellscope.data.map.MapPalette
+import dev.satotek.cellscope.data.map.MapStyle
+import dev.satotek.cellscope.data.map.TrackGeoJson
 import dev.satotek.cellscope.data.model.CellEvent
-import dev.satotek.cellscope.data.model.SignalQuality
-import dev.satotek.cellscope.data.replay.Track
+import dev.satotek.cellscope.data.model.SignalThresholds
 import dev.satotek.cellscope.data.replay.TrackPoint
-import dev.satotek.cellscope.data.snapshot.OsmTiles
 import dev.satotek.cellscope.ui.theme.LocalSignalThresholds
 import dev.satotek.cellscope.ui.theme.Palette
-import kotlinx.coroutines.async
-import kotlinx.coroutines.awaitAll
-import kotlinx.coroutines.coroutineScope
-import kotlinx.coroutines.sync.Semaphore
-import kotlinx.coroutines.sync.withPermit
-import kotlin.math.floor
+import org.maplibre.android.camera.CameraPosition
+import org.maplibre.android.camera.CameraUpdateFactory
+import org.maplibre.android.geometry.LatLng
+import org.maplibre.android.geometry.LatLngBounds
+import org.maplibre.android.maps.MapLibreMap
+import org.maplibre.android.maps.MapLibreMapOptions
+import org.maplibre.android.maps.MapView
+import org.maplibre.android.maps.Style
+import org.maplibre.android.style.expressions.Expression
+import org.maplibre.android.style.layers.CircleLayer
+import org.maplibre.android.style.layers.LineLayer
+import org.maplibre.android.style.layers.Property
+import org.maplibre.android.style.layers.PropertyFactory
+import org.maplibre.android.style.sources.GeoJsonSource
 import kotlin.math.hypot
-import kotlin.math.log2
-import kotlin.math.pow
 
-/** Logging pauses longer than this leave a gap rather than a straight line across the map. */
-private const val GAP_MS = 60_000L
-/** OSM asks for modest use; a view never needs more tiles than this. */
-private const val MAX_TILES = 48
+private const val SRC_TRACK = "cellscope-track-src"
+private const val SRC_EVENTS = "cellscope-events-src"
+private const val SRC_LIVE = "cellscope-live-src"
+private const val SRC_SELECTED = "cellscope-selected-src"
 
-private data class TileKey(val z: Int, val x: Int, val y: Int)
+private const val LAYER_TRACK_CASING = "cellscope-track-casing"
+private const val LAYER_TRACK_LINE = "cellscope-track-line"
+private const val LAYER_EVENTS = "cellscope-events-layer"
+private const val LAYER_LIVE = "cellscope-live-layer"
+private const val LAYER_SELECTED = "cellscope-selected-layer"
+
+private const val MAX_FIT_ZOOM = 17.5
+private const val DEFAULT_POINT_ZOOM = 16.0
+private const val MIN_BOUNDS_SPAN_DEG = 1e-5
+
+private enum class CameraMode { FIT, FOLLOW, FREE }
 
 /**
- * The drive on OpenStreetMap tiles, coloured by serving RSRP, with cell changes marked. Two fingers
- * zoom and pan so one finger still scrolls the page, unless [panWithOneFinger] says the map has the
- * screen to itself; a tap picks the nearest sample. [resetKey] says when a pinched view is stale: a
- * live track grows every second and must not snap back each time. [live] marks the newest point.
+ * The drive track on MapLibre vector tiles (OpenFreeMap), coloured by serving RSRP with
+ * data-driven thresholds and cell changes marked. Two fingers zoom and pan so one finger still
+ * scrolls the surrounding page, unless [panWithOneFinger] gives the map the screen to itself;
+ * a tap picks the nearest sample. [resetKey] marks when a manually moved camera is stale: a live
+ * track grows every second and must not snap back while the user is inspecting it. [live] marks
+ * the newest point and enables follow mode.
  */
 @Composable
 fun TrackMap(
@@ -91,168 +114,476 @@ fun TrackMap(
     onExpand: (() -> Unit)? = null,
 ) {
     val context = LocalContext.current
+    val lifecycleOwner = LocalLifecycleOwner.current
     val density = LocalDensity.current.density
-    val good = Palette.good; val fair = Palette.fair; val poor = Palette.poor; val none = Palette.textDim
+    val configuration = LocalConfiguration.current
+
+    val scheme = MaterialTheme.colorScheme
+    val mapPalette = remember(scheme) { MapPalette.from(scheme) }
+    val language = remember(configuration) { MapPalette.appLanguage(context) }
+    val styleJson = remember(mapPalette, language) { MapStyle.buildJson(mapPalette, language) }
+
     val thresholds = LocalSignalThresholds.current
-    val accent = Palette.accent
-    val ground = MaterialTheme.colorScheme.surfaceContainerHighest
-    val tiles = remember { mutableStateMapOf<TileKey, ImageBitmap>() }
-    var scale by remember(resetKey) { mutableFloatStateOf(1f) }
-    var offset by remember(resetKey) { mutableStateOf(Offset.Zero) }
+    val goodArgb = Palette.good.toArgb()
+    val fairArgb = Palette.fair.toArgb()
+    val poorArgb = Palette.poor.toArgb()
+    val noneArgb = Palette.textDim.toArgb()
+    val accentArgb = Palette.accent.toArgb()
+    val casingArgb = Color(mapPalette.background).copy(alpha = 0.72f).toArgb()
 
-    BoxWithConstraints(modifier.clip(RoundedCornerShape(12.dp)).background(ground)) {
-        val wPx = constraints.maxWidth.toFloat(); val hPx = constraints.maxHeight.toFloat()
-        val pad = 24f
-        // World units are dp at the fit zoom, so one tile is 256 dp before any pinch.
-        val fresh = remember(points, wPx, hPx) {
-            val z = Track.fitZoom(points, (wPx / density - 2 * pad).toDouble(), (hPx / density - 2 * pad).toDouble())
-            val b = Track.bounds(points, z)
-            z to Offset(((b[0] + b[2]) / 2).toFloat(), ((b[1] + b[3]) / 2).toFloat())
-        }
-        // Once the user has pinched or panned, refitting a growing track would yank the view away.
-        val userMoved = scale != 1f || offset != Offset.Zero
-        var held by remember(resetKey) { mutableStateOf(fresh) }
-        SideEffect { if (!userMoved) held = fresh }
-        val (baseZ, centre) = if (userMoved) held else fresh
-        val world = remember(points, baseZ) { points.map { Track.project(it.lat, it.lon, baseZ) } }
-        val viewCentre = Offset(wPx / 2, hPx / 2)
-        fun toScreen(x: Double, y: Double) = Offset(
-            viewCentre.x + offset.x + (x.toFloat() - centre.x) * scale * density,
-            viewCentre.y + offset.y + (y.toFloat() - centre.y) * scale * density,
-        )
-        fun toWorld(s: Offset) = Offset(
-            (s.x - viewCentre.x - offset.x) / (scale * density) + centre.x,
-            (s.y - viewCentre.y - offset.y) / (scale * density) + centre.y,
-        )
+    val trackGeo = remember(points) { TrackGeoJson.trackLines(points) }
+    val eventsGeo = remember(points, events) { TrackGeoJson.eventPoints(points, events) }
+    val liveGeo = remember(points, live) { TrackGeoJson.singlePoint(if (live) points.lastOrNull() else null) }
+    val selectedGeo = remember(points, selectedT) {
+        val hit = selectedT?.takeIf { points.isNotEmpty() }?.let { points[TrackGeoJson.nearestIndex(points, it)] }
+        TrackGeoJson.singlePoint(hit)
+    }
 
-        // A pinch past each doubling switches to the next tile zoom, so the map stays sharp.
-        val tileZ = (baseZ + floor(log2(scale.toDouble())).toInt()).coerceIn(baseZ, Track.MAX_ZOOM)
-        val f = 2.0.pow(tileZ - baseZ)
-        val tl = toWorld(Offset.Zero); val br = toWorld(Offset(wPx, hPx))
-        val tx0 = floor(tl.x * f / Track.TILE).toInt(); val tx1 = floor(br.x * f / Track.TILE).toInt()
-        val ty0 = floor(tl.y * f / Track.TILE).toInt(); val ty1 = floor(br.y * f / Track.TILE).toInt()
-        LaunchedEffect(tileZ, tx0, tx1, ty0, ty1) {
-            val wanted = buildList {
-                for (x in tx0..tx1) for (y in ty0..ty1) TileKey(tileZ, x, y).takeIf { it !in tiles }?.let(::add)
+    var cameraMode by remember(resetKey) { mutableStateOf(CameraMode.FIT) }
+    LaunchedEffect(live) {
+        if (!live && cameraMode == CameraMode.FOLLOW) cameraMode = CameraMode.FIT
+    }
+
+    var mapRef by remember { mutableStateOf<MapLibreMap?>(null) }
+    var loadedStyle by remember { mutableStateOf<Style?>(null) }
+    var viewSize by remember { mutableStateOf(IntSize.Zero) }
+
+    val latestPoints = rememberUpdatedState(points)
+    val latestOnSelect = rememberUpdatedState(onSelect)
+    val latestTrackGeo = rememberUpdatedState(trackGeo)
+    val latestEventsGeo = rememberUpdatedState(eventsGeo)
+    val latestLiveGeo = rememberUpdatedState(liveGeo)
+    val latestSelectedGeo = rememberUpdatedState(selectedGeo)
+    val latestThresholds = rememberUpdatedState(thresholds)
+    val latestColours = rememberUpdatedState(TrackColours(goodArgb, fairArgb, poorArgb, noneArgb, accentArgb, casingArgb))
+
+    val mapView = remember(context) {
+        MapLibreInit.ensure(context)
+        // TextureView respects Compose rounded clipping, LazyColumn scrolling, and animated tab
+        // transitions; SurfaceView punches through windows and bleeds over predictive-back sheets.
+        val options = MapLibreMapOptions.createFromAttributes(context)
+            .textureMode(true)
+            .foregroundLoadColor(mapPalette.background)
+            .localIdeographFontFamilyEnabled(true)
+            .localIdeographFontFamily("sans-serif")
+            .logoEnabled(false)
+            .attributionEnabled(false)
+            .compassEnabled(false)
+            .rotateGesturesEnabled(false)
+            .tiltGesturesEnabled(false)
+        CellScopeMapView(context, options)
+    }
+
+    DisposableEffect(mapView, lifecycleOwner) {
+        var created = false
+        var started = false
+        var resumed = false
+        var destroyed = false
+
+        val observer = LifecycleEventObserver { _, event ->
+            if (destroyed) return@LifecycleEventObserver
+            when (event) {
+                Lifecycle.Event.ON_CREATE -> if (!created) { created = true; mapView.onCreate(null) }
+                Lifecycle.Event.ON_START -> {
+                    if (!created) { created = true; mapView.onCreate(null) }
+                    if (!started) { started = true; mapView.onStart() }
+                }
+                Lifecycle.Event.ON_RESUME -> {
+                    if (!created) { created = true; mapView.onCreate(null) }
+                    if (!started) { started = true; mapView.onStart() }
+                    if (!resumed) { resumed = true; mapView.onResume() }
+                }
+                Lifecycle.Event.ON_PAUSE -> if (resumed) { resumed = false; mapView.onPause() }
+                Lifecycle.Event.ON_STOP -> {
+                    if (resumed) { resumed = false; mapView.onPause() }
+                    if (started) { started = false; mapView.onStop() }
+                }
+                Lifecycle.Event.ON_DESTROY -> {
+                    if (resumed) { resumed = false; mapView.onPause() }
+                    if (started) { started = false; mapView.onStop() }
+                    destroyed = true
+                    mapRef = null
+                    loadedStyle = null
+                    mapView.onDestroy()
+                }
+                else -> {}
             }
-            if (wanted.size > MAX_TILES) return@LaunchedEffect
-            val gate = Semaphore(4)
-            coroutineScope {
-                wanted.map { k ->
-                    async { gate.withPermit { OsmTiles.tile(context, k.z, k.x, k.y)?.let { tiles[k] = it.asImageBitmap() } } }
-                }.awaitAll()
-            }
+        }
+        val lowMem = object : ComponentCallbacks2 {
+            override fun onConfigurationChanged(newConfig: Configuration) {}
+            @Deprecated("Deprecated in Java")
+            override fun onLowMemory() { if (!destroyed) mapView.onLowMemory() }
+            override fun onTrimMemory(level: Int) { if (!destroyed) mapView.onLowMemory() }
         }
 
-        val colours = remember(points, good, fair, poor, thresholds) {
-            points.map { p ->
-                p.rsrp?.let {
-                    when (thresholds.rsrpQuality(it)) {
-                        SignalQuality.GOOD -> good
-                        SignalQuality.FAIR -> fair
-                        SignalQuality.POOR -> poor
-                    }
-                } ?: none
+        lifecycleOwner.lifecycle.addObserver(observer)
+        context.applicationContext.registerComponentCallbacks(lowMem)
+        mapView.getMapAsync { map ->
+            if (destroyed) return@getMapAsync
+            map.setMaxZoomPreference(19.0)
+            map.uiSettings.apply {
+                isLogoEnabled = false
+                isAttributionEnabled = false
+                isCompassEnabled = false
+                isRotateGesturesEnabled = false
+                isTiltGesturesEnabled = false
+                isScrollGesturesEnabled = true
+                isZoomGesturesEnabled = true
+                isDoubleTapGesturesEnabled = true
+                isQuickZoomGesturesEnabled = true
             }
-        }
-        fun nearestIndex(t: Long): Int {
-            val i = points.binarySearchBy(t) { it.t }
-            if (i >= 0) return i
-            val ins = -i - 1
-            return listOf(ins - 1, ins).filter { it in points.indices }.minByOrNull { kotlin.math.abs(points[it].t - t) } ?: 0
-        }
-        val eventIdx = remember(points, events) { events.map { nearestIndex(it.t) }.distinct() }
-
-        Canvas(
-            Modifier.fillMaxSize().pointerInput(world, centre, panWithOneFinger) {
-                awaitEachGesture {
-                    val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
-                    var moved = false
-                    var lastCentroid = Offset.Unspecified
-                    var lastSpan = 0f
-                    while (true) {
-                        val event = awaitPointerEvent(PointerEventPass.Initial)
-                        val pressed = event.changes.filter { it.pressed }
-                        if (pressed.isEmpty()) break
-                        if (pressed.size >= 2) {
-                            moved = true
-                            val c = Offset((pressed[0].position.x + pressed[1].position.x) / 2, (pressed[0].position.y + pressed[1].position.y) / 2)
-                            val span = (pressed[0].position - pressed[1].position).getDistance().coerceAtLeast(1f)
-                            if (lastCentroid.isSpecified) {
-                                val next = (scale * span / lastSpan).coerceIn(1f, 64f)
-                                val k = next / scale
-                                // Keep the point under the fingers fixed while zooming, then follow the pan.
-                                offset = (lastCentroid - viewCentre) - (lastCentroid - viewCentre - offset) * k + (c - lastCentroid)
-                                scale = next
-                            }
-                            lastCentroid = c; lastSpan = span
-                            pressed.fastForEach { it.consume() }
-                        } else {
-                            val p = pressed[0]
-                            if ((p.position - down.position).getDistance() > viewConfiguration.touchSlop || p.isConsumed) moved = true
-                            if (moved && panWithOneFinger && !p.isConsumed) {
-                                offset += p.position - p.previousPosition
-                                p.consume()
-                            }
-                        }
-                    }
-                    if (!moved && points.isNotEmpty()) {
-                        val hit = world.indices.minBy { i -> (toScreen(world[i].first, world[i].second) - down.position).getDistance() }
-                        val d = (toScreen(world[hit].first, world[hit].second) - down.position).getDistance()
-                        if (d <= 32 * density) onSelect(points[hit].t)
+            map.addOnCameraMoveStartedListener { reason ->
+                if (reason == MapLibreMap.OnCameraMoveStartedListener.REASON_API_GESTURE) {
+                    cameraMode = CameraMode.FREE
+                }
+            }
+            map.addOnMapClickListener { latLng ->
+                val pts = latestPoints.value
+                if (pts.isEmpty()) return@addOnMapClickListener false
+                val projection = map.projection
+                val visible = projection.visibleRegion.latLngBounds
+                val padLat = (visible.latitudeSpan * 0.1).coerceAtLeast(0.001)
+                val padLon = (visible.longitudeSpan * 0.1).coerceAtLeast(0.001)
+                val minLat = visible.latitudeSouth - padLat
+                val maxLat = visible.latitudeNorth + padLat
+                val minLon = visible.longitudeWest - padLon
+                val maxLon = visible.longitudeEast + padLon
+                val tap = projection.toScreenLocation(latLng)
+                val maxDist = 32f * density
+                var bestIdx = -1
+                var bestDist = Float.MAX_VALUE
+                for (i in pts.indices) {
+                    val p = pts[i]
+                    if (p.lat < minLat || p.lat > maxLat || p.lon < minLon || p.lon > maxLon) continue
+                    val s = projection.toScreenLocation(LatLng(p.lat, p.lon))
+                    val d = hypot(s.x - tap.x, s.y - tap.y)
+                    if (d < bestDist) {
+                        bestDist = d
+                        bestIdx = i
                     }
                 }
-            },
-        ) {
-            // Coarser tiles first, so a fresh zoom level draws over the blurry one while it loads.
-            tiles.entries.sortedBy { it.key.z }.forEach { (k, img) ->
-                if (k.z > tileZ) return@forEach
-                val size = Track.TILE / 2.0.pow(k.z - baseZ)
-                val topLeft = toScreen(k.x * size, k.y * size)
-                val px = (size * scale * density).toFloat()
-                if (topLeft.x > wPx || topLeft.y > hPx || topLeft.x + px < 0 || topLeft.y + px < 0) return@forEach
-                drawImage(
-                    img, dstOffset = IntOffset(topLeft.x.toInt(), topLeft.y.toInt()),
-                    dstSize = IntSize(px.toInt() + 1, px.toInt() + 1),
-                )
+                if (bestIdx >= 0 && bestDist <= maxDist) {
+                    latestOnSelect.value(pts[bestIdx].t)
+                    true
+                } else {
+                    false
+                }
             }
-            val stroke = 4 * density
-            for (i in 1 until world.size) {
-                if (points[i].t - points[i - 1].t > GAP_MS) continue
-                drawLine(colours[i], toScreen(world[i - 1].first, world[i - 1].second), toScreen(world[i].first, world[i].second), stroke, StrokeCap.Round)
-            }
-            eventIdx.forEach { i ->
-                val p = toScreen(world[i].first, world[i].second)
-                drawCircle(Color.White, 4.5f * density, p)
-                drawCircle(Color.Black, 4.5f * density, p, style = Stroke(1.5f * density))
-            }
-            if (live && world.isNotEmpty()) {
-                val p = toScreen(world.last().first, world.last().second)
-                drawCircle(Color.White, 8 * density, p)
-                drawCircle(accent, 6 * density, p)
-            }
-            selectedT?.takeIf { points.isNotEmpty() }?.let { t ->
-                val i = nearestIndex(t)
-                val p = toScreen(world[i].first, world[i].second)
-                drawCircle(accent, 9 * density, p, style = Stroke(3 * density))
+            mapRef = map
+        }
+
+        onDispose {
+            lifecycleOwner.lifecycle.removeObserver(observer)
+            context.applicationContext.unregisterComponentCallbacks(lowMem)
+            if (!destroyed) {
+                if (resumed) { resumed = false; mapView.onPause() }
+                if (started) { started = false; mapView.onStop() }
+                destroyed = true
+                mapRef = null
+                loadedStyle = null
+                mapView.onDestroy()
             }
         }
-        if (scale != 1f || offset != Offset.Zero) {
-            // A filled button: plain text would vanish against the map tiles.
-            FilledTonalButton(onClick = { scale = 1f; offset = Offset.Zero }, modifier = Modifier.align(Alignment.TopEnd).padding(6.dp),
-                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp)) {
-                Text(stringResource(R.string.replay_map_fit))
+    }
+
+    // Apply or rebuild the vector style whenever the Material 3 theme or app language changes.
+    // Because the style JSON is built locally, onStyleLoaded fires even when offline, so the
+    // GeoJSON track still renders on the plain themed background if tile requests fail.
+    LaunchedEffect(mapRef, styleJson) {
+        val map = mapRef ?: return@LaunchedEffect
+        loadedStyle = null
+        map.setStyle(Style.Builder().fromJson(styleJson)) { style ->
+            if (mapRef !== map || !style.isFullyLoaded) return@setStyle
+            installOverlayLayers(
+                style = style,
+                trackGeo = latestTrackGeo.value,
+                eventsGeo = latestEventsGeo.value,
+                liveGeo = latestLiveGeo.value,
+                selectedGeo = latestSelectedGeo.value,
+                thresholds = latestThresholds.value,
+                colours = latestColours.value,
+            )
+            loadedStyle = style
+        }
+    }
+
+    // Update GeoJSON sources in place as live points, events, or selection change without reloading the style.
+    LaunchedEffect(loadedStyle, trackGeo, eventsGeo, liveGeo, selectedGeo) {
+        val style = loadedStyle ?: return@LaunchedEffect
+        if (!style.isFullyLoaded) return@LaunchedEffect
+        style.getSourceAs<GeoJsonSource>(SRC_TRACK)?.setGeoJson(trackGeo)
+        style.getSourceAs<GeoJsonSource>(SRC_EVENTS)?.setGeoJson(eventsGeo)
+        style.getSourceAs<GeoJsonSource>(SRC_LIVE)?.setGeoJson(liveGeo)
+        style.getSourceAs<GeoJsonSource>(SRC_SELECTED)?.setGeoJson(selectedGeo)
+    }
+
+    // Update data-driven track colours when signal thresholds or palette colours change.
+    LaunchedEffect(loadedStyle, thresholds, goodArgb, fairArgb, poorArgb, noneArgb, accentArgb, casingArgb) {
+        val style = loadedStyle ?: return@LaunchedEffect
+        if (!style.isFullyLoaded) return@LaunchedEffect
+        val colours = TrackColours(goodArgb, fairArgb, poorArgb, noneArgb, accentArgb, casingArgb)
+        style.getLayerAs<LineLayer>(LAYER_TRACK_CASING)?.setProperties(PropertyFactory.lineColor(colours.casing))
+        style.getLayerAs<LineLayer>(LAYER_TRACK_LINE)?.setProperties(PropertyFactory.lineColor(trackColorExpression(thresholds, colours)))
+        style.getLayerAs<CircleLayer>(LAYER_LIVE)?.setProperties(PropertyFactory.circleColor(colours.accent))
+        style.getLayerAs<CircleLayer>(LAYER_SELECTED)?.setProperties(PropertyFactory.circleStrokeColor(colours.accent))
+    }
+
+    // Position the camera once the map has a real viewport size, and keep fitting or following until user gesture.
+    LaunchedEffect(mapRef, points, cameraMode, resetKey, viewSize) {
+        val map = mapRef ?: return@LaunchedEffect
+        if (viewSize.width <= 0 || viewSize.height <= 0 || points.isEmpty()) return@LaunchedEffect
+        when (cameraMode) {
+            CameraMode.FIT -> fitCameraToTrack(map, points, (24 * density).toInt())
+            CameraMode.FOLLOW -> {
+                val last = points.last()
+                val targetZoom = map.cameraPosition.zoom.coerceAtLeast(DEFAULT_POINT_ZOOM)
+                map.animateCamera(
+                    CameraUpdateFactory.newLatLngZoom(LatLng(last.lat, last.lon), targetZoom),
+                    300,
+                )
+            }
+            CameraMode.FREE -> Unit
+        }
+    }
+
+    Box(
+        modifier
+            .clip(RoundedCornerShape(12.dp))
+            .background(Color(mapPalette.background))
+            .onSizeChanged { viewSize = it },
+    ) {
+        AndroidView(
+            factory = { mapView },
+            update = { view -> view.panWithOneFinger = panWithOneFinger },
+            modifier = Modifier.fillMaxSize(),
+        )
+        if (cameraMode != CameraMode.FIT || live) {
+            Row(
+                modifier = Modifier.align(Alignment.TopEnd).padding(6.dp),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                if (cameraMode != CameraMode.FIT) {
+                    // A filled button: plain text would vanish against the map.
+                    FilledTonalButton(
+                        onClick = { cameraMode = CameraMode.FIT },
+                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp),
+                    ) {
+                        Text(stringResource(R.string.replay_map_fit))
+                    }
+                }
+                if (live) {
+                    val following = cameraMode == CameraMode.FOLLOW
+                    val toggleFollow = { cameraMode = if (following) CameraMode.FIT else CameraMode.FOLLOW }
+                    if (following) {
+                        FilledIconButton(onClick = toggleFollow, modifier = Modifier.size(36.dp)) {
+                            Icon(Icons.Default.MyLocation, stringResource(R.string.map_follow), Modifier.size(18.dp))
+                        }
+                    } else {
+                        FilledTonalIconButton(onClick = toggleFollow, modifier = Modifier.size(36.dp)) {
+                            Icon(Icons.Default.MyLocation, stringResource(R.string.map_follow), Modifier.size(18.dp))
+                        }
+                    }
+                }
             }
         }
         onExpand?.let {
-            FilledTonalIconButton(onClick = it, modifier = Modifier.align(Alignment.BottomStart).padding(6.dp).size(36.dp)) {
+            FilledTonalIconButton(
+                onClick = it,
+                modifier = Modifier.align(Alignment.BottomStart).padding(6.dp).size(36.dp),
+            ) {
                 Icon(Icons.Default.OpenInFull, stringResource(R.string.map_expand), Modifier.size(18.dp))
             }
         }
-        // The OSM tile licence requires visible attribution wherever its tiles are shown.
+        // OpenFreeMap / OpenMapTiles / OpenStreetMap require visible attribution wherever tiles are shown.
         Text(
-            "© OpenStreetMap contributors", fontSize = 9.sp, color = Color.Black,
-            modifier = Modifier.align(Alignment.BottomEnd).background(Color.White.copy(alpha = 0.7f)).padding(horizontal = 4.dp, vertical = 1.dp),
+            stringResource(R.string.map_attribution),
+            fontSize = 9.sp,
+            color = scheme.onSurfaceVariant,
+            modifier = Modifier
+                .align(Alignment.BottomEnd)
+                .background(scheme.surface.copy(alpha = 0.78f))
+                .padding(horizontal = 5.dp, vertical = 1.dp),
         )
+    }
+}
+
+private data class TrackColours(
+    val good: Int,
+    val fair: Int,
+    val poor: Int,
+    val none: Int,
+    val accent: Int,
+    val casing: Int,
+)
+
+private fun trackColorExpression(thresholds: SignalThresholds, colours: TrackColours): Expression =
+    Expression.switchCase(
+        Expression.has(TrackGeoJson.PROP_RSRP),
+        Expression.step(
+            Expression.get(TrackGeoJson.PROP_RSRP),
+            Expression.color(colours.poor),
+            Expression.stop(thresholds.rsrpFair, Expression.color(colours.fair)),
+            Expression.stop(thresholds.rsrpGood, Expression.color(colours.good)),
+        ),
+        Expression.color(colours.none),
+    )
+
+private fun installOverlayLayers(
+    style: Style,
+    trackGeo: org.maplibre.geojson.FeatureCollection,
+    eventsGeo: org.maplibre.geojson.FeatureCollection,
+    liveGeo: org.maplibre.geojson.FeatureCollection,
+    selectedGeo: org.maplibre.geojson.FeatureCollection,
+    thresholds: SignalThresholds,
+    colours: TrackColours,
+) {
+    style.addSource(GeoJsonSource(SRC_TRACK, trackGeo))
+    style.addSource(GeoJsonSource(SRC_EVENTS, eventsGeo))
+    style.addSource(GeoJsonSource(SRC_LIVE, liveGeo))
+    style.addSource(GeoJsonSource(SRC_SELECTED, selectedGeo))
+
+    style.addLayer(
+        LineLayer(LAYER_TRACK_CASING, SRC_TRACK).withProperties(
+            PropertyFactory.lineColor(colours.casing),
+            PropertyFactory.lineWidth(6.5f),
+            PropertyFactory.lineCap(Property.LINE_CAP_ROUND),
+            PropertyFactory.lineJoin(Property.LINE_JOIN_ROUND),
+        ),
+    )
+    style.addLayer(
+        LineLayer(LAYER_TRACK_LINE, SRC_TRACK).withProperties(
+            PropertyFactory.lineColor(trackColorExpression(thresholds, colours)),
+            PropertyFactory.lineWidth(4.0f),
+            PropertyFactory.lineCap(Property.LINE_CAP_ROUND),
+            PropertyFactory.lineJoin(Property.LINE_JOIN_ROUND),
+        ),
+    )
+    style.addLayer(
+        CircleLayer(LAYER_EVENTS, SRC_EVENTS).withProperties(
+            PropertyFactory.circleRadius(4.5f),
+            PropertyFactory.circleColor(AndroidColor.WHITE),
+            PropertyFactory.circleStrokeWidth(1.5f),
+            PropertyFactory.circleStrokeColor(AndroidColor.BLACK),
+        ),
+    )
+    style.addLayer(
+        CircleLayer(LAYER_LIVE, SRC_LIVE).withProperties(
+            PropertyFactory.circleRadius(6.0f),
+            PropertyFactory.circleColor(colours.accent),
+            PropertyFactory.circleStrokeWidth(2.0f),
+            PropertyFactory.circleStrokeColor(AndroidColor.WHITE),
+        ),
+    )
+    style.addLayer(
+        CircleLayer(LAYER_SELECTED, SRC_SELECTED).withProperties(
+            PropertyFactory.circleRadius(9.0f),
+            PropertyFactory.circleOpacity(0f),
+            PropertyFactory.circleStrokeWidth(3.0f),
+            PropertyFactory.circleStrokeColor(colours.accent),
+        ),
+    )
+}
+
+private fun fitCameraToTrack(map: MapLibreMap, points: List<TrackPoint>, padPx: Int) {
+    var minLat = Double.MAX_VALUE
+    var maxLat = -Double.MAX_VALUE
+    var minLon = Double.MAX_VALUE
+    var maxLon = -Double.MAX_VALUE
+    for (p in points) {
+        if (p.lat < minLat) minLat = p.lat
+        if (p.lat > maxLat) maxLat = p.lat
+        if (p.lon < minLon) minLon = p.lon
+        if (p.lon > maxLon) maxLon = p.lon
+    }
+    if (maxLat - minLat < MIN_BOUNDS_SPAN_DEG && maxLon - minLon < MIN_BOUNDS_SPAN_DEG) {
+        map.moveCamera(CameraUpdateFactory.newLatLngZoom(LatLng((minLat + maxLat) / 2, (minLon + maxLon) / 2), DEFAULT_POINT_ZOOM))
+        return
+    }
+    val bounds = LatLngBounds.Builder()
+        .include(LatLng(minLat, minLon))
+        .include(LatLng(maxLat, maxLon))
+        .build()
+    val fitted = map.getCameraForLatLngBounds(bounds, intArrayOf(padPx, padPx, padPx, padPx))
+    if (fitted != null) {
+        val clamped = CameraPosition.Builder(fitted)
+            .zoom(fitted.zoom.coerceIn(2.0, MAX_FIT_ZOOM))
+            .build()
+        map.moveCamera(CameraUpdateFactory.newCameraPosition(clamped))
+    } else {
+        map.moveCamera(CameraUpdateFactory.newLatLngBounds(bounds, padPx))
+    }
+}
+
+/**
+ * Routes touch gestures cleanly between MapLibre and a surrounding Compose [LazyColumn].
+ * When [panWithOneFinger] is false (embedded panel), single-finger drags yield to the parent
+ * scroll container while taps still reach [MapLibreMap.OnMapClickListener] and multi-touch
+ * gestures disallow parent interception so two-finger pinch/pan operates the map.
+ */
+@SuppressLint("ViewConstructor")
+private class CellScopeMapView(
+    context: Context,
+    options: MapLibreMapOptions,
+) : MapView(context, options) {
+    var panWithOneFinger: Boolean = false
+
+    private val touchSlop = ViewConfiguration.get(context).scaledTouchSlop.toFloat()
+    private var multiTouchActive = false
+    private var oneFingerCancelled = false
+    private var downX = 0f
+    private var downY = 0f
+
+    override fun dispatchTouchEvent(ev: MotionEvent): Boolean {
+        if (panWithOneFinger) {
+            when (ev.actionMasked) {
+                MotionEvent.ACTION_DOWN, MotionEvent.ACTION_POINTER_DOWN, MotionEvent.ACTION_MOVE ->
+                    parent?.requestDisallowInterceptTouchEvent(true)
+                MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL ->
+                    parent?.requestDisallowInterceptTouchEvent(false)
+            }
+            return super.dispatchTouchEvent(ev)
+        }
+
+        when (ev.actionMasked) {
+            MotionEvent.ACTION_DOWN -> {
+                multiTouchActive = false
+                oneFingerCancelled = false
+                downX = ev.x
+                downY = ev.y
+                return super.dispatchTouchEvent(ev)
+            }
+            MotionEvent.ACTION_POINTER_DOWN -> {
+                if (!oneFingerCancelled && ev.pointerCount >= 2) {
+                    multiTouchActive = true
+                    parent?.requestDisallowInterceptTouchEvent(true)
+                }
+                return super.dispatchTouchEvent(ev)
+            }
+            MotionEvent.ACTION_MOVE -> {
+                if (oneFingerCancelled) return false
+                if (multiTouchActive || ev.pointerCount >= 2) {
+                    multiTouchActive = true
+                    parent?.requestDisallowInterceptTouchEvent(true)
+                    return super.dispatchTouchEvent(ev)
+                }
+                if (hypot(ev.x - downX, ev.y - downY) > touchSlop) {
+                    oneFingerCancelled = true
+                    val cancel = MotionEvent.obtain(ev).apply { action = MotionEvent.ACTION_CANCEL }
+                    super.dispatchTouchEvent(cancel)
+                    cancel.recycle()
+                    return false
+                }
+                return super.dispatchTouchEvent(ev)
+            }
+            MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
+                parent?.requestDisallowInterceptTouchEvent(false)
+                val cancelled = oneFingerCancelled
+                multiTouchActive = false
+                oneFingerCancelled = false
+                return if (cancelled) false else super.dispatchTouchEvent(ev)
+            }
+            else -> return super.dispatchTouchEvent(ev)
+        }
     }
 }

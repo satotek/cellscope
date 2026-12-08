@@ -162,7 +162,7 @@
     <string name="share">共有</string>
     <string name="snapshot_take">スナップショット</string>
     <string name="snapshot_failed">失敗</string>
-    <string name="osm_attribution">© OpenStreetMap contributors</string>
+    <string name="map_attribution">OpenFreeMap · © OpenMapTiles © OpenStreetMap contributors</string>
 
     <string name="about_version">バージョン</string>
     <string name="about_privilege">権限レベル</string>
@@ -388,6 +388,7 @@
     <string name="ping_rtt">Ping · RTT（ms）</string>
     <string name="map_expand">地図を広く表示</string>
     <string name="map_collapse">閉じる</string>
+    <string name="map_follow">現在地を追従</string>
     <string name="map_now">現在地</string>
     <string name="signal_map">直近の軌跡 · RSRP</string>
     <string name="signal_map_empty">位置情報が得られると、ここに直近の軌跡が出ます。</string>

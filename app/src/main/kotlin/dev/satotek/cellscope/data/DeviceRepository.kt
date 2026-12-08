@@ -9,7 +9,7 @@ import android.telephony.SubscriptionManager
 import dev.satotek.cellscope.data.model.CellEntry
 import dev.satotek.cellscope.data.model.Snapshot
 import dev.satotek.cellscope.data.root.PrivAppInstaller
-import dev.satotek.cellscope.data.snapshot.OsmTiles
+import dev.satotek.cellscope.data.snapshot.MapSnapshotRenderer
 import dev.satotek.cellscope.data.snapshot.SnapshotWriter
 import dev.satotek.cellscope.data.speed.Ndt7Client
 import dev.satotek.cellscope.monitor.MonitorService
@@ -40,7 +40,7 @@ class DeviceRepository(context: Context) {
     fun defaultDataSlot(): Int? = SubscriptionManager.getSlotIndex(defaultDataSubId()).takeIf { it >= 0 }
 
     fun measureSpeed(server: String?, serving: CellEntry?, subId: Int?) = Ndt7Client.run(app, server, serving, subId)
-    suspend fun fetchMap(latitude: Double, longitude: Double) = OsmTiles.fetch(app, latitude, longitude)
+    suspend fun fetchMap(latitude: Double, longitude: Double) = MapSnapshotRenderer.render(app, latitude, longitude)
     fun writeSnapshot(
         bitmap: Bitmap,
         snapshot: Snapshot,

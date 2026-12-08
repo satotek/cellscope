@@ -80,7 +80,7 @@ fun SnapshotCard(s: Snapshot, map: ImageBitmap?, takenAt: Long, includeLocation:
 
 @Composable
 private fun MapBanner(s: Snapshot, map: ImageBitmap?) {
-    val attr = stringResource(R.string.osm_attribution)
+    val attr = stringResource(R.string.map_attribution)
     Box(Modifier.size(1080.dp, 520.dp).background(Palette.surface)) {
         if (map != null) {
             Image(map, null, Modifier.fillMaxSize(), contentScale = ContentScale.FillBounds)
@@ -124,12 +124,6 @@ private fun MapBanner(s: Snapshot, map: ImageBitmap?) {
                     Text("—", fontFamily = Mono, fontSize = 44.sp, color = Palette.textDim)
                 }
             }
-            Text(
-                attr,
-                fontSize = 10.sp,
-                color = Palette.textDim,
-                modifier = Modifier.align(Alignment.BottomEnd).padding(10.dp, 8.dp),
-            )
         }
     }
 }

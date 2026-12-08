@@ -332,7 +332,7 @@ class MainViewModel(private val dependencies: AppDependencies) : ViewModel() {
             val map = if (includeLocation) {
                 withTimeoutOrNull(5_000) {
                     val loc = snap.location ?: return@withTimeoutOrNull null
-                    withContext(Dispatchers.IO) { dependencies.device.fetchMap(loc.first, loc.second) }
+                    dependencies.device.fetchMap(loc.first, loc.second)
                 }
             } else null
             _snapshotRender.value = SnapshotRenderRequest(snap, map, takenAt, includeLocation, saveToGallery)
