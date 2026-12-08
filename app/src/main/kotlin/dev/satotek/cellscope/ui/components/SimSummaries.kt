@@ -40,7 +40,7 @@ fun SimSummaries(s: Snapshot, onSelect: (Int) -> Unit) {
                             onClick = { onSelect(sim.subId) }),
                             shape = MaterialTheme.shapes.large,
                             color = if (selected) Palette.surfaceHi else Palette.surface,
-                            border = BorderStroke(1.dp, if (selected) Palette.accent else Palette.outline)) {
+                            border = if (selected) BorderStroke(2.dp, Palette.accent) else BorderStroke(1.dp, Palette.outline)) {
                             Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                                 Text(sim.label, style = MaterialTheme.typography.titleMedium, color = Palette.text)
                                 Text(listOfNotNull(summary?.operator?.takeIf { it != "—" },
@@ -53,8 +53,6 @@ fun SimSummaries(s: Snapshot, onSelect: (Int) -> Unit) {
                                     color = summary?.rsrp?.let { Palette.rsrp(it) } ?: Palette.textDim)
                                 Text(nrStatusLabel(nr), style = MaterialTheme.typography.bodySmall,
                                     color = if (nr == "CONNECTED" || nr == "SA") Palette.nr else Palette.textDim)
-                                Text(stringResource(if (selected) R.string.sim_summary_selected else R.string.sim_summary_select),
-                                    style = MaterialTheme.typography.labelMedium, color = Palette.accent)
                             }
                         }
                     }

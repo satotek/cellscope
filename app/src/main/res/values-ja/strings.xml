@@ -410,8 +410,6 @@
     <string name="nr_restricted">5G制限あり</string>
     <string name="nr_disconnected">5G未接続</string>
     <string name="nr_unknown">5G状態不明</string>
-    <string name="sim_summary_selected">詳細を表示中</string>
-    <string name="sim_summary_select">タップして詳細を表示</string>
     <string name="more_visits">訪問セル</string>
     <string name="visits_scope">選択中SIMで接続したセルの記録です。セルが変わるたびに1回と数え、タップでメモを追加できます。</string>
     <string name="visits_search">SIM・PLMN・バンド・セルID・メモで検索</string>

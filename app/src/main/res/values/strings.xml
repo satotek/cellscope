@@ -430,8 +430,6 @@
     <string name="nr_restricted">5G restricted</string>
     <string name="nr_disconnected">5G disconnected</string>
     <string name="nr_unknown">5G state unknown</string>
-    <string name="sim_summary_selected">Showing details</string>
-    <string name="sim_summary_select">Tap for details</string>
     <string name="more_visits">Visited cells</string>
     <string name="visits_scope">Serving cells seen on the selected SIM, counted once per cell change. Tap a cell to add a note.</string>
     <string name="visits_search">Search SIM, PLMN, band, cell ID or note</string>
