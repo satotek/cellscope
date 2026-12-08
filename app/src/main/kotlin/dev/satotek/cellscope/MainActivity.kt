@@ -11,24 +11,28 @@ import android.content.IntentFilter
 import android.graphics.drawable.Icon
 import android.net.Uri
 import android.os.Bundle
-import android.view.animation.PathInterpolator
-import androidx.compose.runtime.LaunchedEffect
+import android.os.Process
+import android.os.SystemClock
 import android.provider.Settings
 import android.util.Rational
+import android.view.View
+import android.view.ViewTreeObserver
+import android.view.animation.PathInterpolator
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.mutableStateOf
+import androidx.core.view.WindowCompat
 import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
 import dev.satotek.cellscope.ui.CellScopeRoot
 import dev.satotek.cellscope.ui.theme.CellScopeTheme
 import dev.satotek.cellscope.ui.theme.isDarkFor
-import androidx.compose.runtime.SideEffect
-import androidx.core.view.WindowCompat
-import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.launch
@@ -60,6 +64,7 @@ class MainActivity : ComponentActivity() {
         // own to keep the first frames from showing dark grey under a black app.
         if (vm.themeMode.value == "black") setTheme(R.style.Theme_CellScope_Black)
         super.onCreate(savedInstanceState)
+        if (savedInstanceState == null) holdFirstFrameForSplash()
         splashScreen.setOnExitAnimationListener { splash ->
             // The arcs carry on outwards as the splash dissolves, so however early the app is ready
             // the reveal ends as a signal spreading into the screen rather than a cut.
@@ -172,8 +177,29 @@ class MainActivity : ComponentActivity() {
         startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", packageName, null)))
     }
 
+    /**
+     * Holds the first frame until the splash reveal (avd_splash) has played. A cold start on a recent
+     * phone draws in well under that, so without this the splash is dismissed before its arcs light
+     * and only the exit is ever seen. The wait is measured from process start, which is close to
+     * when the system began the animation; a warm start, whose process is older, counts from now.
+     */
+    private fun holdFirstFrameForSplash() {
+        val now = SystemClock.uptimeMillis()
+        val since = Process.getStartUptimeMillis().takeIf { now - it < WARM_START_MS } ?: now
+        val content = findViewById<View>(android.R.id.content)
+        content.viewTreeObserver.addOnPreDrawListener(object : ViewTreeObserver.OnPreDrawListener {
+            override fun onPreDraw(): Boolean {
+                if (SystemClock.uptimeMillis() - since < SPLASH_REVEAL_MS) return false
+                content.viewTreeObserver.removeOnPreDrawListener(this)
+                return true
+            }
+        })
+    }
+
     companion object {
         const val ACTION_PIP_CYCLE = "dev.satotek.cellscope.PIP_CYCLE"
+        private const val SPLASH_REVEAL_MS = 540L
+        private const val WARM_START_MS = 2_000L
         private const val SPLASH_EXIT_MS = 320L
     }
 }

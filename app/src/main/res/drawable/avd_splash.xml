@@ -2,8 +2,9 @@
 <!--
   The launcher foreground, drawn as a transmission: the dot is the source and the arcs light up from
   it outwards. Geometry is copied from ic_launcher_foreground so the splash continues the icon the
-  user just tapped instead of replacing it. Nothing moves for the first ~250ms because the window is
-  still zooming open from the launcher then, and a reveal played inside that zoom is never seen.
+  user just tapped instead of replacing it. The arcs wait until the window has mostly zoomed open from
+  the launcher, since nothing played inside that zoom is seen, and the whole reveal is over by ~540ms
+  so MainActivity can hold the first frame until then without a noticeable delay.
   It plays once and holds: from API 33 the system ignores the declared duration and stops the
   animation whenever the app is ready, so a loop would be cut at an arbitrary point while a reveal
   that has finished simply rests on the full icon.
@@ -31,23 +32,23 @@
         <aapt:attr name="android:animation">
             <set>
                 <objectAnimator android:propertyName="scaleX" android:valueFrom="0.6" android:valueTo="1"
-                    android:startOffset="120" android:duration="320" android:interpolator="@android:interpolator/overshoot" />
+                    android:startOffset="80" android:duration="260" android:interpolator="@android:interpolator/overshoot" />
                 <objectAnimator android:propertyName="scaleY" android:valueFrom="0.6" android:valueTo="1"
-                    android:startOffset="120" android:duration="320" android:interpolator="@android:interpolator/overshoot" />
+                    android:startOffset="80" android:duration="260" android:interpolator="@android:interpolator/overshoot" />
             </set>
         </aapt:attr>
     </target>
     <target android:name="arc1">
         <aapt:attr name="android:animation">
             <objectAnimator android:propertyName="strokeAlpha" android:valueFrom="0" android:valueTo="1"
-                android:startOffset="300" android:duration="240"
+                android:startOffset="200" android:duration="180"
                 android:interpolator="@android:interpolator/fast_out_slow_in" />
         </aapt:attr>
     </target>
     <target android:name="arc2">
         <aapt:attr name="android:animation">
             <objectAnimator android:propertyName="strokeAlpha" android:valueFrom="0" android:valueTo="1"
-                android:startOffset="430" android:duration="240"
+                android:startOffset="280" android:duration="180"
                 android:interpolator="@android:interpolator/fast_out_slow_in" />
         </aapt:attr>
     </target>
@@ -55,7 +56,7 @@
     <target android:name="arc3">
         <aapt:attr name="android:animation">
             <objectAnimator android:propertyName="strokeAlpha" android:valueFrom="0" android:valueTo="0.5"
-                android:startOffset="560" android:duration="240"
+                android:startOffset="360" android:duration="180"
                 android:interpolator="@android:interpolator/fast_out_slow_in" />
         </aapt:attr>
     </target>
