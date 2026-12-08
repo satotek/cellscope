@@ -1,7 +1,13 @@
 package dev.satotek.cellscope.ui
 
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedContentTransitionScope
+import androidx.compose.animation.ContentTransform
+import androidx.compose.animation.core.FastOutLinearInEasing
+import androidx.compose.animation.core.LinearOutSlowInEasing
+import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
+import androidx.compose.animation.scaleIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.layout.Arrangement
@@ -93,6 +99,16 @@ val LocalFabClearance = compositionLocalOf { 0.dp }
 
 /** Content wider than this stops growing and centres: past it, cards of numbers only get sparser. */
 private val MaxContentWidth = 840.dp
+
+/**
+ * Material's fade through for peer destinations: the old tab is gone before the new one grows in,
+ * so two screens of similar cards never sit on top of each other. A plain cross-fade on the motion
+ * scheme's effects spring settles in about 120ms, too quickly to read as a change of screen.
+ */
+private fun <S> AnimatedContentTransitionScope<S>.tabFadeThrough(): ContentTransform =
+    (fadeIn(tween(210, delayMillis = 90, easing = LinearOutSlowInEasing)) +
+        scaleIn(tween(210, delayMillis = 90, easing = LinearOutSlowInEasing), initialScale = 0.92f)) togetherWith
+        fadeOut(tween(90, easing = FastOutLinearInEasing))
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
@@ -211,7 +227,6 @@ fun CellScopeRoot(
         // The selector's own height (it grows with font scale) plus the scaffold's 16dp FAB margin
         // and a gap, so the last card stops above it rather than under it.
         val fabClearance: Dp = if (fabShown) with(LocalDensity.current) { fabHeightPx.toDp() } + 24.dp else 0.dp
-        val tabFade = MaterialTheme.motionScheme.defaultEffectsSpec<Float>()
         Scaffold(
             containerColor = Palette.bg,
             floatingActionButton = {
@@ -243,7 +258,7 @@ fun CellScopeRoot(
                             }
                         } else AnimatedContent(
                             targetState = Tab.entries[tab],
-                            transitionSpec = { fadeIn(tabFade) togetherWith fadeOut(tabFade) },
+                            transitionSpec = { tabFadeThrough() },
                             label = "tab",
                         ) { shown ->
                             CompositionLocalProvider(LocalFabClearance provides fabClearance) {
