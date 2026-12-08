@@ -1,94 +1,122 @@
+English | [日本語](README.ja.md)
+
 # CellScope
 
-Pixel 11（Tensor G6）向けの **セル情報モニタ**。NetMonster 系の情報を「この端末で取れる限界」まで出すことを目的にした
-Kotlin + Jetpack Compose（Material 3 Expressive）のネイティブアプリ。root / priv-app の 3 段階で取得範囲が広がる。
+CellScope is a native Android cellular radio monitor built with Kotlin and Jetpack Compose (Material 3 Expressive). Primarily targeting Pixel 11 (Tensor G6), it is designed for network enthusiasts and engineers who want NetMonster-style radio telemetry pushed as far as the device allows across three privilege tiers: normal, root, and `priv-app`.
 
-## 機能
+## Features
 
-- **ホーム**: serving セル（RSRP / RSRQ / SINR / CQI / TA、PCI / TAC / ECI / NCI、バンド・周波数）、CA 構成（LTE nCC + NR mCC、帯域幅）、ネットワーク状態（NR state / EN-DC / IMS / VoNR）
-- **両SIMサマリー**: ホームで各SIMの通信方式・RSRP・5G状態を同時表示。タップで詳細の観測対象を切替
-- **訪問セル**: 選択中SIMの接続セルを端末内に蓄積。初回・最終観測、最高RSRP、観測回数、検索・メモ、ZIPバックアップ
-- **セル一覧**: 見えているセル全部を RAT ごとに
-- **電波**: RSRP / RSRQ / SINR / 近隣セルの時系列（2m〜60m）、セル変更イベント、タップで拡大グラフと測定詳細、なぞって時刻選択・全画面表示（横向き対応）
-- **通信**: モバイル通信速度・Pingの時系列、NDT7速度測定、測定履歴・CSV共有
-- **統計**（その他）: 在圏バンド比率、品質分布、CA、スループット / RTT の集計
-- **ログ**: CSV + JSONL 記録、後から **再生**（ピンチでズーム）、RSRP で色分けした **走行マップ**（OpenStreetMap）、他端末のログのインポート
-- **スナップショット**: 現在地の地図（OpenStreetMap）付きカード画像を保存・共有（Google フォトにも出る）
-- **PiP / オーバーレイ HUD**: 他アプリを使いながら serving / スループットを常時表示。クイック設定タイルからも出し入れできる
-- **無線制御**（priv-app / root）: RAT 固定（5G+4G / 5G SA / 4G / 3G …）、Wi‑Fi・機内モード切替、再登録。RAT 固定はクイック設定タイルでも切り替えられる
-- **アップデート**: GitHub のリリースを 1 日 1 回確認し、変更内容を表示。root なら確認なし、それ以外はシステムのインストーラーでアプリ内から更新（署名を照合してから入れる）
-- 英語 / 日本語、ライト / ダーク
+- **Home**: Serving cell metrics (RSRP, RSRQ, SINR, CQI, TA, PCI, TAC, ECI, NCI, band, frequency), carrier aggregation (`LTE nCC + NR mCC`, bandwidth), and network state (NR state, EN-DC, IMS, VoNR).
+- **Dual-SIM summary**: Side-by-side RAT, RSRP, and 5G status for each active SIM on **Home**; tap a SIM to switch the detailed view.
+- **Cells**: All visible serving, secondary serving, and neighbour cells, filterable by RAT.
+- **Signal**: Serving and neighbour RSRP, RSRQ, and SINR charts over 1–60 min windows with cell-change markers, swipe/pinch time navigation, a recent RSRP track map (OpenStreetMap), and a tap-to-inspect detail sheet with a scrub cursor and landscape fullscreen view.
+- **Traffic**: Live mobile throughput and ping RTT charts, NDT7 speed tests (M-Lab or custom server), test history, and CSV export.
+- **Stats** (**More → Stats**): Time-weighted RAT/band share, signal-quality distribution, CA ratios, and throughput/RTT aggregates.
+- **Visited cells** (**More → Visited cells**): On-device ledger of serving cells seen on the selected SIM with first/last seen timestamps, best RSRP, visit count, search, and notes.
+- **Logs** (**More → Logs**): Simultaneous CSV and JSONL recording, log **Replay** with pinch-to-zoom, an RSRP-colored drive map (OpenStreetMap), and import of logs from other devices.
+- **Snapshots** (**More → Snapshots**): Captures and shares a summary card image with an OpenStreetMap map of the current location (also saved to `Pictures/CellScope/` for gallery apps such as Google Photos).
+- **Backup** (**More → Backup**): Exports and restores all logs, snapshots, the visited-cell ledger, and settings in a single `.zip` archive.
+- **PiP and Overlay HUD**: Persistent serving/throughput HUD over other apps via picture-in-picture or a draggable overlay, plus a **CellScope HUD** Quick Settings tile.
+- **Radio control** (**More → Radio**): **Network type** (RAT lock: `Auto`, `5G+4G`, `5G` SA, `4G`, `4G+3G`, `3G`, requiring `priv-app`), plus **Wi-Fi**, **Airplane mode**, and **Re-register** toggles (requiring root). A **Network type** Quick Settings tile cycles the main presets (`Auto`, `5G+4G`, `5G`, `4G`).
+- **In-app updates** (**More → About**): Checks GitHub Releases once a day, displays release notes, verifies the APK signing certificate, and installs silently via root (rewriting the `priv-app` module as well when active) or through the system package installer without root.
+- **UI and display**: English and Japanese, **System / Light / Dark / Black** (AMOLED) themes with dynamic colors, adaptive navigation (bottom bar on phones, navigation rail on wide or landscape windows), and an animated splash screen.
 
-## 取れるもの / 取れないもの
+## Requirements
 
-| 段階 | 権限 | 取れる情報 |
+- **Android**: Android 14 or later (`minSdk 34`, `targetSdk 37`).
+- **Permissions**: Phone (`READ_PHONE_STATE`) and Location (`ACCESS_FINE_LOCATION` / `ACCESS_COARSE_LOCATION`) are required by Android to read cell identifiers. Overlay HUD requires "Display over other apps".
+- **Device notes**: Built and tested primarily on Pixel 11 (Tensor G6). Standard Android telephony features work on other Android 14+ devices; root probes and modem property filters are tuned around Tensor / AOSP output.
+- **Root / `priv-app` (optional)**: KernelSU (including KernelSU Next) or Magisk for `root` and `priv-app` tiers.
+
+## Installation
+
+Download the latest release assets from [GitHub Releases](https://github.com/satotek/cellscope/releases):
+
+- **Normal (no root)**: Install `cellscope-v<version>.apk` and grant Phone and Location permissions on launch.
+- **Root mode**: Grant `su` permission to CellScope in KernelSU Manager (or Magisk). Root mode can be toggled under **More → Privilege → Root mode**.
+- **`priv-app` mode** (choose either method):
+  - **In-app (requires root)**: Open **More → Privilege → priv-app mode**, tap **Enable**, then **Reboot**. CellScope writes the module directly to `/data/adb/modules/cellscope_privapp`. You can remove it from the same row.
+  - **Manual**: Flash `cellscope-privapp-v<version>.zip` in KernelSU Next Manager (or Magisk) and reboot.
+
+See [docs/DESIGN.md](docs/DESIGN.md#priv-app-モジュール) for how the `priv-app` module mounts into `/system/priv-app`.
+
+### Updates
+
+- **In-app**: Release builds check GitHub Releases once a day and install verified updates from **More → About**. Debug builds cannot update from releases.
+- **KernelSU / Magisk Manager**: Release modules set `updateJson` to `releases/latest/download/update.json`, so KernelSU and Magisk Manager automatically detect new releases once a build containing `updateJson` is installed. Modules generated in-app by a release build include the same `updateJson`.
+
+## Privilege tiers
+
+CellScope runs without root and unlocks additional telemetry and controls at higher privilege tiers. In practice, `priv-app` is installed via KernelSU/Magisk on a rooted device, so `root` and `priv-app` are normally used together.
+
+| Tier | Permissions / requirements | What it unlocks |
 | --- | --- | --- |
-| 通常 | `READ_PHONE_STATE` + 位置情報 | serving/neighbour cell（NR/LTE/WCDMA/GSM）、RSRP/RSRQ/SINR/CQI/TA、PCI/TAC/ECI/NCI、EARFCN/NR-ARFCN → band・周波数、`TelephonyDisplayInfo`（NR_NSA/LTE_CA）、`ServiceState.toString()` から nrState / EN-DC / DCNR restricted / CA有無 |
-| root | 上 + `su` | `dumpsys telephony.registry` の `PhysicalChannelConfig`（PCC/SCC・帯域幅・band・PCI）、IMS登録状態、`logcat -b radio`、modem/RIL props |
-| priv-app | 上 + `READ_PRIVILEGED_PHONE_STATE` / `READ_PRECISE_PHONE_STATE` / `MODIFY_PHONE_STATE` | `PhysicalChannelConfigListener` がpush型で動く（dumpsysポーリング不要）、VoNR状態、**RAT 固定** |
+| `normal` | `READ_PHONE_STATE` + Location | Serving and neighbour cells (NR, LTE, WCDMA, GSM); RSRP, RSRQ, SINR, CQI, TA; PCI, TAC, ECI, NCI; EARFCN / NR-ARFCN / UARFCN to band and frequency; `TelephonyDisplayInfo` (`NR_NSA`, `LTE_CA`, etc.); `ServiceState` flags (EN-DC availability, DCNR restricted, CA status, derived NR state) |
+| `root` | Above + `su` | `dumpsys telephony.registry` parsing for `PhysicalChannelConfig` (PCC/SCC, bandwidth, band, PCI) and PDN data calls (APN, IP, DNS, P-CSCF, MTU, QoS); IMS registration and transport; `logcat -b radio`; modem/RIL properties; Wi-Fi, Airplane mode, and Re-register controls; in-app `priv-app` module installer; silent in-app updates |
+| `priv-app` | `READ_PRIVILEGED_PHONE_STATE`, `READ_PRECISE_PHONE_STATE`, `MODIFY_PHONE_STATE` (via `/system/priv-app` module) | Event-driven `PhysicalChannelConfigListener` (no `dumpsys` polling), VoNR state, **Network type** (RAT lock) |
 
-**取れないもの**: RRC/NAS のL3メッセージ。Network Signal Guru はモデムの診断インターフェース
-（Qualcomm DIAG など）から直接読むが、Pixel 11（Tensor G6、MediaTek モデム）は NSG の対応端末に入っていない。
-これはアプリ側でどうにもならない構造的な制約。
+## Limitations
 
-## ビルド / インストール
+- **RRC / NAS Layer 3 messages**: Not available. Tools such as Network Signal Guru read these directly from a modem diagnostic interface (e.g., Qualcomm DIAG), which is not exposed on Pixel 11 (Tensor G6 with a MediaTek modem). This is a hardware/platform constraint that an app cannot bypass.
+- **Band locking and cell locking**: Not available. Android provides no API for band or cell locks, only RAT-level restrictions (`Network type` in `priv-app` mode).
+
+## Building from source
+
+### Build prerequisites
+
+- JDK 17+ (the Gradle daemon toolchain targets JVM 21)
+- Android SDK with `compileSdk 37.1`
+- `adb` on `PATH` when using `install.sh`
+
+### Commands
+
+Run from the repository root:
 
 ```bash
-# リポジトリ直下で
-./install.sh          # debug 版（dev.satotek.cellscope.debug）を adb install。release 版と共存する
-./install.sh release  # release 鍵の版を adb install。release の priv-app をそのまま更新できる
-./make-module.sh      # release APK + KSU priv-app モジュール zip を dist/ に生成
+./install.sh          # Build and adb-install the debug app (dev.satotek.cellscope.debug); coexists with release
+./install.sh release  # Build and adb-install the release-signed app; updates a release priv-app in place
+./make-module.sh      # Build app/build/outputs/apk/release/app-release.apk and dist/cellscope-privapp-v<version>.zip
 ```
 
-priv-app 化の手順（どちらか）:
+Both `./install.sh release` and `./make-module.sh` pass `-Pcellscope.requireReleaseSigning` and require a configured release signing key.
 
-- アプリ内: Setup → priv-app モード → 有効化 → 再起動。アプリ自身が KSU モジュール
-  `/data/adb/modules/cellscope_privapp` を書き出す。解除も同じ行から。
-- 手動: `dist/cellscope-privapp-*.zip` を KernelSU Next Manager から flash して再起動。
+## Signing and release
 
-root モードは KernelSU Manager でこのアプリに su を許可するだけ。
-priv-app モジュールの仕組みは [docs/DESIGN.md](docs/DESIGN.md#priv-app-モジュール) を参照。
+Release builds use the release key, while debug builds use the per-machine debug key and install as a separate package (`dev.satotek.cellscope.debug`, label `CellScope Debug`) with its own `priv-app` module (`cellscope_privapp_debug`). Keys are kept separate so a debuggable APK can never overwrite a release install and expose its private data through `run-as`.
 
-## 署名とリリース
+### Signing configuration
 
-release はリリース鍵、debug はマシンごとの debug 鍵で署名する。debug は
-`dev.satotek.cellscope.debug`（ラベル「CellScope Debug」）という別アプリになり、
-アプリ内の priv-app 化も `cellscope_privapp_debug` という別モジュールになる。
-debuggable な APK をリリース鍵で署名すると、release 版を上書きして `run-as` で
-データを読めてしまうため、鍵は分けている。
+- **Local keystore config**: Place `storeFile`, `storePassword`, `keyAlias`, and `keyPassword` in `~/.config/cellscope/keystore.properties`, or pass `-Pcellscope.signing=<path>`.
+- **Fallback**: When no release key is configured (for example, in standard CI builds), Gradle falls back to the per-machine debug key unless `-Pcellscope.requireReleaseSigning` is passed.
+- **Backup**: Back up `release.jks` and its passwords (for example, in a password manager). Losing the release key makes in-place updates impossible.
 
-- 鍵の場所: `~/.config/cellscope/keystore.properties`（`storeFile` / `storePassword` /
-  `keyAlias` / `keyPassword`）。別の場所なら `-Pcellscope.signing=<path>`。
-  無い環境（CI の通常ビルドなど）はマシンごとの debug 鍵になる。
-- 鍵を失うと同じアプリとして更新できなくなる。`release.jks` とパスワードは
-  パスワードマネージャーなどにバックアップしておく。
-- バージョンは `gradle.properties` の `cellscope.versionName` だけで決まり、
-  versionCode は `major*10000 + minor*100 + patch`。
+### Versioning and release workflow
 
-リリース手順:
+The version is defined in one place: `cellscope.versionName` in `gradle.properties`. `versionCode` is calculated automatically as `major * 10000 + minor * 100 + patch`.
+
+To publish a release:
 
 ```bash
-# cellscope.versionName を上げてコミットしたあと
+# After updating cellscope.versionName in gradle.properties and committing
 git tag v0.2.0 && git push origin v0.2.0
 ```
 
-タグの push で `.github/workflows/release.yml` が、タグとバージョンの一致と署名証明書を
-確かめてから、APK と priv-app モジュール zip を GitHub Release に添付する。リリースノートは
-`release-notes.sh` が前のタグからの Conventional Commits（feat / fix / perf）で作る。
-あわせて `update.json` と `changelog.md` も添付する。モジュールの `module.prop` の
-`updateJson` が `releases/latest/download/update.json` を指しているので、KernelSU / Magisk の
-マネージャーが新しいリリースを更新として検出する（`updateJson` 入りの版を一度入れたあとから）。
-アプリ内の priv-app 化で作るモジュールも、release 版なら同じ `updateJson` を持つ。
-CI 側の鍵は GitHub Environment `release`（`v*` タグからのみ利用可）の Secrets
-`CELLSCOPE_KEYSTORE_BASE64` / `CELLSCOPE_KEYSTORE_PASSWORD` / `CELLSCOPE_KEY_ALIAS` /
-`CELLSCOPE_KEY_PASSWORD` に、証明書の SHA-256 は同じ Environment の Variables
-`CELLSCOPE_CERT_SHA256` に置く。ワークフローの Actions はコミット SHA で固定している。
+Pushing a `v*` tag triggers [`.github/workflows/release.yml`](.github/workflows/release.yml):
 
-## ドキュメント
+1. Verifies that the tag matches `cellscope.versionName` and that the built APK is signed with the certificate matching `CELLSCOPE_CERT_SHA256`.
+2. Generates release notes using [`release-notes.sh`](release-notes.sh) from Conventional Commits (`feat`, `fix`, `perf`) since the previous tag.
+3. Publishes a GitHub Release with `cellscope-v<version>.apk`, `cellscope-privapp-v<version>.zip`, `changelog.md`, and `update.json` (used by KernelSU and Magisk Manager via `module.prop`'s `updateJson`).
 
-- [docs/DESIGN.md](docs/DESIGN.md) — 構成、各画面の実装メモ、Android telephony の落とし穴
+CI signing credentials live in the GitHub `release` environment (restricted to `v*` tags):
+- **Secrets**: `CELLSCOPE_KEYSTORE_BASE64`, `CELLSCOPE_KEYSTORE_PASSWORD`, `CELLSCOPE_KEY_ALIAS`, `CELLSCOPE_KEY_PASSWORD`
+- **Variable**: `CELLSCOPE_CERT_SHA256`
 
-## ライセンス
+All GitHub Actions in the workflows are pinned by commit SHA.
 
-MIT — [LICENSE](LICENSE)。第三者ソフトウェアは [THIRD_PARTY.md](THIRD_PARTY.md)。
-地図タイルは © OpenStreetMap contributors（ODbL）。
+## Documentation
+
+- [docs/DESIGN.md](docs/DESIGN.md) — Architecture, per-screen implementation notes, and Android telephony pitfalls (Japanese).
+
+## License
+
+MIT — see [LICENSE](LICENSE). Third-party software and data notices are listed in [THIRD_PARTY.md](THIRD_PARTY.md). Map tiles are © OpenStreetMap contributors (ODbL).
