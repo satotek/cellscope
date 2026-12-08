@@ -167,7 +167,7 @@ class SettingsStore(context: Context) {
 
     /** Removes the legacy speed-test JSON array only after verified migration into SQLite. */
     fun clearLegacySpeedResults() {
-        prefs.edit().remove(LEGACY_SPEED_RESULTS_KEY).commit()
+        prefs.edit().remove(LEGACY_SPEED_RESULTS_KEY).apply()
     }
 
     companion object {
