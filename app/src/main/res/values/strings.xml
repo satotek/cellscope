@@ -190,7 +190,14 @@
     <string name="theme_system">System</string>
     <string name="theme_light">Light</string>
     <string name="theme_dark">Dark</string>
-    <string name="theme_black">Black</string>
+    <string name="accent_color">Accent colour</string>
+    <string name="accent_wallpaper">From wallpaper</string>
+    <string name="accent_teal">Teal</string>
+    <string name="accent_indigo">Indigo</string>
+    <string name="accent_violet">Violet</string>
+    <string name="accent_magenta">Magenta</string>
+    <string name="pure_black">Pure black in dark theme</string>
+    <string name="pure_black_summary">OLED pixels behind the app and the HUD switch off.</string>
     <string name="language">Language</string>
     <string name="lang_system">System</string>
     <string name="more_data">Data</string>

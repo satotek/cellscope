@@ -64,6 +64,26 @@ import dev.satotek.cellscope.ui.components.Panel
 import dev.satotek.cellscope.ui.components.Tag
 import dev.satotek.cellscope.ui.theme.Mono
 import dev.satotek.cellscope.ui.theme.Palette
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.foundation.selection.toggleable
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.rounded.Wallpaper
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import dev.satotek.cellscope.ui.theme.AccentPresets
+import dev.satotek.cellscope.ui.theme.isDarkFor
+import dev.satotek.cellscope.ui.theme.seedColorScheme
 
 /**
  * Settings in the Pixel "grouped list" idiom: one card per group, one terse row per setting,
@@ -182,12 +202,25 @@ fun SettingsScreen(vm: MainViewModel, s: Snapshot, showTitle: Boolean = true, se
         if (section == null || section == "display") item {
             val context = LocalContext.current
             Group(stringResource(R.string.group_display), showTitle = section == null) {
-                val themeMode by vm.themeMode.collectAsStateWithLifecycle()
+                val appearance by vm.appearance.collectAsStateWithLifecycle()
                 SegmentRow(
                     title = stringResource(R.string.theme),
-                    choices = listOf("system" to stringResource(R.string.theme_system), "light" to stringResource(R.string.theme_light), "dark" to stringResource(R.string.theme_dark), "black" to stringResource(R.string.theme_black)),
-                    selected = themeMode,
+                    choices = listOf("system" to stringResource(R.string.theme_system), "light" to stringResource(R.string.theme_light), "dark" to stringResource(R.string.theme_dark)),
+                    selected = appearance.mode,
                     onSelect = { vm.setThemeMode(it) },
+                )
+                HorizontalDivider(color = Palette.outline)
+                AccentRow(appearance.seed, dark = isDarkFor(appearance.mode), onSelect = withSegmentHaptic { vm.setAccentSeed(it) })
+                TonalPreview()
+                HorizontalDivider(color = Palette.outline)
+                val togglePureBlack = withToggleHaptic { vm.setPureBlack(it) }
+                // The whole row toggles, and as a switch, so a screen reader hears its state.
+                ListItem(
+                    headlineContent = { Text(stringResource(R.string.pure_black)) },
+                    supportingContent = { Text(stringResource(R.string.pure_black_summary)) },
+                    trailingContent = { Switch(checked = appearance.pureBlack, onCheckedChange = null) },
+                    colors = ListItemDefaults.colors(containerColor = Color.Transparent),
+                    modifier = Modifier.toggleable(value = appearance.pureBlack, role = Role.Switch, onValueChange = togglePureBlack),
                 )
                 HorizontalDivider(color = Palette.outline)
                 // Per-app locale (API 33+): setting it recreates the activity, so no state of our own.
@@ -427,6 +460,70 @@ private fun SegmentRow(title: String, choices: List<Pair<String, String>>, selec
                     },
                 ) { Text(label, style = MaterialTheme.typography.labelMedium, maxLines = 1) }
             }
+        }
+    }
+}
+
+/**
+ * Where the colour comes from: the wallpaper, or one of the presets. Each swatch is filled with
+ * the primary its seed actually yields in the current brightness, not the raw seed, so what is
+ * picked is what the tabs and switches will show.
+ */
+@Composable
+private fun AccentRow(seed: Int, dark: Boolean, onSelect: (Int) -> Unit) {
+    Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp)) {
+        Text(stringResource(R.string.accent_color), style = MaterialTheme.typography.bodyLarge, color = Palette.text)
+        Spacer(Modifier.height(10.dp))
+        Row(Modifier.fillMaxWidth().selectableGroup(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Swatch(selected = seed == 0, fill = null, label = stringResource(R.string.accent_wallpaper)) { onSelect(0) }
+            AccentPresets.forEach { accent ->
+                val fill = remember(accent.seed, dark) { seedColorScheme(accent.seed, dark).primary }
+                Swatch(selected = seed == accent.seed, fill = fill, label = stringResource(accent.name)) { onSelect(accent.seed) }
+            }
+        }
+    }
+}
+
+/**
+ * The roles the live scheme hands out, accent to ground, as one strip. Read from the theme rather
+ * than recomputed, so it shows exactly what wallpaper or preset produced, pure black included, and
+ * each band eases into its new colour so a change of source reads as the palette shifting.
+ */
+@Composable
+private fun TonalPreview() {
+    val c = MaterialTheme.colorScheme
+    val roles = listOf(
+        c.primary, c.onPrimaryContainer, c.primaryContainer, c.secondary, c.secondaryContainer,
+        c.tertiary, c.tertiaryContainer, c.surfaceContainerHighest, c.surfaceContainer, c.surface,
+    )
+    Row(
+        Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, bottom = 12.dp).height(28.dp)
+            .clip(RoundedCornerShape(14.dp)).border(1.dp, Palette.outline, RoundedCornerShape(14.dp)),
+    ) {
+        roles.forEachIndexed { i, role ->
+            val shown by animateColorAsState(role, label = "tone $i")
+            Box(Modifier.weight(1f).fillMaxHeight().background(shown))
+        }
+    }
+}
+
+/** One colour source: a filled circle that gains a ring and a check when it is the live one. */
+@Composable
+private fun Swatch(selected: Boolean, fill: Color?, label: String, onClick: () -> Unit) {
+    val ring by animateColorAsState(if (selected) Palette.accent else Color.Transparent, label = "swatch ring")
+    Box(
+        Modifier.size(44.dp)
+            .border(2.dp, ring, CircleShape)
+            .padding(4.dp)
+            .clip(CircleShape)
+            .background(fill ?: MaterialTheme.colorScheme.surfaceContainerHighest)
+            .selectable(selected = selected, role = Role.RadioButton, onClick = onClick)
+            .semantics { contentDescription = label },
+        contentAlignment = Alignment.Center,
+    ) {
+        when {
+            selected -> Icon(Icons.Rounded.Check, null, Modifier.size(20.dp), tint = if (fill != null) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onPrimaryContainer)
+            fill == null -> Icon(Icons.Rounded.Wallpaper, null, Modifier.size(20.dp), tint = Palette.textDim)
         }
     }
 }

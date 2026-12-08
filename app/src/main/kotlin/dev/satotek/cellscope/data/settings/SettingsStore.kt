@@ -25,9 +25,19 @@ class SettingsStore(context: Context) : SpeedResultStore {
         get() = prefs.getString("speed_server", "") ?: ""
         set(value) { prefs.edit().putString("speed_server", value).apply() }
 
+    /** "system" | "light" | "dark". The old fourth mode "black" is dark with [pureBlack], which defaults on. */
     var themeMode: String
-        get() = prefs.getString("theme", "system") ?: "system"
+        get() = when (val mode = prefs.getString("theme", "system") ?: "system") { "black" -> "dark"; else -> mode }
         set(value) { prefs.edit().putString("theme", value).apply() }
+
+    var pureBlack: Boolean
+        get() = prefs.getBoolean("pure_black", true)
+        set(value) { prefs.edit().putBoolean("pure_black", value).apply() }
+
+    /** ARGB of the colour the scheme is generated from; 0 takes it from the wallpaper instead. */
+    var accentSeed: Int
+        get() = prefs.getInt("accent_seed", 0)
+        set(value) { prefs.edit().putInt("accent_seed", value).apply() }
 
     var pipAuto: Boolean
         get() = prefs.getBoolean("pip_auto", true)

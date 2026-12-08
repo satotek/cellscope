@@ -37,7 +37,7 @@ class AppDependencies(context: Context) {
     fun applyThemeMode(mode: String) {
         val night = when (mode) {
             "light" -> UiModeManager.MODE_NIGHT_NO
-            "dark", "black" -> UiModeManager.MODE_NIGHT_YES
+            "dark" -> UiModeManager.MODE_NIGHT_YES
             else -> UiModeManager.MODE_NIGHT_AUTO
         }
         app.getSystemService(UiModeManager::class.java)?.setApplicationNightMode(night)

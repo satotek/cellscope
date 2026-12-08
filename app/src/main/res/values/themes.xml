@@ -8,9 +8,7 @@
         <item name="android:windowSplashScreenIconBackgroundColor">#0B0F14</item>
     </style>
 
-    <!-- Black is always night, so the parent resolves to the values-night Theme.CellScope. -->
-    <style name="Theme.CellScope.Black">
-        <item name="android:windowBackground">@android:color/black</item>
-        <item name="android:windowSplashScreenBackground">@android:color/black</item>
-    </style>
+    <!-- Pure black only applies when dark, so in the light configuration it is the plain theme; the
+         values-night variant is the one that takes the ground to black. -->
+    <style name="Theme.CellScope.Black" />
 </resources>

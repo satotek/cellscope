@@ -22,6 +22,7 @@ import dev.satotek.cellscope.data.speed.SpeedResult
 import dev.satotek.cellscope.data.telephony.CellMapper
 import dev.satotek.cellscope.data.telephony.RatLock
 import dev.satotek.cellscope.data.telephony.SimInfo
+import dev.satotek.cellscope.ui.theme.Appearance
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -183,10 +184,12 @@ class MainViewModel(private val dependencies: AppDependencies) : ViewModel() {
     fun deleteSpeedResult(result: SpeedResult) = speed.delete(result)
     fun writeSpeedCsv(dir: File) = speed.writeSpeedCsv(dir)
 
-    /** "system" | "light" | "dark" — read by every CellScopeTheme host (activity, overlay). */
-    private val _themeMode = MutableStateFlow(settings.themeMode)
-    val themeMode: StateFlow<String> = _themeMode
-    fun setThemeMode(mode: String) { _themeMode.value = mode; settings.themeMode = mode; dependencies.applyThemeMode(mode) }
+    /** Read by every CellScopeTheme host (activity, overlay). */
+    private val _appearance = MutableStateFlow(Appearance(settings.themeMode, settings.pureBlack, settings.accentSeed))
+    val appearance: StateFlow<Appearance> = _appearance
+    fun setThemeMode(mode: String) { _appearance.update { it.copy(mode = mode) }; settings.themeMode = mode; dependencies.applyThemeMode(mode) }
+    fun setPureBlack(on: Boolean) { _appearance.update { it.copy(pureBlack = on) }; settings.pureBlack = on }
+    fun setAccentSeed(argb: Int) { _appearance.update { it.copy(seed = argb) }; settings.accentSeed = argb }
 
     /** Home gesture enters PiP. Default on; the header icon still works when this is off. */
     private val _pipAuto = MutableStateFlow(settings.pipAuto)
@@ -284,6 +287,8 @@ class MainViewModel(private val dependencies: AppDependencies) : ViewModel() {
         setPingEnabled(settings.pingEnabled)
         setSpeedServer(settings.speedServer)
         setThemeMode(settings.themeMode)
+        setPureBlack(settings.pureBlack)
+        setAccentSeed(settings.accentSeed)
         setPipAuto(settings.pipAuto)
         setGnbBits(settings.gnbBits)
         setUpdateAuto(settings.updateAuto)

@@ -10,6 +10,7 @@ import androidx.compose.material3.dynamicDarkColorScheme
 import androidx.compose.material3.dynamicLightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.ReadOnlyComposable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.LocalContext
@@ -19,9 +20,10 @@ import androidx.compose.ui.unit.sp
 import dev.satotek.cellscope.data.model.Rat
 
 /**
- * Chrome (background / surfaces / text) comes from the wallpaper-derived dynamic colour scheme,
- * so the app looks like a Pixel system app in both light and dark. Semantic colours (RAT,
- * signal quality) stay fixed – they carry meaning and must not shift with the wallpaper.
+ * Chrome (background / surfaces / text) comes from the colour scheme – the wallpaper-derived one
+ * unless an accent is picked in Settings – so the app looks like a Pixel system app in both light
+ * and dark. Semantic colours (RAT, signal quality) stay fixed – they carry meaning and must not
+ * shift with the wallpaper or the accent.
  */
 object Palette {
     val bg: Color @Composable @ReadOnlyComposable get() = MaterialTheme.colorScheme.background
@@ -66,28 +68,36 @@ private val typography = Typography().let { t ->
     )
 }
 
-/** Resolves the Settings theme mode to a dark flag; anything but "light"/"dark"/"black" follows the system. */
+/** Resolves the Settings theme mode to a dark flag; anything but "light"/"dark" follows the system. */
 @Composable
-fun isDarkFor(mode: String): Boolean = when (mode) { "light" -> false; "dark", "black" -> true; else -> isSystemInDarkTheme() }
+fun isDarkFor(mode: String): Boolean = when (mode) { "light" -> false; "dark" -> true; else -> isSystemInDarkTheme() }
 
-/** The Settings theme mode as a theme: "black" is dark with the background taken to true black. */
+/** Everything Settings decides about the look: brightness, true black when dark, and where colour comes from. */
+data class Appearance(val mode: String = "system", val pureBlack: Boolean = true, val seed: Int = 0)
+
 @Composable
-fun CellScopeTheme(mode: String, content: @Composable () -> Unit) =
-    CellScopeTheme(darkTheme = isDarkFor(mode), black = mode == "black", content = content)
+fun CellScopeTheme(appearance: Appearance, content: @Composable () -> Unit) =
+    CellScopeTheme(darkTheme = isDarkFor(appearance.mode), black = appearance.pureBlack, seed = appearance.seed, content = content)
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-fun CellScopeTheme(darkTheme: Boolean = isSystemInDarkTheme(), black: Boolean = false, content: @Composable () -> Unit) {
+fun CellScopeTheme(
+    darkTheme: Boolean = isSystemInDarkTheme(),
+    black: Boolean = false,
+    seed: Int = 0,
+    content: @Composable () -> Unit,
+) {
     val ctx = LocalContext.current
-    val scheme = when {
-        // Only the ground goes black: OLED pixels behind it switch off, which matters for an overlay
-        // HUD left up for hours. Cards keep their tonal containers so panels still read as panels.
-        darkTheme && black -> dynamicDarkColorScheme(ctx).copy(
-            background = Color.Black, surface = Color.Black, surfaceDim = Color.Black, surfaceContainerLowest = Color.Black,
-        )
+    val base = when {
+        seed != 0 -> remember(seed, darkTheme) { seedColorScheme(seed, darkTheme) }
         darkTheme -> dynamicDarkColorScheme(ctx)
         else -> dynamicLightColorScheme(ctx)
     }
+    // Only the ground goes black: OLED pixels behind it switch off, which matters for an overlay
+    // HUD left up for hours. Cards keep their tonal containers so panels still read as panels.
+    val scheme = if (darkTheme && black) {
+        base.copy(background = Color.Black, surface = Color.Black, surfaceDim = Color.Black, surfaceContainerLowest = Color.Black)
+    } else base
     MaterialExpressiveTheme(
         colorScheme = scheme,
         motionScheme = MotionScheme.expressive(),

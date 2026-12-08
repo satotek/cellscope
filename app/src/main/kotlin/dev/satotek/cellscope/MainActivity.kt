@@ -60,9 +60,10 @@ class MainActivity : ComponentActivity() {
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
-        // The window is drawn from the theme before Compose runs, so Black has to be a theme of its
-        // own to keep the first frames from showing dark grey under a black app.
-        if (vm.themeMode.value == "black") setTheme(R.style.Theme_CellScope_Black)
+        // The window is drawn from the theme before Compose runs, so pure black has to be a theme of
+        // its own to keep the first frames from showing dark grey under a black app. It only differs
+        // in values-night, so it is safe to pick whatever the brightness turns out to be.
+        if (vm.appearance.value.pureBlack) setTheme(R.style.Theme_CellScope_Black)
         super.onCreate(savedInstanceState)
         if (savedInstanceState == null) holdFirstFrameForSplash()
         splashScreen.setOnExitAnimationListener { splash ->
@@ -78,12 +79,12 @@ class MainActivity : ComponentActivity() {
         inPip.value = isInPictureInPictureMode
         registerReceiver(pipCycleReceiver, IntentFilter(ACTION_PIP_CYCLE), RECEIVER_NOT_EXPORTED)
         setContent {
-            val themeMode = vm.themeMode.collectAsStateWithLifecycle().value
-            val dark = isDarkFor(themeMode)
+            val appearance = vm.appearance.collectAsStateWithLifecycle().value
+            val dark = isDarkFor(appearance.mode)
             // The splash is drawn by the system before this process runs, from whatever theme was
-            // last handed over here; the night mode alone would give Black the dark-grey one.
-            LaunchedEffect(themeMode) {
-                splashScreen.setSplashScreenTheme(if (themeMode == "black") R.style.Theme_CellScope_Black else R.style.Theme_CellScope)
+            // last handed over here; the night mode alone would give pure black the dark-grey one.
+            LaunchedEffect(appearance.pureBlack) {
+                splashScreen.setSplashScreenTheme(if (appearance.pureBlack) R.style.Theme_CellScope_Black else R.style.Theme_CellScope)
             }
             // enableEdgeToEdge() picked icon colours from the system theme; a forced app theme must re-pick.
             SideEffect {
@@ -92,7 +93,7 @@ class MainActivity : ComponentActivity() {
                     isAppearanceLightNavigationBars = !dark
                 }
             }
-            CellScopeTheme(themeMode) {
+            CellScopeTheme(appearance) {
                 CellScopeRoot(
                     vm,
                     onRequestPermissions = ::requestPerms,

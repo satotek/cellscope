@@ -7,4 +7,9 @@
         <!-- The launcher icon's own ground, so the arcs keep the dark they were coloured for in a light theme too. -->
         <item name="android:windowSplashScreenIconBackgroundColor">#0B0F14</item>
     </style>
+
+    <style name="Theme.CellScope.Black">
+        <item name="android:windowBackground">@android:color/black</item>
+        <item name="android:windowSplashScreenBackground">@android:color/black</item>
+    </style>
 </resources>
