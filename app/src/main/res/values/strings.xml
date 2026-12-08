@@ -198,6 +198,12 @@
     <string name="accent_magenta">Magenta</string>
     <string name="pure_black">Pure black in dark theme</string>
     <string name="pure_black_summary">OLED pixels behind the app and the HUD switch off.</string>
+    <string name="connectivity">Connectivity</string>
+    <string name="hud">HUD</string>
+    <string name="ping_summary">Measures latency to the host below.</string>
+    <string name="pip_auto_summary">Keeps the HUD in a small window when you go Home.</string>
+    <string name="overlay_summary">Shows a HUD you can drag over other apps.</string>
+    <string name="root_mode_summary">Reads radio details through su.</string>
     <string name="language">Language</string>
     <string name="lang_system">System</string>
     <string name="more_data">Data</string>

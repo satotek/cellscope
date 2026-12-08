@@ -1,0 +1,139 @@
+package dev.satotek.cellscope.ui.components
+
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.selection.toggleable
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.ListItem
+import androidx.compose.material3.ListItemDefaults
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Switch
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import dev.satotek.cellscope.ui.theme.Palette
+
+/*
+ * The pieces every settings page is built from, so pages cannot drift apart. Everything hangs off
+ * two vertical lines: icons at 16dp and text at [SettingTextStart], the column a ListItem puts its
+ * headline in once it has a leading icon. Headings, chips, sliders and fields beneath a row start
+ * there too, which is what makes a page of mixed controls read as one list.
+ */
+
+/** Where a ListItem with a leading icon starts its text: 16 padding + 24 icon + 16 gap. */
+val SettingTextStart = 56.dp
+
+private val rowColors @Composable get() = ListItemDefaults.colors(containerColor = Color.Transparent)
+
+/** A group title in the accent, its icon in the row icons' column and its text in theirs. */
+@Composable
+fun SettingHeading(text: String, icon: ImageVector, trailing: (@Composable () -> Unit)? = null) {
+    Row(
+        Modifier.fillMaxWidth().padding(start = 16.dp, end = 4.dp, top = 16.dp, bottom = 4.dp).semantics { heading() },
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Box(Modifier.width(SettingTextStart - 16.dp)) { Icon(icon, null, Modifier.size(20.dp), tint = Palette.accent) }
+        Text(text, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold, color = Palette.accent, modifier = Modifier.weight(1f))
+        trailing?.invoke()
+    }
+}
+
+/**
+ * One switch and the sentence saying what it does. The whole row is the target and is announced as
+ * a switch, so a screen reader hears the state; the Switch itself takes no callback so a tap is
+ * counted once.
+ */
+@Composable
+fun SwitchRow(
+    title: String,
+    icon: ImageVector,
+    checked: Boolean,
+    onCheckedChange: (Boolean) -> Unit,
+    subtitle: String? = null,
+    enabled: Boolean = true,
+    info: (@Composable () -> Unit)? = null,
+) {
+    val toggle = withToggleHaptic(onCheckedChange)
+    ListItem(
+        modifier = Modifier.toggleable(value = checked, enabled = enabled, role = Role.Switch, onValueChange = toggle),
+        leadingContent = { Icon(icon, null) },
+        headlineContent = { Text(title) },
+        supportingContent = subtitle?.let { { Text(it) } },
+        trailingContent = {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                info?.invoke()
+                Switch(checked = checked, onCheckedChange = null, enabled = enabled)
+            }
+        },
+        colors = rowColors,
+    )
+}
+
+/** A row that is a setting's label, with whatever control or action it carries on the right. */
+@Composable
+fun SettingRow(
+    title: String,
+    icon: ImageVector,
+    subtitle: (@Composable () -> Unit)? = null,
+    onClick: (() -> Unit)? = null,
+    trailing: (@Composable () -> Unit)? = null,
+) {
+    ListItem(
+        modifier = if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier,
+        leadingContent = { Icon(icon, null) },
+        headlineContent = { Text(title) },
+        supportingContent = subtitle,
+        trailingContent = trailing,
+        colors = rowColors,
+    )
+}
+
+/** Content that belongs to the row above it (a slider, a field), indented to that row's text. */
+@Composable
+fun UnderRow(content: @Composable ColumnScope.() -> Unit) {
+    androidx.compose.foundation.layout.Column(Modifier.fillMaxWidth().padding(start = SettingTextStart, end = 16.dp, bottom = 8.dp), content = content)
+}
+
+/**
+ * Mutually exclusive choices as chips that wrap rather than scroll: scrolling hides the options past
+ * the edge, and in a settings page the extra line costs nothing.
+ */
+@Composable
+fun <T> ChoiceChips(choices: List<Pair<T, String>>, selected: T?, onSelect: (T) -> Unit, enabled: Boolean = true) {
+    val select = withSegmentHaptic(onSelect)
+    FlowRow(
+        Modifier.fillMaxWidth().padding(start = SettingTextStart, end = 16.dp, bottom = 8.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        choices.forEach { (id, label) ->
+            FilterChip(
+                selected = selected == id,
+                onClick = { if (selected != id) select(id) },
+                label = { Text(label) },
+                enabled = enabled,
+            )
+        }
+    }
+}
+
+/** The line between two groups on a page; rows inside a group need none, their icons line them up. */
+@Composable
+fun GroupDivider() = HorizontalDivider(Modifier.padding(vertical = 8.dp), color = Palette.outline)
