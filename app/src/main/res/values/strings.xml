@@ -86,12 +86,24 @@
     <string name="check_su">Check su</string>
 
     <!-- settings: recording -->
-    <string name="group_record">Recording</string>
+    <string name="group_record">Recording &amp; storage</string>
+    <string name="group_recording">Recording</string>
+    <string name="group_storage">Storage</string>
     <string name="csv_log">CSV log</string>
     <string name="csv_recording">recording</string>
     <string name="csv_stopped">stopped</string>
     <string name="csv_log_p1">Writes one row per update: GPS, serving cell, RSRP/RSRQ/SINR, CC count and NR state.</string>
     <string name="csv_log_p2">Location: Android/data/dev.satotek.cellscope/files/logs/</string>
+    <string name="gps">GPS</string>
+    <string name="gps_always">Always</string>
+    <string name="gps_off">Off</string>
+    <string name="gps_summary">Location fixes for logs, tracks and snapshots.</string>
+    <string name="gps_p1">Requests GPS fixes every 2 seconds while running. Turn off to stop GPS updates; logs and snapshots will omit coordinates.</string>
+    <string name="gps_p2">Android still requires the Location permission to read cell IDs and PCIs even when GPS is off.</string>
+    <string name="snapshot_include_location">Include map and coordinates</string>
+    <string name="snapshot_include_location_summary">Adds the map banner and location to snapshot images and JSON.</string>
+    <string name="snapshot_save_gallery">Also save to Pictures/CellScope</string>
+    <string name="snapshot_save_gallery_summary">Copies snapshots to the shared Pictures folder so Photos can see them.</string>
     <string name="clear_history">Clear history</string>
     <string name="clear">Clear</string>
 

@@ -40,5 +40,11 @@ class DeviceRepository(context: Context) {
 
     fun measureSpeed(server: String?, serving: CellEntry?, subId: Int?) = Ndt7Client.run(app, server, serving, subId)
     suspend fun fetchMap(latitude: Double, longitude: Double) = OsmTiles.fetch(app, latitude, longitude)
-    fun writeSnapshot(bitmap: Bitmap, snapshot: Snapshot, takenAt: Long) = SnapshotWriter.write(app, bitmap, snapshot, takenAt)
+    fun writeSnapshot(
+        bitmap: Bitmap,
+        snapshot: Snapshot,
+        takenAt: Long,
+        includeLocation: Boolean = true,
+        saveToGallery: Boolean = true,
+    ) = SnapshotWriter.write(app, bitmap, snapshot, takenAt, includeLocation, saveToGallery)
 }

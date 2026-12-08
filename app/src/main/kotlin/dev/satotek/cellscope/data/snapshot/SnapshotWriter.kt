@@ -30,12 +30,19 @@ object SnapshotWriter {
 
     fun jsonFile(png: File): File = File(png.parentFile, png.nameWithoutExtension + ".json")
 
-    fun write(context: Context, bitmap: Bitmap, snapshot: Snapshot, takenAt: Long): File {
+    fun write(
+        context: Context,
+        bitmap: Bitmap,
+        snapshot: Snapshot,
+        takenAt: Long,
+        includeLocation: Boolean = true,
+        saveToGallery: Boolean = true,
+    ): File {
         val stamp = SimpleDateFormat("yyyyMMdd-HHmmss", Locale.US).format(Date(takenAt))
         val png = File(dir(context), "cellscope-$stamp.png")
         png.outputStream().use { bitmap.compress(Bitmap.CompressFormat.PNG, 100, it) }
-        jsonFile(png).writeText(toJson(snapshot, takenAt).toString(2))
-        runCatching { publishToGallery(context, png, takenAt) }
+        jsonFile(png).writeText(toJson(snapshot, takenAt, includeLocation).toString(2))
+        if (saveToGallery) runCatching { publishToGallery(context, png, takenAt) }
         return png
     }
 
@@ -96,7 +103,7 @@ object SnapshotWriter {
         context.startActivity(Intent.createChooser(send, context.getString(R.string.share)))
     }
 
-    fun toJson(s: Snapshot, takenAt: Long): JSONObject = JSONObject().apply {
+    fun toJson(s: Snapshot, takenAt: Long, includeLocation: Boolean = true): JSONObject = JSONObject().apply {
         put("takenAt", takenAt)
         s.sim?.let { sim ->
             put("sim", JSONObject().apply {
@@ -114,12 +121,14 @@ object SnapshotWriter {
             put("physicalChannels", JSONArray().also { arr -> s.root.physicalChannels.forEach { arr.put(ccJson(it)) } })
             put("dataCalls", JSONArray().also { arr -> s.root.dataCalls.forEach { arr.put(callJson(it)) } })
         })
-        s.location?.let { loc ->
-            put("location", JSONObject().apply {
-                put("lat", loc.first)
-                put("lon", loc.second)
-                s.locationAccuracyM?.let { put("accuracyM", it.toDouble()) }
-            })
+        if (includeLocation) {
+            s.location?.let { loc ->
+                put("location", JSONObject().apply {
+                    put("lat", loc.first)
+                    put("lon", loc.second)
+                    s.locationAccuracyM?.let { put("accuracyM", it.toDouble()) }
+                })
+            }
         }
     }
 

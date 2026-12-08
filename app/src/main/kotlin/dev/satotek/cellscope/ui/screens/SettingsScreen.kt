@@ -31,13 +31,17 @@ import androidx.compose.material.icons.outlined.FiberManualRecord
 import androidx.compose.material.icons.outlined.Home
 import androidx.compose.material.icons.outlined.Layers
 import androidx.compose.material.icons.outlined.LightMode
+import androidx.compose.material.icons.outlined.Map
+import androidx.compose.material.icons.outlined.MyLocation
 import androidx.compose.material.icons.outlined.NetworkPing
 import androidx.compose.material.icons.outlined.Numbers
 import androidx.compose.material.icons.outlined.Palette
+import androidx.compose.material.icons.outlined.PhotoLibrary
 import androidx.compose.material.icons.outlined.PictureInPictureAlt
 import androidx.compose.material.icons.outlined.SettingsEthernet
 import androidx.compose.material.icons.outlined.Smartphone
 import androidx.compose.material.icons.outlined.Speed
+import androidx.compose.material.icons.outlined.Storage
 import androidx.compose.material.icons.outlined.Sync
 import androidx.compose.material.icons.outlined.Terminal
 import androidx.compose.material.icons.outlined.Timer
@@ -144,6 +148,9 @@ fun SettingsScreen(vm: MainViewModel, s: Snapshot, showTitle: Boolean = true, se
     val pipAuto by vm.pipAuto.collectAsStateWithLifecycle()
     val overlayOn by vm.overlayEnabled.collectAsStateWithLifecycle()
     val keepScreenOn by vm.keepScreenOn.collectAsStateWithLifecycle()
+    val gpsEnabled by vm.gpsEnabled.collectAsStateWithLifecycle()
+    val snapshotIncludeLocation by vm.snapshotIncludeLocation.collectAsStateWithLifecycle()
+    val snapshotSaveGallery by vm.snapshotSaveGallery.collectAsStateWithLifecycle()
     val recording by vm.recordingFlow.collectAsStateWithLifecycle()
     val privApp by vm.privApp.collectAsStateWithLifecycle()
     val privAppError by vm.privAppError.collectAsStateWithLifecycle()
@@ -359,14 +366,37 @@ fun SettingsScreen(vm: MainViewModel, s: Snapshot, showTitle: Boolean = true, se
             }
         }
 
-        // ---- recording -----------------------------------------------------------------------------
+        // ---- recording & storage -------------------------------------------------------------------
         if (section == null || section == "record") item {
-            Group(stringResource(R.string.group_record), Icons.Outlined.FiberManualRecord, showTitle = section == null) {
+            Group(stringResource(R.string.group_record), Icons.Outlined.Storage, showTitle = section == null) {
+                SettingHeading(stringResource(R.string.group_recording), Icons.Outlined.FiberManualRecord)
                 SwitchRow(
                     stringResource(R.string.csv_log), Icons.Outlined.FiberManualRecord, recording, { vm.toggleRecording() },
                     subtitle = if (recording) vm.logFile?.name ?: stringResource(R.string.csv_recording) else stringResource(R.string.csv_stopped),
                     info = { InfoButton(stringResource(R.string.csv_log), stringResource(R.string.csv_log_p1), stringResource(R.string.csv_log_p2)) },
                 )
+                SettingRow(
+                    stringResource(R.string.gps), Icons.Outlined.MyLocation,
+                    subtitle = { Text(stringResource(R.string.gps_summary)) },
+                    trailing = { InfoButton(stringResource(R.string.gps), stringResource(R.string.gps_p1), stringResource(R.string.gps_p2)) },
+                )
+                ChoiceChips(
+                    listOf(true to stringResource(R.string.gps_always), false to stringResource(R.string.gps_off)),
+                    gpsEnabled,
+                    { vm.setGpsEnabled(it) },
+                )
+                GroupDivider()
+                SettingHeading(stringResource(R.string.more_snapshots), Icons.Outlined.PhotoLibrary)
+                SwitchRow(
+                    stringResource(R.string.snapshot_include_location), Icons.Outlined.Map, snapshotIncludeLocation, { vm.setSnapshotIncludeLocation(it) },
+                    subtitle = stringResource(R.string.snapshot_include_location_summary),
+                )
+                SwitchRow(
+                    stringResource(R.string.snapshot_save_gallery), Icons.Outlined.PhotoLibrary, snapshotSaveGallery, { vm.setSnapshotSaveGallery(it) },
+                    subtitle = stringResource(R.string.snapshot_save_gallery_summary),
+                )
+                GroupDivider()
+                SettingHeading(stringResource(R.string.group_storage), Icons.Outlined.Storage)
                 SettingRow(
                     stringResource(R.string.clear_history), Icons.Outlined.DeleteSweep,
                     subtitle = { Text("${s.history.size} samples · ${s.events.size} events", fontFamily = Mono) },

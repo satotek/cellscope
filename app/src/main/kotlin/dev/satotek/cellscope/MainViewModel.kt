@@ -226,6 +226,14 @@ class MainViewModel(private val dependencies: AppDependencies) : ViewModel() {
     fun cycleHud() { _hudPage.value = _hudPage.value.next() }
 
     // ---- snapshot card ----------------------------------------------------------------------
+    private val _snapshotIncludeLocation = MutableStateFlow(settings.snapshotIncludeLocation)
+    val snapshotIncludeLocation: StateFlow<Boolean> = _snapshotIncludeLocation
+    fun setSnapshotIncludeLocation(on: Boolean) { _snapshotIncludeLocation.value = on; settings.snapshotIncludeLocation = on }
+
+    private val _snapshotSaveGallery = MutableStateFlow(settings.snapshotSaveGallery)
+    val snapshotSaveGallery: StateFlow<Boolean> = _snapshotSaveGallery
+    fun setSnapshotSaveGallery(on: Boolean) { _snapshotSaveGallery.value = on; settings.snapshotSaveGallery = on }
+
     private val _snapshotState = MutableStateFlow<SnapshotState>(SnapshotState.Idle)
     val snapshotState: StateFlow<SnapshotState> = _snapshotState
     private val _snapshotRender = MutableStateFlow<SnapshotRenderRequest?>(null)
@@ -235,13 +243,17 @@ class MainViewModel(private val dependencies: AppDependencies) : ViewModel() {
         if (_snapshotState.value is SnapshotState.Capturing) return
         viewModelScope.launch {
             _snapshotState.value = SnapshotState.Capturing
-            val snap = _state.value
+            val includeLocation = _snapshotIncludeLocation.value
+            val saveToGallery = _snapshotSaveGallery.value
+            val snap = _state.value.let { if (includeLocation) it else it.copy(location = null, locationAccuracyM = null) }
             val takenAt = System.currentTimeMillis()
-            val map = withTimeoutOrNull(5_000) {
-                val loc = snap.location ?: return@withTimeoutOrNull null
-                withContext(Dispatchers.IO) { dependencies.device.fetchMap(loc.first, loc.second) }
-            }
-            _snapshotRender.value = SnapshotRenderRequest(snap, map, takenAt)
+            val map = if (includeLocation) {
+                withTimeoutOrNull(5_000) {
+                    val loc = snap.location ?: return@withTimeoutOrNull null
+                    withContext(Dispatchers.IO) { dependencies.device.fetchMap(loc.first, loc.second) }
+                }
+            } else null
+            _snapshotRender.value = SnapshotRenderRequest(snap, map, takenAt, includeLocation, saveToGallery)
         }
     }
 
@@ -250,7 +262,7 @@ class MainViewModel(private val dependencies: AppDependencies) : ViewModel() {
         viewModelScope.launch {
             val result = runCatching {
                 withContext(Dispatchers.IO) {
-                    dependencies.device.writeSnapshot(bitmap, req.snapshot, req.takenAt)
+                    dependencies.device.writeSnapshot(bitmap, req.snapshot, req.takenAt, req.includeLocation, req.saveToGallery)
                 }
             }
             _snapshotRender.value = null
@@ -295,6 +307,9 @@ class MainViewModel(private val dependencies: AppDependencies) : ViewModel() {
         setAccentSeed(settings.accentSeed)
         setPipAuto(settings.pipAuto)
         setKeepScreenOn(settings.keepScreenOn)
+        setGpsEnabled(settings.gpsEnabled)
+        setSnapshotIncludeLocation(settings.snapshotIncludeLocation)
+        setSnapshotSaveGallery(settings.snapshotSaveGallery)
         setGnbBits(settings.gnbBits)
         setUpdateAuto(settings.updateAuto)
         if (_state.value.root.available == true) applyRootEnabled(settings.rootEnabled != false)
@@ -433,7 +448,11 @@ class MainViewModel(private val dependencies: AppDependencies) : ViewModel() {
     fun onPermissionsResult() {
         val ok = repo.hasPermissions()
         _state.update { it.copy(permissionsGranted = ok, privilege = if (repo.isPrivileged()) PrivilegeLevel.PRIV_APP else it.privilege) }
-        if (ok) { simsRepo.start(); summaryMonitor.sync(simsRepo.sims.value); repo.start(); startPolling(); startLocation(); if (_pingEnabled.value && pingJob == null) startPing() }
+        if (ok) {
+            simsRepo.start(); summaryMonitor.sync(simsRepo.sims.value); repo.start(); startPolling()
+            if (_gpsEnabled.value) startLocation() else locationSource.stop()
+            if (_pingEnabled.value && pingJob == null) startPing()
+        }
         refreshRatLock(); refreshConnectivity()
     }
 
@@ -587,6 +606,19 @@ class MainViewModel(private val dependencies: AppDependencies) : ViewModel() {
 
     // ---- recording / location ----------------------------------------------------------------
 
+    private val _gpsEnabled = MutableStateFlow(settings.gpsEnabled)
+    val gpsEnabled: StateFlow<Boolean> = _gpsEnabled
+    fun setGpsEnabled(on: Boolean) {
+        _gpsEnabled.value = on
+        settings.gpsEnabled = on
+        if (on) {
+            if (repo.hasPermissions()) startLocation()
+        } else {
+            locationSource.stop()
+            _state.update { it.copy(location = null, locationAccuracyM = null) }
+        }
+    }
+
     private val _recordingFlow = MutableStateFlow(false)
     val recordingFlow: StateFlow<Boolean> = _recordingFlow
     fun toggleRecording(): Boolean {
@@ -630,4 +662,10 @@ sealed class SnapshotState {
     data class Error(val msg: String) : SnapshotState()
 }
 
-data class SnapshotRenderRequest(val snapshot: Snapshot, val map: Bitmap?, val takenAt: Long)
+data class SnapshotRenderRequest(
+    val snapshot: Snapshot,
+    val map: Bitmap?,
+    val takenAt: Long,
+    val includeLocation: Boolean = true,
+    val saveToGallery: Boolean = true,
+)

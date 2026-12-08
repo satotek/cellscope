@@ -76,12 +76,24 @@
     <string name="privapp_remove">解除</string>
     <string name="check_su">su を確認</string>
 
-    <string name="group_record">記録</string>
+    <string name="group_record">記録と保存</string>
+    <string name="group_recording">記録</string>
+    <string name="group_storage">ストレージ</string>
     <string name="csv_log">CSV ログ</string>
     <string name="csv_recording">記録中</string>
     <string name="csv_stopped">停止中</string>
     <string name="csv_log_p1">更新ごとに1行を記録します。GPS、serving cell、RSRP/RSRQ/SINR、CC 数、NR state を含みます。</string>
     <string name="csv_log_p2">保存先: Android/data/dev.satotek.cellscope/files/logs/</string>
+    <string name="gps">GPS</string>
+    <string name="gps_always">常時</string>
+    <string name="gps_off">オフ</string>
+    <string name="gps_summary">ログ・軌跡・スナップショットに付ける位置情報です。</string>
+    <string name="gps_p1">動作中は 2 秒おきに GPS で測位します。オフにすると測位を止め、ログやスナップショットに座標を入れません。</string>
+    <string name="gps_p2">GPS をオフにしても、Android の仕様上セル ID や PCI の取得には位置情報の権限が必要です。</string>
+    <string name="snapshot_include_location">地図と座標を含める</string>
+    <string name="snapshot_include_location_summary">スナップショット画像と JSON に地図と位置情報を入れます。</string>
+    <string name="snapshot_save_gallery">Pictures/CellScope にも保存</string>
+    <string name="snapshot_save_gallery_summary">フォトアプリから見えるよう、共有の Pictures フォルダにもコピーします。</string>
     <string name="clear_history">履歴をクリア</string>
     <string name="clear">クリア</string>
 

@@ -61,10 +61,10 @@ import java.util.Date
 import java.util.Locale
 
 @Composable
-fun SnapshotCard(s: Snapshot, map: ImageBitmap?, takenAt: Long) {
+fun SnapshotCard(s: Snapshot, map: ImageBitmap?, takenAt: Long, includeLocation: Boolean = true) {
     // Width is fixed at 1080 px; height follows the content so the PNG never has dead space.
     Column(Modifier.width(1080.dp).background(Palette.bg)) {
-        MapBanner(s, map)
+        if (includeLocation) MapBanner(s, map)
         Column(
             Modifier.fillMaxWidth().padding(horizontal = 28.dp).padding(top = 20.dp, bottom = 24.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp),
@@ -312,6 +312,7 @@ fun SnapshotCaptureHost(
     snapshot: Snapshot,
     map: ImageBitmap?,
     takenAt: Long,
+    includeLocation: Boolean = true,
     onCaptured: (ImageBitmap) -> Unit,
     onFailed: (String) -> Unit,
 ) {
@@ -329,11 +330,11 @@ fun SnapshotCaptureHost(
                 },
         ) {
             CellScopeTheme(darkTheme = true) {
-                SnapshotCard(snapshot, map, takenAt)
+                SnapshotCard(snapshot, map, takenAt, includeLocation)
             }
         }
     }
-    LaunchedEffect(snapshot, map, takenAt) {
+    LaunchedEffect(snapshot, map, takenAt, includeLocation) {
         repeat(8) { withFrameNanos { } }
         runCatching {
             val img = graphicsLayer.toImageBitmap()

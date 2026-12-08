@@ -51,6 +51,19 @@ class SettingsStore(context: Context) : SpeedResultStore {
         get() = prefs.getBoolean("keep_screen_on", false)
         set(value) { prefs.edit().putBoolean("keep_screen_on", value).apply() }
 
+    /** Whether GPS updates are requested; location permission is still required by Android for cell info. */
+    var gpsEnabled: Boolean
+        get() = prefs.getBoolean("gps_enabled", true)
+        set(value) { prefs.edit().putBoolean("gps_enabled", value).apply() }
+
+    var snapshotIncludeLocation: Boolean
+        get() = prefs.getBoolean("snapshot_include_location", true)
+        set(value) { prefs.edit().putBoolean("snapshot_include_location", value).apply() }
+
+    var snapshotSaveGallery: Boolean
+        get() = prefs.getBoolean("snapshot_save_gallery", true)
+        set(value) { prefs.edit().putBoolean("snapshot_save_gallery", value).apply() }
+
     var gnbBits: Int
         get() = prefs.getInt("gnb_bits", 24)
         set(value) { prefs.edit().putInt("gnb_bits", value).apply() }
