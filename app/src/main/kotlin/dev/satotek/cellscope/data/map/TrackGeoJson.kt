@@ -21,6 +21,18 @@ object TrackGeoJson {
     const val GAP_MS = 60_000L
     const val PROP_RSRP = "rsrp"
     const val PROP_COLOR = "color"
+    const val PROP_BEARING = "bearing"
+
+    /** Below ~1 m/s GPS bearings drift randomly, so the live point falls back to a dot. */
+    const val HEADING_MIN_SPEED_MPS = 1.0f
+
+    fun shouldShowHeadingArrow(speedMps: Float?, hasBearing: Boolean, bearing: Float?): Boolean =
+        hasBearing &&
+            bearing != null &&
+            bearing.isFinite() &&
+            speedMps != null &&
+            speedMps.isFinite() &&
+            speedMps > HEADING_MIN_SPEED_MPS
 
     fun trackLines(points: List<TrackPoint>): FeatureCollection {
         if (points.size < 2) return FeatureCollection.fromFeatures(emptyList())
@@ -134,6 +146,13 @@ object TrackGeoJson {
     fun singlePoint(point: TrackPoint?): FeatureCollection {
         if (point == null) return FeatureCollection.fromFeatures(emptyList())
         return FeatureCollection.fromFeature(Feature.fromGeometry(Point.fromLngLat(point.lon, point.lat)))
+    }
+
+    fun headingPoint(point: TrackPoint?, bearing: Float): FeatureCollection {
+        if (point == null || !bearing.isFinite()) return FeatureCollection.fromFeatures(emptyList())
+        val f = Feature.fromGeometry(Point.fromLngLat(point.lon, point.lat))
+        f.addNumberProperty(PROP_BEARING, bearing.toDouble())
+        return FeatureCollection.fromFeature(f)
     }
 
     fun nearestIndex(points: List<TrackPoint>, t: Long): Int {

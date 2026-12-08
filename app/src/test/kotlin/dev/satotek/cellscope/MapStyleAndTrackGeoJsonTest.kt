@@ -108,6 +108,23 @@ class MapStyleAndTrackGeoJsonTest {
         assertEquals(2, fc.features().orEmpty().size)
     }
 
+    @Test fun headingArrowRequiresMovingSpeedAndValidBearing() {
+        assertFalse(TrackGeoJson.shouldShowHeadingArrow(null, true, 90f))
+        assertFalse(TrackGeoJson.shouldShowHeadingArrow(0.5f, true, 90f))
+        assertFalse(TrackGeoJson.shouldShowHeadingArrow(1.0f, true, 90f))
+        assertFalse(TrackGeoJson.shouldShowHeadingArrow(2.5f, false, 90f))
+        assertFalse(TrackGeoJson.shouldShowHeadingArrow(2.5f, true, null))
+        assertFalse(TrackGeoJson.shouldShowHeadingArrow(2.5f, true, Float.NaN))
+        assertTrue(TrackGeoJson.shouldShowHeadingArrow(1.1f, true, 180f))
+
+        val pt = TrackPoint(1000L, 35.68, 139.76, -85)
+        val headingFc = TrackGeoJson.headingPoint(pt, 245.5f)
+        val features = headingFc.features().orEmpty()
+        assertEquals(1, features.size)
+        assertEquals(245.5, features[0].getNumberProperty(TrackGeoJson.PROP_BEARING).toDouble(), 1e-6)
+        assertTrue(TrackGeoJson.headingPoint(null, 90f).features().orEmpty().isEmpty())
+    }
+
     @Test fun okHttp5RetainsHttpUrlParseRequiredByMapLibreHttpRequestImpl() {
         val method = okhttp3.HttpUrl::class.java.getMethod("parse", String::class.java)
         assertNotNull(method)

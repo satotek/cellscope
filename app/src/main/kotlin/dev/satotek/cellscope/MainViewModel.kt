@@ -367,7 +367,16 @@ class MainViewModel(private val dependencies: AppDependencies) : ViewModel() {
             _snapshotState.value = SnapshotState.Capturing
             val includeLocation = _snapshotIncludeLocation.value
             val saveToGallery = _snapshotSaveGallery.value
-            val snap = _state.value.let { if (includeLocation) it else it.copy(location = null, locationAccuracyM = null, locationAltitudeM = null, locationSpeedMps = null) }
+            val snap = _state.value.let {
+                if (includeLocation) it else it.copy(
+                    location = null,
+                    locationAccuracyM = null,
+                    locationAltitudeM = null,
+                    locationSpeedMps = null,
+                    locationBearing = null,
+                    locationHasBearing = false,
+                )
+            }
             val takenAt = System.currentTimeMillis()
             val map = if (includeLocation) {
                 withTimeoutOrNull(5_000) {
@@ -772,7 +781,16 @@ class MainViewModel(private val dependencies: AppDependencies) : ViewModel() {
             if (repo.hasPermissions()) startLocation()
         } else {
             locationSource.stop()
-            _state.update { it.copy(location = null, locationAccuracyM = null, locationAltitudeM = null, locationSpeedMps = null) }
+            _state.update {
+                it.copy(
+                    location = null,
+                    locationAccuracyM = null,
+                    locationAltitudeM = null,
+                    locationSpeedMps = null,
+                    locationBearing = null,
+                    locationHasBearing = false,
+                )
+            }
         }
     }
 
@@ -866,8 +884,16 @@ class MainViewModel(private val dependencies: AppDependencies) : ViewModel() {
 
     private fun startLocation() {
         locationSource.start { location ->
-            _state.update { it.copy(location = location.coordinates, locationAccuracyM = location.accuracyM,
-                locationAltitudeM = location.altitudeM, locationSpeedMps = location.speedMps) }
+            _state.update {
+                it.copy(
+                    location = location.coordinates,
+                    locationAccuracyM = location.accuracyM,
+                    locationAltitudeM = location.altitudeM,
+                    locationSpeedMps = location.speedMps,
+                    locationBearing = location.bearing,
+                    locationHasBearing = location.hasBearing,
+                )
+            }
         }
     }
 

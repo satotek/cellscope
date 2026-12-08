@@ -133,6 +133,9 @@ fun MapScreen(vm: MainViewModel, s: Snapshot) {
             startFollowing = true,
             metric = metric,
             showEvents = showEvents,
+            liveSpeedMps = s.locationSpeedMps,
+            liveBearing = s.locationBearing,
+            liveHasBearing = s.locationHasBearing,
             accuracy = s.location?.let { (lat, lon) -> s.locationAccuracyM?.let { Triple(lat, lon, it) } },
         )
         Column(

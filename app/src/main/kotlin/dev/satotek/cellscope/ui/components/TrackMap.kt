@@ -4,7 +4,12 @@ import android.annotation.SuppressLint
 import android.content.ComponentCallbacks2
 import android.content.Context
 import android.content.res.Configuration
+import android.graphics.Bitmap
+import android.graphics.Canvas
 import android.graphics.Color as AndroidColor
+import android.graphics.Paint
+import android.graphics.Path
+import android.util.DisplayMetrics
 import android.view.MotionEvent
 import android.view.ViewConfiguration
 import androidx.compose.foundation.background
@@ -83,12 +88,14 @@ import dev.satotek.cellscope.data.visits.SiteLocationEstimator
 import org.maplibre.android.style.layers.LineLayer
 import org.maplibre.android.style.layers.Property
 import org.maplibre.android.style.layers.PropertyFactory
+import org.maplibre.android.style.layers.SymbolLayer
 import org.maplibre.android.style.sources.GeoJsonSource
 import kotlin.math.hypot
 
 private const val SRC_TRACK = "cellscope-track-src"
 private const val SRC_EVENTS = "cellscope-events-src"
 private const val SRC_LIVE = "cellscope-live-src"
+private const val SRC_LIVE_ARROW = "cellscope-live-arrow-src"
 private const val SRC_SELECTED = "cellscope-selected-src"
 private const val SRC_ACCURACY = "cellscope-accuracy-src"
 private const val LAYER_ACCURACY_FILL = "cellscope-accuracy-fill"
@@ -98,7 +105,9 @@ private const val LAYER_TRACK_CASING = "cellscope-track-casing"
 private const val LAYER_TRACK_LINE = "cellscope-track-line"
 private const val LAYER_EVENTS = "cellscope-events-layer"
 private const val LAYER_LIVE = "cellscope-live-layer"
+private const val LAYER_LIVE_ARROW = "cellscope-live-arrow-layer"
 private const val LAYER_SELECTED = "cellscope-selected-layer"
+private const val IMG_HEADING_ARROW = "cellscope-heading-arrow"
 
 private const val MAX_FIT_ZOOM = 17.5
 private const val DEFAULT_POINT_ZOOM = 16.0
@@ -134,6 +143,10 @@ fun TrackMap(
     metric: TrackMetric = TrackMetric.RSRP,
     /** Whether cell-change event dots are drawn over the track. */
     showEvents: Boolean = true,
+    /** Live motion telemetry; when moving above ~1 m/s with a bearing, the live point draws as an arrow. */
+    liveSpeedMps: Float? = null,
+    liveBearing: Float? = null,
+    liveHasBearing: Boolean = false,
     onExpand: (() -> Unit)? = null,
 ) {
     val context = LocalContext.current
@@ -166,7 +179,14 @@ fun TrackMap(
     }
     val accuracyGeo = remember(accuracy) { accuracyCircle(accuracy) }
     val latestAccuracyGeo = rememberUpdatedState(accuracyGeo)
-    val liveGeo = remember(points, live) { TrackGeoJson.singlePoint(if (live) points.lastOrNull() else null) }
+    val showHeadingArrow = live && TrackGeoJson.shouldShowHeadingArrow(liveSpeedMps, liveHasBearing, liveBearing)
+    val liveGeo = remember(points, live, showHeadingArrow) {
+        TrackGeoJson.singlePoint(if (live && !showHeadingArrow) points.lastOrNull() else null)
+    }
+    val liveArrowGeo = remember(points, showHeadingArrow, liveBearing) {
+        if (showHeadingArrow) TrackGeoJson.headingPoint(points.lastOrNull(), liveBearing!!)
+        else FeatureCollection.fromFeatures(emptyList())
+    }
     val selectedGeo = remember(points, selectedT) {
         val hit = selectedT?.takeIf { points.isNotEmpty() }?.let { points[TrackGeoJson.nearestIndex(points, it)] }
         TrackGeoJson.singlePoint(hit)
@@ -186,6 +206,7 @@ fun TrackMap(
     val latestTrackGeo = rememberUpdatedState(trackGeo)
     val latestEventsGeo = rememberUpdatedState(eventsGeo)
     val latestLiveGeo = rememberUpdatedState(liveGeo)
+    val latestLiveArrowGeo = rememberUpdatedState(liveArrowGeo)
     val latestSelectedGeo = rememberUpdatedState(selectedGeo)
     val latestColours = rememberUpdatedState(TrackColours(noneArgb, accentArgb, casingArgb))
 
@@ -332,6 +353,7 @@ fun TrackMap(
                 accuracyGeo = latestAccuracyGeo.value,
                 eventsGeo = latestEventsGeo.value,
                 liveGeo = latestLiveGeo.value,
+                liveArrowGeo = latestLiveArrowGeo.value,
                 selectedGeo = latestSelectedGeo.value,
                 colours = latestColours.value,
             )
@@ -340,13 +362,14 @@ fun TrackMap(
     }
 
     // Update GeoJSON sources in place as live points, events, or selection change without reloading the style.
-    LaunchedEffect(loadedStyle, trackGeo, eventsGeo, liveGeo, selectedGeo, accuracyGeo) {
+    LaunchedEffect(loadedStyle, trackGeo, eventsGeo, liveGeo, liveArrowGeo, selectedGeo, accuracyGeo) {
         val style = loadedStyle ?: return@LaunchedEffect
         if (!style.isFullyLoaded) return@LaunchedEffect
         style.getSourceAs<GeoJsonSource>(SRC_ACCURACY)?.setGeoJson(accuracyGeo)
         style.getSourceAs<GeoJsonSource>(SRC_TRACK)?.setGeoJson(trackGeo)
         style.getSourceAs<GeoJsonSource>(SRC_EVENTS)?.setGeoJson(eventsGeo)
         style.getSourceAs<GeoJsonSource>(SRC_LIVE)?.setGeoJson(liveGeo)
+        style.getSourceAs<GeoJsonSource>(SRC_LIVE_ARROW)?.setGeoJson(liveArrowGeo)
         style.getSourceAs<GeoJsonSource>(SRC_SELECTED)?.setGeoJson(selectedGeo)
     }
 
@@ -355,6 +378,7 @@ fun TrackMap(
         val style = loadedStyle ?: return@LaunchedEffect
         if (!style.isFullyLoaded) return@LaunchedEffect
         val colours = TrackColours(noneArgb, accentArgb, casingArgb)
+        style.addImage(IMG_HEADING_ARROW, createHeadingArrowBitmap(colours.accent))
         style.getLayerAs<LineLayer>(LAYER_TRACK_CASING)?.setProperties(PropertyFactory.lineColor(colours.casing))
         style.getLayerAs<LineLayer>(LAYER_TRACK_LINE)?.setProperties(PropertyFactory.lineColor(trackColorExpression(colours)))
         style.getLayerAs<CircleLayer>(LAYER_LIVE)?.setProperties(PropertyFactory.circleColor(colours.accent))
@@ -470,13 +494,16 @@ private fun installOverlayLayers(
     accuracyGeo: org.maplibre.geojson.FeatureCollection,
     eventsGeo: org.maplibre.geojson.FeatureCollection,
     liveGeo: org.maplibre.geojson.FeatureCollection,
+    liveArrowGeo: org.maplibre.geojson.FeatureCollection,
     selectedGeo: org.maplibre.geojson.FeatureCollection,
     colours: TrackColours,
 ) {
+    style.addImage(IMG_HEADING_ARROW, createHeadingArrowBitmap(colours.accent))
     style.addSource(GeoJsonSource(SRC_ACCURACY, accuracyGeo))
     style.addSource(GeoJsonSource(SRC_TRACK, trackGeo))
     style.addSource(GeoJsonSource(SRC_EVENTS, eventsGeo))
     style.addSource(GeoJsonSource(SRC_LIVE, liveGeo))
+    style.addSource(GeoJsonSource(SRC_LIVE_ARROW, liveArrowGeo))
     style.addSource(GeoJsonSource(SRC_SELECTED, selectedGeo))
 
     // Under the track: the circle says how far off the dot may be, it is not the thing being read.
@@ -526,6 +553,16 @@ private fun installOverlayLayers(
         ),
     )
     style.addLayer(
+        SymbolLayer(LAYER_LIVE_ARROW, SRC_LIVE_ARROW).withProperties(
+            PropertyFactory.iconImage(IMG_HEADING_ARROW),
+            PropertyFactory.iconSize(0.85f),
+            PropertyFactory.iconRotate(Expression.get(TrackGeoJson.PROP_BEARING)),
+            PropertyFactory.iconRotationAlignment(Property.ICON_ROTATION_ALIGNMENT_MAP),
+            PropertyFactory.iconAllowOverlap(true),
+            PropertyFactory.iconIgnorePlacement(true),
+        ),
+    )
+    style.addLayer(
         CircleLayer(LAYER_SELECTED, SRC_SELECTED).withProperties(
             PropertyFactory.circleRadius(9.0f),
             PropertyFactory.circleOpacity(0f),
@@ -533,6 +570,36 @@ private fun installOverlayLayers(
             PropertyFactory.circleStrokeColor(colours.accent),
         ),
     )
+}
+
+private fun createHeadingArrowBitmap(fillArgb: Int): Bitmap {
+    val size = 64
+    val bmp = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888).apply {
+        // Mark as xhdpi (2x) so MapLibre renders the 64px glyph at ~32dp before iconSize scaling.
+        density = DisplayMetrics.DENSITY_XHIGH
+    }
+    val canvas = Canvas(bmp)
+    val path = Path().apply {
+        moveTo(size * 0.50f, size * 0.10f)
+        lineTo(size * 0.84f, size * 0.86f)
+        lineTo(size * 0.50f, size * 0.68f)
+        lineTo(size * 0.16f, size * 0.86f)
+        close()
+    }
+    val strokePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.STROKE
+        color = AndroidColor.WHITE
+        strokeWidth = 6.0f
+        strokeJoin = Paint.Join.ROUND
+        strokeCap = Paint.Cap.ROUND
+    }
+    val fillPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.FILL
+        color = fillArgb
+    }
+    canvas.drawPath(path, strokePaint)
+    canvas.drawPath(path, fillPaint)
+    return bmp
 }
 
 private fun accuracyCircle(accuracy: Triple<Double, Double, Float>?): FeatureCollection {

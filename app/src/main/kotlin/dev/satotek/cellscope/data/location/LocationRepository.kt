@@ -12,6 +12,8 @@ data class LocationReading(
     val accuracyM: Float?,
     val altitudeM: Double? = null,
     val speedMps: Float? = null,
+    val bearing: Float? = null,
+    val hasBearing: Boolean = false,
 )
 
 class LocationRepository(context: Context) {
@@ -27,6 +29,8 @@ class LocationRepository(context: Context) {
             if (location.hasAccuracy()) location.accuracy else null,
             if (location.hasAltitude()) location.altitude else null,
             if (location.hasSpeed()) location.speed else null,
+            if (location.hasBearing()) location.bearing else null,
+            location.hasBearing(),
         ))
         val next = LocationListener { deliver(it) }
         listener = next
