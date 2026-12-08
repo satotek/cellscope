@@ -1,5 +1,6 @@
 package dev.satotek.cellscope.ui
 
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import dev.satotek.cellscope.R
 import androidx.compose.ui.res.stringResource
@@ -21,8 +22,12 @@ import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.ShortNavigationBar
-import androidx.compose.material3.ShortNavigationBarItem
+import androidx.compose.material3.adaptive.currentWindowAdaptiveInfo
+import androidx.compose.material3.adaptive.navigationsuite.NavigationSuiteItem
+import androidx.compose.material3.adaptive.navigationsuite.NavigationSuiteScaffold
+import androidx.compose.material3.adaptive.navigationsuite.NavigationSuiteScaffoldDefaults
+import androidx.compose.material3.adaptive.navigationsuite.NavigationSuiteType
+import androidx.window.core.layout.WindowSizeClass
 import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
@@ -144,73 +149,92 @@ fun CellScopeRoot(
         vm.installConfirmationShown()
     }
     val updateAvailable = update is dev.satotek.cellscope.data.update.UpdateState.Available
-    Scaffold(
+    // targetSdk 37 makes the app resizable and rotatable on large screens whatever it asks for, so
+    // the bar becomes a rail when the window is wide enough instead of stretching along the bottom.
+    val adaptive = currentWindowAdaptiveInfo()
+    // The default keeps a bottom bar on a phone held sideways, where it takes a fifth of what little
+    // height there is. Width is the one thing that window has plenty of.
+    val shortAndWide = adaptive.windowSizeClass.let {
+        it.isWidthAtLeastBreakpoint(WindowSizeClass.WIDTH_DP_MEDIUM_LOWER_BOUND) &&
+            !it.isHeightAtLeastBreakpoint(WindowSizeClass.HEIGHT_DP_MEDIUM_LOWER_BOUND)
+    }
+    val navType = if (shortAndWide) NavigationSuiteType.WideNavigationRailCollapsed
+        else NavigationSuiteScaffoldDefaults.navigationSuiteType(adaptive)
+    NavigationSuiteScaffold(
         containerColor = Palette.bg,
-        floatingActionButton = {
-            if (state.permissionsGranted && Tab.entries[tab] in listOf(Tab.OVERVIEW, Tab.CELLS, Tab.SIGNAL)) {
-                dev.satotek.cellscope.ui.components.SimSelector(state.sims, state.sim?.subId, selectSub)
+        navigationSuiteType = navType,
+        // The rail neither scrolls nor shrinks, and Top adds a fixed 44dp above the first item; on a
+        // short window that is enough to push More off the bottom. Center drops that padding.
+        navigationItemVerticalArrangement = if (shortAndWide) Arrangement.Center else Arrangement.Top,
+        navigationItems = {
+            Tab.entries.forEachIndexed { i, t ->
+                val label = stringResource(t.labelRes)
+                NavigationSuiteItem(
+                    selected = tab == i, onClick = { tab = i },
+                    // Each item lays itself out for a bar or a rail; it must be told which one it is in.
+                    navigationSuiteType = navType,
+                    icon = { Icon(t.icon, label) }, label = { Text(label) },
+                    // A new release is announced on More, so the tab carries the dot that leads there.
+                    badge = if (t == Tab.MORE && updateAvailable) ({ androidx.compose.material3.Badge() }) else null,
+                )
             }
         },
-        snackbarHost = { SnackbarHost(snackbarHostState) },
-        bottomBar = {
-            ShortNavigationBar {
-                Tab.entries.forEachIndexed { i, t ->
-                    val label = stringResource(t.labelRes)
-                    ShortNavigationBarItem(selected = tab == i, onClick = { tab = i }, icon = {
-                        // A new release is announced on More, so the tab carries the dot that leads there.
-                        if (t == Tab.MORE && updateAvailable) {
-                            androidx.compose.material3.BadgedBox(badge = { androidx.compose.material3.Badge() }) { Icon(t.icon, label) }
-                        } else Icon(t.icon, label)
-                    }, label = { Text(label) })
+    ) {
+        Scaffold(
+            containerColor = Palette.bg,
+            floatingActionButton = {
+                if (state.permissionsGranted && Tab.entries[tab] in listOf(Tab.OVERVIEW, Tab.CELLS, Tab.SIGNAL)) {
+                    dev.satotek.cellscope.ui.components.SimSelector(state.sims, state.sim?.subId, selectSub)
                 }
-            }
-        }
-    ) { pad ->
-        Box(Modifier.fillMaxSize()) {
-            Box(Modifier.fillMaxSize().padding(pad)) {
-                if (!state.permissionsGranted) {
-                    Column(Modifier.align(Alignment.Center).padding(32.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                        Text(stringResource(R.string.perm_title), style = MaterialTheme.typography.titleLarge, color = Palette.text, textAlign = TextAlign.Center)
-                        Spacer(Modifier.height(12.dp))
-                        Text(
-                            stringResource(R.string.perm_body),
-                            style = MaterialTheme.typography.bodyMedium, color = Palette.textDim, textAlign = TextAlign.Center,
-                        )
-                        Spacer(Modifier.height(20.dp))
-                        if (permanentlyDenied) {
-                            Text(stringResource(R.string.perm_denied_forever), style = MaterialTheme.typography.bodySmall, color = Palette.poor, textAlign = TextAlign.Center)
+            },
+            snackbarHost = { SnackbarHost(snackbarHostState) },
+        ) { pad ->
+            Box(Modifier.fillMaxSize()) {
+                Box(Modifier.fillMaxSize().padding(pad)) {
+                    if (!state.permissionsGranted) {
+                        Column(Modifier.align(Alignment.Center).padding(32.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                            Text(stringResource(R.string.perm_title), style = MaterialTheme.typography.titleLarge, color = Palette.text, textAlign = TextAlign.Center)
                             Spacer(Modifier.height(12.dp))
-                            Button(onClick = onOpenSettings, shapes = ButtonDefaults.shapes()) { Text(stringResource(R.string.perm_open_settings)) }
-                        } else {
-                            Button(onClick = onRequestPermissions, shapes = ButtonDefaults.shapes()) { Text(stringResource(R.string.perm_grant)) }
+                            Text(
+                                stringResource(R.string.perm_body),
+                                style = MaterialTheme.typography.bodyMedium, color = Palette.textDim, textAlign = TextAlign.Center,
+                            )
+                            Spacer(Modifier.height(20.dp))
+                            if (permanentlyDenied) {
+                                Text(stringResource(R.string.perm_denied_forever), style = MaterialTheme.typography.bodySmall, color = Palette.poor, textAlign = TextAlign.Center)
+                                Spacer(Modifier.height(12.dp))
+                                Button(onClick = onOpenSettings, shapes = ButtonDefaults.shapes()) { Text(stringResource(R.string.perm_open_settings)) }
+                            } else {
+                                Button(onClick = onRequestPermissions, shapes = ButtonDefaults.shapes()) { Text(stringResource(R.string.perm_grant)) }
+                            }
                         }
+                    } else when (Tab.entries[tab]) {
+                        Tab.OVERVIEW -> OverviewScreen(
+                            state,
+                            capturing = snapshotState is SnapshotState.Capturing,
+                            onShowAllCells = { tab = Tab.CELLS.ordinal },
+                            onSelectSub = selectSub,
+                            onEnterPip = onEnterPip,
+                            onTakeSnapshot = { vm.takeSnapshot() },
+                            recording = recording,
+                            onToggleRecording = { vm.toggleRecording() },
+                        )
+                        Tab.CELLS -> CellsScreen(state)
+                        Tab.SIGNAL -> SignalScreen(state)
+                        Tab.COMMUNICATION -> CommunicationScreen(vm, state)
+                        Tab.MORE -> MoreScreen(vm, state, onExit = onExit)
                     }
-                } else when (Tab.entries[tab]) {
-                    Tab.OVERVIEW -> OverviewScreen(
-                        state,
-                        capturing = snapshotState is SnapshotState.Capturing,
-                        onShowAllCells = { tab = Tab.CELLS.ordinal },
-                        onSelectSub = selectSub,
-                        onEnterPip = onEnterPip,
-                        onTakeSnapshot = { vm.takeSnapshot() },
-                        recording = recording,
-                        onToggleRecording = { vm.toggleRecording() },
-                    )
-                    Tab.CELLS -> CellsScreen(state)
-                    Tab.SIGNAL -> SignalScreen(state)
-                    Tab.COMMUNICATION -> CommunicationScreen(vm, state)
-                    Tab.MORE -> MoreScreen(vm, state, onExit = onExit)
                 }
-            }
-            snapshotRender?.let { req ->
-                val mapImg = remember(req.map) { req.map?.asImageBitmap() }
-                SnapshotCaptureHost(
-                    snapshot = req.snapshot,
-                    map = mapImg,
-                    takenAt = req.takenAt,
-                    onCaptured = { vm.onSnapshotCaptured(it.asAndroidBitmap()) },
-                    onFailed = { vm.onSnapshotFailed(it) },
-                )
+                snapshotRender?.let { req ->
+                    val mapImg = remember(req.map) { req.map?.asImageBitmap() }
+                    SnapshotCaptureHost(
+                        snapshot = req.snapshot,
+                        map = mapImg,
+                        takenAt = req.takenAt,
+                        onCaptured = { vm.onSnapshotCaptured(it.asAndroidBitmap()) },
+                        onFailed = { vm.onSnapshotFailed(it) },
+                    )
+                }
             }
         }
     }
