@@ -3,12 +3,22 @@ package dev.satotek.cellscope.data.backup
 import android.content.Context
 import com.google.gson.JsonObject
 import com.google.gson.JsonParser
+import dev.satotek.cellscope.data.settings.SettingsStore
+import dev.satotek.cellscope.data.snapshot.SnapshotWriter
+import dev.satotek.cellscope.data.speed.SpeedResult
 import dev.satotek.cellscope.data.storage.LogFileParser
+import dev.satotek.cellscope.data.storage.MeasurementDb
 import dev.satotek.cellscope.data.storage.MeasurementRepository
+import dev.satotek.cellscope.data.storage.PortableSnapshotRecord
 import dev.satotek.cellscope.data.storage.SampleRecord
 import dev.satotek.cellscope.data.storage.SessionExporter
 import dev.satotek.cellscope.data.storage.SessionKind
+import dev.satotek.cellscope.data.storage.SessionRecord
+import dev.satotek.cellscope.data.storage.SnapshotRecord
+import dev.satotek.cellscope.data.storage.StructuredDataCodecs
 import dev.satotek.cellscope.data.storage.escapeJson
+import dev.satotek.cellscope.data.visits.VisitedCell
+import dev.satotek.cellscope.data.visits.VisitedSite
 import org.json.JSONObject
 import java.io.BufferedWriter
 import java.io.File
@@ -31,37 +41,43 @@ enum class MeasurementBackupMode {
 }
 
 /**
- * Whole-app archive: measurements (schema-independent JSONL), snapshots, visited-cell ledger, and
- * settings in one .zip that the user stores wherever they like (SAF). This is the only copy that
- * survives an uninstall or a signing-key change — getExternalFilesDir() is wiped together with the
- * app, and android:allowBackup="false" means the platform will not restore it either.
+ * Whole-app archive: measurements, speed tests, visited cells/sites, snapshot catalogue (all
+ * schema-independent JSON/JSONL, never raw SQLite files), snapshot PNGs, and settings in one .zip
+ * that the user stores wherever they like (SAF). This is the only copy that survives an uninstall
+ * or a signing-key change — getExternalFilesDir() is wiped together with the app, and
+ * android:allowBackup="false" means the platform will not restore it either.
  *
- * Layout (format 2):
- *   manifest.json                    app/format/version/timestamp/counts
+ * Layout (format 3):
+ *   manifest.json                    app/format(=3)/version/timestamp/counts
  *   settings.json                    typed dump of the "settings" SharedPreferences
- *   snapshots/                       cellscope-*.png and .json
- *   visits/                          visited-cell ledger JSON
+ *   snapshots/cellscope-*.png        PNG snapshot images only (no per-image .json sidecars)
+ *   snapshots/catalogue.jsonl        snapshot metadata rows from `snapshots`
+ *   speed_tests.jsonl                speed-test rows from `speed_tests`
+ *   visits/cells.jsonl               visited cells from `visited_cells`
+ *   visits/sites.jsonl               estimated site aggregates from `visited_sites`
  *   measurements/sessions.json       session metadata array (when mode != NONE)
  *   measurements/session-XXXX.jsonl  per-session JSONL sample stream
  *   measurements/unprotected.jsonl   non-session JSONL sample stream (when mode == ALL)
  *
- * Legacy format-1 archives without `measurements/` (including optional `.csv` and `.jsonl` files
- * under `logs/`) remain restorable.
+ * Format-1 and format-2 archives (legacy `visits/` JSON, `snapshots/` JSON sidecars,
+ * `logs/speed.csv`, legacy `logs/` CSV/JSONL, and `speed_results` inside `settings.json`) remain
+ * restorable and import directly into the SQLite tables with deduplication.
  */
 object BackupArchive {
     const val MIME = "application/zip"
     private const val PREFS = "settings"
-    private const val FORMAT_VERSION = 2
+    const val FORMAT_VERSION = 3
+
     private const val MEASUREMENTS_DIR = "measurements"
     private const val SESSIONS_META_PATH = "$MEASUREMENTS_DIR/sessions.json"
     private const val UNPROTECTED_FILE = "unprotected.jsonl"
+    private const val SPEED_TESTS_PATH = "speed_tests.jsonl"
+    private const val VISITS_DIR = "visits"
+    private const val VISITS_CELLS_PATH = "$VISITS_DIR/cells.jsonl"
+    private const val VISITS_SITES_PATH = "$VISITS_DIR/sites.jsonl"
+    private const val SNAPSHOTS_DIR = SnapshotWriter.DIR_NAME
+    private const val SNAPSHOTS_CATALOGUE_PATH = "$SNAPSHOTS_DIR/catalogue.jsonl"
     private const val RESTORE_BATCH_SIZE = 500
-
-    /** External-files dirs copied verbatim on export and merged back on restore. */
-    private val FILE_DIRS = mapOf(
-        "visits" to setOf("json"),
-        "snapshots" to setOf("png", "json"),
-    )
 
     private val LEGACY_LOG_EXTS = setOf("csv", "jsonl")
 
@@ -72,8 +88,12 @@ object BackupArchive {
         val settings: Boolean = false,
         val skipped: Int = 0,
         val visits: Int = 0,
+        val sites: Int = 0,
+        val speedTests: Int = 0,
     ) {
-        val empty get() = sessions == 0 && samples == 0 && snapshots == 0 && visits == 0 && !settings
+        val empty
+            get() = sessions == 0 && samples == 0 && snapshots == 0 &&
+                visits == 0 && sites == 0 && speedTests == 0 && !settings
     }
 
     internal data class MeasurementRestoreResult(
@@ -81,6 +101,9 @@ object BackupArchive {
         val samples: Int = 0,
         val skipped: Int = 0,
     )
+
+    private data class WriteOutcome(val actualName: String, val status: Written)
+    private enum class Written { NEW, DUPLICATE }
 
     fun suggestedName(): String =
         "cellscope-" + SimpleDateFormat("yyyyMMdd-HHmmss", Locale.US).format(Date()) + ".zip"
@@ -90,40 +113,41 @@ object BackupArchive {
     suspend fun export(
         context: Context,
         out: OutputStream,
+        db: MeasurementDb,
         repository: MeasurementRepository,
         measurementMode: MeasurementBackupMode = MeasurementBackupMode.SESSIONS_ONLY,
     ): Counts {
-        var snaps = 0
-        var visits = 0
+        val snapshotsDir = File(context.getExternalFilesDir(null), SNAPSHOTS_DIR)
         ZipOutputStream(out.buffered()).use { zip ->
-            FILE_DIRS.keys.forEach { d ->
-                File(context.getExternalFilesDir(null), d).listFiles()
-                    ?.filter { it.isFile }
-                    ?.sortedBy { it.name }
-                    ?.forEach { f ->
-                        zip.putNextEntry(ZipEntry("$d/${f.name}").apply { time = f.lastModified() })
-                        f.inputStream().use { it.copyTo(zip) }
-                        zip.closeEntry()
-                        // Count the primary file of each snapshot pair so the number matches the UI list.
-                        if (f.name.endsWith(".png", true)) snaps++
-                        if (d == "visits") visits++
-                    }
-            }
-            val (sessions, unprotectedSamples) = exportMeasurements(zip, repository, measurementMode)
-            val counts = Counts(
-                sessions = sessions,
-                samples = unprotectedSamples,
-                snapshots = snaps,
-                settings = true,
-                visits = visits,
-            )
+            val counts = exportArchiveEntries(
+                zip = zip,
+                db = db,
+                repository = repository,
+                snapshotsDir = snapshotsDir,
+                measurementMode = measurementMode,
+            ).copy(settings = true)
             zip.entry("settings.json", settingsJson(context).toString(2))
             zip.entry("manifest.json", manifest(context, counts, measurementMode).toString(2))
             return counts
         }
     }
 
-    /** Pure-JVM entry point used by unit tests to verify measurement ZIP serialization. */
+    /** Pure-JVM entry point used by unit tests to verify format 3 backup export. */
+    internal suspend fun exportArchiveZip(
+        out: OutputStream,
+        db: MeasurementDb,
+        repository: MeasurementRepository,
+        snapshotsDir: File,
+        mode: MeasurementBackupMode,
+    ): Counts {
+        ZipOutputStream(out.buffered()).use { zip ->
+            val counts = exportArchiveEntries(zip, db, repository, snapshotsDir, mode)
+            zip.entry("manifest.json", jvmManifest(counts, mode))
+            return counts
+        }
+    }
+
+    /** Pure-JVM entry point retained for measurement-focused backup unit tests. */
     internal suspend fun exportMeasurementsZip(
         out: OutputStream,
         repository: MeasurementRepository,
@@ -133,6 +157,94 @@ object BackupArchive {
             val (sessions, samples) = exportMeasurements(zip, repository, mode)
             return Counts(sessions = sessions, samples = samples)
         }
+    }
+
+    private suspend fun exportArchiveEntries(
+        zip: ZipOutputStream,
+        db: MeasurementDb,
+        repository: MeasurementRepository,
+        snapshotsDir: File,
+        measurementMode: MeasurementBackupMode,
+    ): Counts {
+        var pngCount = 0
+        if (snapshotsDir.isDirectory) {
+            snapshotsDir.listFiles()
+                ?.filter { it.isFile && it.name.endsWith(".png", ignoreCase = true) }
+                ?.sortedBy { it.name }
+                ?.forEach { f ->
+                    zip.putNextEntry(ZipEntry("$SNAPSHOTS_DIR/${f.name}").apply { time = f.lastModified() })
+                    f.inputStream().use { it.copyTo(zip) }
+                    zip.closeEntry()
+                    pngCount++
+                }
+        }
+
+        val sessionsById = db.listSessions().associateBy { it.id }
+        val snapshotRows = db.listSnapshots().sortedWith(compareBy<SnapshotRecord> { it.t }.thenBy { it.id })
+        if (snapshotRows.isNotEmpty()) {
+            zip.putNextEntry(ZipEntry(SNAPSHOTS_CATALOGUE_PATH))
+            val writer = BufferedWriter(OutputStreamWriter(zip, Charsets.UTF_8))
+            for (row in snapshotRows) {
+                val sess = row.sessionId?.let { sessionsById[it] }
+                val portable = PortableSnapshotRecord(
+                    record = row,
+                    sessionStartT = sess?.startT,
+                    sessionEndT = sess?.endT,
+                    sessionKind = sess?.kind,
+                    sessionSubId = sess?.subId,
+                )
+                writer.write(StructuredDataCodecs.encodePortableSnapshotJson(portable))
+                writer.write('\n'.code)
+            }
+            writer.flush()
+            zip.closeEntry()
+        }
+
+        val speedRows = db.listSpeedTests().sortedBy { it.t }
+        if (speedRows.isNotEmpty()) {
+            zip.putNextEntry(ZipEntry(SPEED_TESTS_PATH))
+            val writer = BufferedWriter(OutputStreamWriter(zip, Charsets.UTF_8))
+            for (r in speedRows) {
+                writer.write(StructuredDataCodecs.encodeSpeedJson(r))
+                writer.write('\n'.code)
+            }
+            writer.flush()
+            zip.closeEntry()
+        }
+
+        val visitedCells = db.listVisitedCells().sortedBy { it.key }
+        if (visitedCells.isNotEmpty()) {
+            zip.putNextEntry(ZipEntry(VISITS_CELLS_PATH))
+            val writer = BufferedWriter(OutputStreamWriter(zip, Charsets.UTF_8))
+            for (c in visitedCells) {
+                writer.write(StructuredDataCodecs.encodeVisitedCellJson(c))
+                writer.write('\n'.code)
+            }
+            writer.flush()
+            zip.closeEntry()
+        }
+
+        val visitedSites = db.listVisitedSites().sortedBy { it.key }
+        if (visitedSites.isNotEmpty()) {
+            zip.putNextEntry(ZipEntry(VISITS_SITES_PATH))
+            val writer = BufferedWriter(OutputStreamWriter(zip, Charsets.UTF_8))
+            for (s in visitedSites) {
+                writer.write(StructuredDataCodecs.encodeVisitedSiteJson(s))
+                writer.write('\n'.code)
+            }
+            writer.flush()
+            zip.closeEntry()
+        }
+
+        val (sessions, unprotectedSamples) = exportMeasurements(zip, repository, measurementMode)
+        return Counts(
+            sessions = sessions,
+            samples = unprotectedSamples,
+            snapshots = maxOf(pngCount, snapshotRows.size),
+            visits = visitedCells.size,
+            sites = visitedSites.size,
+            speedTests = speedRows.size,
+        )
     }
 
     internal suspend fun exportMeasurements(
@@ -201,6 +313,8 @@ object BackupArchive {
         val p = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
         val o = JSONObject()
         p.all.forEach { (k, v) ->
+            // Speed tests now live in speed_tests.jsonl; omit any leftover legacy key.
+            if (k == SettingsStore.LEGACY_SPEED_RESULTS_KEY) return@forEach
             val t = when (v) {
                 is String -> "s"; is Boolean -> "b"; is Int -> "i"; is Long -> "l"; is Float -> "f"
                 else -> return@forEach   // string sets are not used here
@@ -223,89 +337,71 @@ object BackupArchive {
             .put("measurementMode", mode.name.lowercase(Locale.US))
             .put("snapshots", c.snapshots)
             .put("visits", c.visits)
+            .put("sites", c.sites)
+            .put("speedTests", c.speedTests)
             .put("secrets", false)
+    }
+
+    private fun jvmManifest(c: Counts, mode: MeasurementBackupMode): String = buildString {
+        append('{')
+        append("\"format\":").append(FORMAT_VERSION)
+        append(",\"sessions\":").append(c.sessions)
+        append(",\"samples\":").append(c.samples)
+        append(",\"measurementMode\":\"").append(mode.name.lowercase(Locale.US)).append('"')
+        append(",\"snapshots\":").append(c.snapshots)
+        append(",\"visits\":").append(c.visits)
+        append(",\"sites\":").append(c.sites)
+        append(",\"speedTests\":").append(c.speedTests)
+        append(",\"secrets\":false")
+        append('}')
     }
 
     // ---- import ---------------------------------------------------------------------------
 
     /**
-     * Merges an archive back in. Files are added next to the existing ones; identical files and
-     * already-present sessions `(start_t, end_t, kind, sub_id)` are skipped so re-importing the
-     * same archive is idempotent. Old format-1 archives without `measurements/` still restore.
+     * Merges a format 1, 2, or 3 archive back in. Already-present sessions, samples, speed tests,
+     * visited cells/sites, and snapshots are skipped/merged so re-importing the same archive is
+     * idempotent.
      */
     suspend fun import(
         context: Context,
         input: InputStream,
         restoreSettings: Boolean,
+        db: MeasurementDb,
         repository: MeasurementRepository,
     ): Counts {
-        var snaps = 0
-        var visits = 0
-        var skipped = 0
-        var settings = false
-        val spoolDir = File(context.cacheDir, "backup-restore-${System.nanoTime()}").apply { mkdirs() }
-        val measurementsDir = File(spoolDir, MEASUREMENTS_DIR)
-        val legacyLogsDir = File(spoolDir, "logs")
-        var sessionsMetaJson: String? = null
-
-        try {
-            ZipInputStream(input.buffered()).use { zip ->
-                while (true) {
-                    val e: ZipEntry = zip.nextEntry ?: break
-                    if (e.isDirectory) { zip.closeEntry(); continue }
-                    val path = e.name.replace('\\', '/')
-                    val dir = path.substringBeforeLast('/', "")
-                    // Only the base name is ever used, so "../" in an entry cannot escape (Zip Slip).
-                    val name = path.substringAfterLast('/')
-                    val ext = name.substringAfterLast('.', "").lowercase(Locale.US)
-                    when {
-                        path == "settings.json" -> if (restoreSettings) {
-                            settings = applySettings(context, JSONObject(zip.readBytes().decodeToString()))
-                        }
-                        path == SESSIONS_META_PATH -> {
-                            sessionsMetaJson = zip.readBytes().decodeToString()
-                        }
-                        dir == MEASUREMENTS_DIR && ext == "jsonl" && name.isNotEmpty() -> {
-                            spoolEntry(measurementsDir, name, zip)
-                        }
-                        dir == "logs" && ext in LEGACY_LOG_EXTS && name.isNotEmpty() -> {
-                            spoolEntry(legacyLogsDir, name, zip)
-                        }
-                        FILE_DIRS.containsKey(dir) && ext in FILE_DIRS.getValue(dir) -> {
-                            when (write(File(context.getExternalFilesDir(null), dir), name, zip.readBytes())) {
-                                Written.NEW -> {
-                                    if (name.endsWith(".png", true)) snaps++
-                                    if (dir == "visits") visits++
-                                }
-                                Written.DUPLICATE -> {
-                                    if (name.endsWith(".png", true) || dir == "visits") skipped++
-                                }
-                            }
-                        }
-                    }
-                    zip.closeEntry()
-                }
-            }
-            val restored = restoreSpoolMeasurements(
-                measurementsDir = measurementsDir,
-                legacyLogsDir = legacyLogsDir,
-                sessionsMetaJson = sessionsMetaJson,
-                repository = repository,
-            )
-            return Counts(
-                sessions = restored.sessions,
-                samples = restored.samples,
-                snapshots = snaps,
-                settings = settings,
-                skipped = skipped + restored.skipped,
-                visits = visits,
-            )
-        } finally {
-            spoolDir.deleteRecursively()
-        }
+        val snapshotsDir = File(context.getExternalFilesDir(null), SNAPSHOTS_DIR)
+        return importInternal(
+            input = input,
+            spoolRoot = context.cacheDir,
+            snapshotsDir = snapshotsDir,
+            db = db,
+            repository = repository,
+            applySettingsJson = if (restoreSettings) { raw ->
+                applySettings(context, JSONObject(raw))
+            } else null,
+        )
     }
 
-    /** Pure-JVM entry point used by unit tests to verify measurement & legacy-log ZIP restore. */
+    /** Pure-JVM entry point used by unit tests to verify format 1/2/3 archive restore. */
+    internal suspend fun importArchiveZip(
+        input: InputStream,
+        spoolRoot: File,
+        snapshotsDir: File,
+        db: MeasurementDb,
+        repository: MeasurementRepository,
+        tz: TimeZone = TimeZone.getDefault(),
+    ): Counts = importInternal(
+        input = input,
+        spoolRoot = spoolRoot,
+        snapshotsDir = snapshotsDir,
+        db = db,
+        repository = repository,
+        applySettingsJson = null,
+        tz = tz,
+    )
+
+    /** Pure-JVM entry point retained for measurement-focused backup unit tests. */
     internal suspend fun importMeasurementsZip(
         input: InputStream,
         spoolRoot: File,
@@ -344,6 +440,318 @@ object BackupArchive {
         }
     }
 
+    private suspend fun importInternal(
+        input: InputStream,
+        spoolRoot: File,
+        snapshotsDir: File,
+        db: MeasurementDb,
+        repository: MeasurementRepository,
+        applySettingsJson: ((String) -> Boolean)?,
+        tz: TimeZone = TimeZone.getDefault(),
+    ): Counts {
+        var settings = false
+        val spoolDir = File(spoolRoot, "backup-restore-${System.nanoTime()}").apply { mkdirs() }
+        val measurementsDir = File(spoolDir, MEASUREMENTS_DIR)
+        val legacyLogsDir = File(spoolDir, "logs")
+        val legacySpeedDir = File(spoolDir, "legacy_speed")
+        val legacyVisitsDir = File(spoolDir, "visits_legacy")
+        val legacySnapshotsDir = File(spoolDir, "snapshots_legacy")
+        var sessionsMetaJson: String? = null
+        var speedTestsFile: File? = null
+        var visitsCellsFile: File? = null
+        var visitsSitesFile: File? = null
+        var snapshotsCatalogueFile: File? = null
+        var legacySpeedPrefsRaw: String? = null
+
+        val pngNameMap = LinkedHashMap<String, String>()
+        val writtenNewPngNames = LinkedHashSet<String>()
+        val duplicatePngNames = LinkedHashSet<String>()
+
+        try {
+            ZipInputStream(input.buffered()).use { zip ->
+                while (true) {
+                    val e: ZipEntry = zip.nextEntry ?: break
+                    if (e.isDirectory) { zip.closeEntry(); continue }
+                    val path = e.name.replace('\\', '/')
+                    val dir = path.substringBeforeLast('/', "")
+                    // Only the base name is ever used, so "../" in an entry cannot escape (Zip Slip).
+                    val name = path.substringAfterLast('/')
+                    val ext = name.substringAfterLast('.', "").lowercase(Locale.US)
+                    when {
+                        path == "settings.json" -> {
+                            val raw = zip.readBytes().decodeToString()
+                            legacySpeedPrefsRaw = extractLegacySpeedResultsFromSettings(raw)
+                            if (applySettingsJson != null) {
+                                settings = applySettingsJson(raw)
+                            }
+                        }
+                        path == SESSIONS_META_PATH -> {
+                            sessionsMetaJson = zip.readBytes().decodeToString()
+                        }
+                        dir == MEASUREMENTS_DIR && ext == "jsonl" && name.isNotEmpty() -> {
+                            spoolEntry(measurementsDir, name, zip)
+                        }
+                        path == SPEED_TESTS_PATH -> {
+                            speedTestsFile = spoolEntry(spoolDir, "speed_tests.jsonl", zip)
+                        }
+                        path == VISITS_CELLS_PATH -> {
+                            visitsCellsFile = spoolEntry(File(spoolDir, "visits_v3"), "cells.jsonl", zip)
+                        }
+                        path == VISITS_SITES_PATH -> {
+                            visitsSitesFile = spoolEntry(File(spoolDir, "visits_v3"), "sites.jsonl", zip)
+                        }
+                        path == SNAPSHOTS_CATALOGUE_PATH -> {
+                            snapshotsCatalogueFile = spoolEntry(File(spoolDir, "snapshots_v3"), "catalogue.jsonl", zip)
+                        }
+                        dir == "logs" && name.equals("speed.csv", ignoreCase = true) -> {
+                            spoolEntry(legacySpeedDir, "speed.csv", zip)
+                        }
+                        dir == "logs" && ext in LEGACY_LOG_EXTS && name.isNotEmpty() -> {
+                            spoolEntry(legacyLogsDir, name, zip)
+                        }
+                        dir == VISITS_DIR && ext == "json" && name.isNotEmpty() -> {
+                            spoolEntry(legacyVisitsDir, name, zip)
+                        }
+                        dir == SNAPSHOTS_DIR && ext == "json" && name.isNotEmpty() -> {
+                            spoolEntry(legacySnapshotsDir, name, zip)
+                        }
+                        dir == SNAPSHOTS_DIR && ext == "png" && name.isNotEmpty() -> {
+                            val outcome = writeFileDedup(snapshotsDir, name, zip.readBytes())
+                            pngNameMap[name] = outcome.actualName
+                            if (outcome.status == Written.NEW) {
+                                writtenNewPngNames.add(outcome.actualName)
+                            } else {
+                                duplicatePngNames.add(outcome.actualName)
+                            }
+                        }
+                    }
+                    zip.closeEntry()
+                }
+            }
+
+            // 1. Measurements and sessions first so snapshot session references can resolve.
+            val restoredMeas = restoreSpoolMeasurements(
+                measurementsDir = measurementsDir,
+                legacyLogsDir = legacyLogsDir,
+                sessionsMetaJson = sessionsMetaJson,
+                repository = repository,
+                tz = tz,
+            )
+
+            // 2. Speed tests (format 3 JSONL + format 1/2 settings.json & logs/speed.csv).
+            val (speedImported, speedSkipped) = restoreSpeedTests(
+                speedJsonlFile = speedTestsFile,
+                legacySpeedCsv = File(legacySpeedDir, "speed.csv").takeIf { it.isFile },
+                legacySpeedPrefsRaw = legacySpeedPrefsRaw,
+                db = db,
+                tz = tz,
+            )
+
+            // 3. Visited cells & sites (format 3 JSONL + format 1/2 visits/*.json).
+            val visitsRes = restoreVisitedData(
+                cellsJsonl = visitsCellsFile,
+                sitesJsonl = visitsSitesFile,
+                legacyVisitsDir = legacyVisitsDir,
+                db = db,
+            )
+
+            // 4. Snapshot catalogue (format 3 catalogue.jsonl + format 1/2 snapshots/*.json + bare PNGs).
+            val (snapsImported, snapsSkipped) = restoreSnapshots(
+                catalogueFile = snapshotsCatalogueFile,
+                legacySidecarsDir = legacySnapshotsDir,
+                pngNameMap = pngNameMap,
+                writtenNewPngNames = writtenNewPngNames,
+                duplicatePngNames = duplicatePngNames,
+                snapshotsDir = snapshotsDir,
+                db = db,
+                tz = tz,
+            )
+
+            return Counts(
+                sessions = restoredMeas.sessions,
+                samples = restoredMeas.samples,
+                snapshots = snapsImported,
+                settings = settings,
+                skipped = restoredMeas.skipped + speedSkipped + visitsRes.cellsSkipped + visitsRes.sitesSkipped + snapsSkipped,
+                visits = visitsRes.cellsImported,
+                sites = visitsRes.sitesImported,
+                speedTests = speedImported,
+            )
+        } finally {
+            spoolDir.deleteRecursively()
+        }
+    }
+
+    private fun restoreSpeedTests(
+        speedJsonlFile: File?,
+        legacySpeedCsv: File?,
+        legacySpeedPrefsRaw: String?,
+        db: MeasurementDb,
+        tz: TimeZone,
+    ): Pair<Int, Int> {
+        val incoming = LinkedHashMap<Long, SpeedResult>()
+        if (speedJsonlFile != null && speedJsonlFile.isFile) {
+            runCatching {
+                speedJsonlFile.bufferedReader(Charsets.UTF_8).use { StructuredDataCodecs.parseSpeedJsonl(it).results }
+            }.getOrDefault(emptyList()).forEach { incoming.putIfAbsent(it.t, it) }
+        }
+        if (legacySpeedPrefsRaw != null) {
+            runCatching {
+                StructuredDataCodecs.parseSpeedJsonArray(legacySpeedPrefsRaw).results
+            }.getOrDefault(emptyList()).forEach { incoming.putIfAbsent(it.t, it) }
+        }
+        if (legacySpeedCsv != null && legacySpeedCsv.isFile) {
+            runCatching {
+                legacySpeedCsv.bufferedReader(Charsets.UTF_8).use { StructuredDataCodecs.parseSpeedCsv(it, tz).results }
+            }.getOrDefault(emptyList()).forEach { incoming.putIfAbsent(it.t, it) }
+        }
+        if (incoming.isEmpty()) return 0 to 0
+        val rows = incoming.values.toList()
+        val inserted = db.insertSpeedTests(rows)
+        val skipped = (rows.size - inserted).coerceAtLeast(0)
+        return inserted to skipped
+    }
+
+    private fun restoreVisitedData(
+        cellsJsonl: File?,
+        sitesJsonl: File?,
+        legacyVisitsDir: File,
+        db: MeasurementDb,
+    ): dev.satotek.cellscope.data.storage.VisitMergeResult {
+        val cells = LinkedHashMap<String, VisitedCell>()
+        val sites = LinkedHashMap<String, VisitedSite>()
+
+        if (cellsJsonl != null && cellsJsonl.isFile) {
+            cellsJsonl.bufferedReader(Charsets.UTF_8).use { br ->
+                while (true) {
+                    val line = br.readLine()?.trim() ?: break
+                    if (line.isEmpty()) continue
+                    val parsed = runCatching {
+                        val el = JsonParser.parseString(line)
+                        if (el.isJsonObject) StructuredDataCodecs.parseVisitedCellJson(el.asJsonObject) else null
+                    }.getOrNull() ?: continue
+                    cells[parsed.key] = cells[parsed.key]?.merge(parsed) ?: parsed
+                }
+            }
+        }
+        if (sitesJsonl != null && sitesJsonl.isFile) {
+            sitesJsonl.bufferedReader(Charsets.UTF_8).use { br ->
+                while (true) {
+                    val line = br.readLine()?.trim() ?: break
+                    if (line.isEmpty()) continue
+                    val parsed = runCatching {
+                        val el = JsonParser.parseString(line)
+                        if (el.isJsonObject) StructuredDataCodecs.parseVisitedSiteJson(el.asJsonObject) else null
+                    }.getOrNull() ?: continue
+                    sites[parsed.key] = sites[parsed.key]?.merge(parsed) ?: parsed
+                }
+            }
+        }
+        if (legacyVisitsDir.isDirectory) {
+            legacyVisitsDir.listFiles()
+                ?.filter { it.isFile && it.name.endsWith(".json", ignoreCase = true) }
+                ?.sortedBy { it.name }
+                ?.forEach { file ->
+                    val parsed = runCatching {
+                        StructuredDataCodecs.parseLegacyVisitsJson(file.readText(Charsets.UTF_8))
+                    }.getOrNull() ?: return@forEach
+                    for (c in parsed.cells) cells[c.key] = cells[c.key]?.merge(c) ?: c
+                    for (s in parsed.sites) sites[s.key] = sites[s.key]?.merge(s) ?: s
+                }
+        }
+        return db.mergeVisitedData(cells.values.toList(), sites.values.toList())
+    }
+
+    private fun restoreSnapshots(
+        catalogueFile: File?,
+        legacySidecarsDir: File,
+        pngNameMap: Map<String, String>,
+        writtenNewPngNames: Set<String>,
+        duplicatePngNames: Set<String>,
+        snapshotsDir: File,
+        db: MeasurementDb,
+        tz: TimeZone,
+    ): Pair<Int, Int> {
+        var imported = 0
+        var skipped = 0
+        val handledPngNames = HashSet<String>()
+
+        if (catalogueFile != null && catalogueFile.isFile) {
+            catalogueFile.bufferedReader(Charsets.UTF_8).use { br ->
+                while (true) {
+                    val line = br.readLine()?.trim() ?: break
+                    if (line.isEmpty()) continue
+                    val portable = runCatching {
+                        val el = JsonParser.parseString(line)
+                        if (el.isJsonObject) StructuredDataCodecs.parsePortableSnapshotJson(el.asJsonObject) else null
+                    }.getOrNull() ?: continue
+                    val origName = portable.record.filePath.replace('\\', '/').substringAfterLast('/')
+                    val actualName = pngNameMap[origName] ?: origName
+                    handledPngNames.add(actualName)
+                    val resolvedSessionId = if (portable.sessionStartT != null && portable.sessionKind != null) {
+                        db.findSession(
+                            startT = portable.sessionStartT,
+                            endT = portable.sessionEndT,
+                            kind = portable.sessionKind,
+                            subId = portable.sessionSubId,
+                        )?.id
+                    } else null
+                    val rec = portable.record.copy(
+                        filePath = "$SNAPSHOTS_DIR/$actualName",
+                        sessionId = resolvedSessionId,
+                    )
+                    if (db.insertSnapshotIfAbsent(rec)) imported++ else skipped++
+                }
+            }
+        }
+
+        if (legacySidecarsDir.isDirectory) {
+            legacySidecarsDir.listFiles()
+                ?.filter { it.isFile && it.name.endsWith(".json", ignoreCase = true) }
+                ?.sortedBy { it.name }
+                ?.forEach { sidecar ->
+                    val origPng = "${sidecar.nameWithoutExtension}.png"
+                    val actualName = pngNameMap[origPng] ?: origPng
+                    if (actualName in handledPngNames) return@forEach
+                    val rec = runCatching {
+                        StructuredDataCodecs.parseLegacySnapshotSidecar(
+                            raw = sidecar.readText(Charsets.UTF_8),
+                            filePath = "$SNAPSHOTS_DIR/$actualName",
+                            fallbackName = actualName,
+                        )
+                    }.getOrNull() ?: return@forEach
+                    handledPngNames.add(actualName)
+                    if (db.insertSnapshotIfAbsent(rec)) imported++ else skipped++
+                }
+        }
+
+        for (pngName in writtenNewPngNames) {
+            if (pngName in handledPngNames) continue
+            val pngFile = File(snapshotsDir, pngName)
+            val t = StructuredDataCodecs.timestampFromSnapshotName(pngName, pngFile.lastModified(), tz)
+            val rec = SnapshotRecord(
+                t = t,
+                filePath = "$SNAPSHOTS_DIR/$pngName",
+                servingSummary = pngName,
+            )
+            if (db.insertSnapshotIfAbsent(rec)) imported++ else skipped++
+        }
+        for (pngName in duplicatePngNames) {
+            if (pngName in handledPngNames) continue
+            skipped++
+        }
+
+        return imported to skipped
+    }
+
+    private fun extractLegacySpeedResultsFromSettings(rawSettingsJson: String): String? = runCatching {
+        val root = JsonParser.parseString(rawSettingsJson).asJsonObject
+        val entry = root.get(SettingsStore.LEGACY_SPEED_RESULTS_KEY)?.takeIf { it.isJsonObject }?.asJsonObject
+            ?: return null
+        if (entry.optString("t") != "s") return null
+        entry.optString("v")?.takeIf { it.isNotBlank() }
+    }.getOrNull()
+
     private suspend fun restoreSpoolMeasurements(
         measurementsDir: File,
         legacyLogsDir: File,
@@ -363,7 +771,7 @@ object BackupArchive {
                     val startT = obj.optLong("start_t") ?: continue
                     val endT = obj.optLong("end_t")
                     val kind = SessionKind.fromDb(obj.optString("kind"))
-                    val name = obj.optString("name") ?: dev.satotek.cellscope.data.storage.SessionRecord.defaultName(startT, tz)
+                    val name = obj.optString("name") ?: SessionRecord.defaultName(startT, tz)
                     val subId = obj.optInt("sub_id")
                     val rawFile = obj.optString("file")?.replace('\\', '/')?.substringAfterLast('/')
                     val rows = if (!rawFile.isNullOrEmpty()) {
@@ -468,28 +876,32 @@ object BackupArchive {
         return MeasurementRestoreResult(sessions = sessions, skipped = skipped)
     }
 
-    private fun spoolEntry(dir: File, name: String, zip: ZipInputStream) {
+    private fun spoolEntry(dir: File, name: String, zip: ZipInputStream): File {
         dir.mkdirs()
-        File(dir, name).outputStream().buffered().use { out -> zip.copyTo(out) }
+        val file = File(dir, name)
+        file.outputStream().buffered().use { out -> zip.copyTo(out) }
+        return file
     }
 
-    private enum class Written { NEW, DUPLICATE }
-
-    private fun write(dir: File, name: String, bytes: ByteArray): Written {
+    private fun writeFileDedup(dir: File, name: String, bytes: ByteArray): WriteOutcome {
         dir.mkdirs()
         var target = File(dir, name)
         var n = 1
         while (target.exists()) {
-            if (target.length() == bytes.size.toLong() && target.readBytes().contentEquals(bytes)) return Written.DUPLICATE
+            if (target.length() == bytes.size.toLong() && target.readBytes().contentEquals(bytes)) {
+                return WriteOutcome(target.name, Written.DUPLICATE)
+            }
             target = File(dir, "${name.substringBeforeLast('.')}-${n++}.${name.substringAfterLast('.')}")
         }
         target.writeBytes(bytes)
-        return Written.NEW
+        return WriteOutcome(target.name, Written.NEW)
     }
 
     private fun applySettings(context: Context, o: JSONObject): Boolean {
         val ed = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
         o.keys().forEach { k ->
+            // Legacy speed_results from format 1/2 backups are imported directly into speed_tests.
+            if (k == SettingsStore.LEGACY_SPEED_RESULTS_KEY) return@forEach
             val v = o.optJSONObject(k) ?: return@forEach
             when (v.optString("t")) {
                 "s" -> ed.putString(k, v.optString("v"))

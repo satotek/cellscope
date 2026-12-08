@@ -844,6 +844,7 @@ private fun BackupPane(vm: MainViewModel?) {
         append(resources.getString(baseRes, c.sessions, c.snapshots))
         if (c.samples > 0) append(resources.getString(R.string.backup_non_session_samples, c.samples))
         append(resources.getString(R.string.backup_visits, c.visits))
+        if (c.speedTests > 0) append(resources.getString(R.string.backup_speed_tests, c.speedTests))
         if (includeSkipped && c.skipped > 0) {
             append(" · ")
             append(resources.getString(R.string.backup_skipped, c.skipped))
@@ -877,10 +878,7 @@ private fun BackupPane(vm: MainViewModel?) {
                 }
             }
             busy = false
-            r.onSuccess {
-                if (it.settings) vm.reloadPrefs() else vm.reloadVisitedCells()
-                if (it.sessions > 0 || it.samples > 0) vm.onMeasurementsRestored()
-            }
+            r.onSuccess { vm.onBackupRestored(it) }
             message = r.fold({ formatCounts(R.string.backup_imported, it, includeSkipped = true) }, ::fail)
         }
     }

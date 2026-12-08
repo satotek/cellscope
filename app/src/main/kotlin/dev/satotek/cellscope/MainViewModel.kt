@@ -998,6 +998,22 @@ class MainViewModel(private val dependencies: AppDependencies) : ViewModel() {
     suspend fun importBackup(input: InputStream, restoreSettings: Boolean): BackupArchive.Counts =
         withContext(Dispatchers.IO) { dependencies.importBackup(input, restoreSettings) }
 
+    fun onBackupRestored(counts: BackupArchive.Counts) {
+        if (counts.settings) {
+            reloadPrefs()
+        } else {
+            viewModelScope.launch {
+                speed.reloadAsync()
+                visitedStore.reload()
+                storage.refreshSnapshots()
+                storage.refreshStorageUsage()
+            }
+        }
+        if (counts.sessions > 0 || counts.samples > 0) {
+            onMeasurementsRestored()
+        }
+    }
+
     fun onMeasurementsRestored() {
         viewModelScope.launch {
             storage.refreshSessions()

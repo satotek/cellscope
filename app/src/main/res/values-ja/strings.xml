@@ -449,7 +449,8 @@
     <string name="visits_map_disclaimer">自身の観測から推定した位置です（公式な基地局位置ではありません）。</string>
     <string name="visits_map_tap_hint">マーカーをタップすると基地局の詳細を表示します。</string>
     <string name="visits_site_show_on_map">地図で見る</string>
-    <string name="backup_visits"> · 台帳%1$dファイル</string>
+    <string name="backup_visits"> · 訪問セル %1$d</string>
+    <string name="backup_speed_tests"> · 速度測定 %1$d</string>
     <string name="signal_minutes">%1$d分</string>
     <string name="signal_serving">接続セル</string>
     <string name="signal_neighbours">近隣セルの推移 · RSRP</string>

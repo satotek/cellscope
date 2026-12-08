@@ -469,7 +469,8 @@
     <string name="visits_map_disclaimer">Estimated from your own measurements — not official base-station locations.</string>
     <string name="visits_map_tap_hint">Tap a marker to inspect a site.</string>
     <string name="visits_site_show_on_map">Show on map</string>
-    <string name="backup_visits"> · %1$d cell-ledger files</string>
+    <string name="backup_visits"> · %1$d visited cells</string>
+    <string name="backup_speed_tests"> · %1$d speed tests</string>
     <string name="signal_minutes">%1$d min</string>
     <string name="signal_serving">Serving</string>
     <string name="signal_neighbours">Neighbour signal · RSRP</string>

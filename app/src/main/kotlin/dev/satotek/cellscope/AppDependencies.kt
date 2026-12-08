@@ -80,8 +80,8 @@ class AppDependencies(context: Context) {
     }
 
     suspend fun exportBackup(out: OutputStream, mode: MeasurementBackupMode): BackupArchive.Counts =
-        BackupArchive.export(app, out, storage, mode)
+        BackupArchive.export(app, out, database, storage, mode)
 
     suspend fun importBackup(input: InputStream, restoreSettings: Boolean): BackupArchive.Counts =
-        BackupArchive.import(app, input, restoreSettings, storage)
+        BackupArchive.import(app, input, restoreSettings, database, storage)
 }
