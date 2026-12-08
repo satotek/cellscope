@@ -403,4 +403,21 @@
     <string name="notif_action_stop_monitoring">停止</string>
     <string name="notif_action_close_hud">HUDを閉じる</string>
     <string name="notif_action_open">開く</string>
+
+    <string name="group_monitoring">バックグラウンド監視</string>
+    <string name="bg_monitoring">バックグラウンド監視</string>
+    <string name="bg_monitoring_summary">バックグラウンドでもセル情報と GPS の計測を続けます。</string>
+    <string name="bg_monitoring_p1">位置情報のフォアグラウンドサービスを動かし、アプリを閉じてもセルスキャンや GPS 測位が制限されないようにします。CSV 記録中はこの設定がオフでも自動で有効になります。</string>
+    <string name="bg_monitoring_p2">HUD オーバーレイと同時に使う場合も通知は1つにまとまります。通知権限が拒否されていても計測自体は継続し、ステータスバー表示のみ省略されます。</string>
+    <string name="status_bar_metric">ステータスバー表示</string>
+    <string name="status_bar_metric_summary">監視中や記録中にステータスバーへ出す項目です。</string>
+    <string name="status_bar_metric_p1">Android 16 以降ではライブアップデートのチップとして表示を要求します。Android 14–15 やライブアップデート無効時は、数値をステータスバーのアイコンとして描画します。</string>
+    <string name="status_bar_metric_p2">電池消費を抑えるため、通知は表示内容が変わったときだけ更新します。</string>
+    <string name="status_bar_rat_rsrp">RAT + RSRP</string>
+    <string name="status_bar_rsrp">RSRP</string>
+    <string name="status_bar_band">バンド</string>
+    <string name="notif_disabled_title">通知がオフです</string>
+    <string name="notif_disabled_summary">計測は動きますがステータスバー表示が出ません。タップして通知を許可できます。</string>
+    <string name="live_updates_disabled_title">ライブアップデートがオフです</string>
+    <string name="live_updates_disabled_summary">アイコン表示で代替しています。タップしてシステム設定で有効にできます。</string>
 </resources>

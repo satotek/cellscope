@@ -87,11 +87,24 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import android.Manifest
 import android.app.LocaleManager
+import android.content.Context
 import android.content.Intent
-import android.os.LocaleList
+import android.content.pm.PackageManager
 import android.net.Uri
+import android.os.Build
+import android.os.LocaleList
 import android.provider.Settings
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.material.icons.outlined.NotificationsActive
+import androidx.compose.material.icons.outlined.NotificationsNone
+import androidx.compose.material.icons.outlined.NotificationsOff
+import androidx.compose.material.icons.outlined.Sensors
+import androidx.core.app.NotificationManagerCompat
+import androidx.lifecycle.compose.LifecycleResumeEffect
+import dev.satotek.cellscope.monitor.StatusBarMetric
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -159,6 +172,8 @@ fun SettingsScreen(vm: MainViewModel, s: Snapshot, section: String) {
     val hudSize by vm.hudSize.collectAsStateWithLifecycle()
     val hudOpacity by vm.hudOpacity.collectAsStateWithLifecycle()
     val recording by vm.recordingFlow.collectAsStateWithLifecycle()
+    val backgroundMonitoring by vm.backgroundMonitoring.collectAsStateWithLifecycle()
+    val statusBarMetric by vm.statusBarMetric.collectAsStateWithLifecycle()
     val privApp by vm.privApp.collectAsStateWithLifecycle()
     val privAppError by vm.privAppError.collectAsStateWithLifecycle()
     var confirm by remember { mutableStateOf<String?>(null) }   // "install" | "remove" | "reboot"
@@ -428,10 +443,40 @@ fun SettingsScreen(vm: MainViewModel, s: Snapshot, section: String) {
 
             // ---- recording & storage -----------------------------------------------------------
             "record" -> item {
+                val context = LocalContext.current
+                var notifGranted by remember {
+                    mutableStateOf(context.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED)
+                }
+                var canPostPromoted by remember {
+                    mutableStateOf(NotificationManagerCompat.from(context).canPostPromotedNotifications())
+                }
+                var pendingNotifAction by remember { mutableStateOf<(() -> Unit)?>(null) }
+                val notifLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+                    notifGranted = granted || context.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
+                    canPostPromoted = NotificationManagerCompat.from(context).canPostPromotedNotifications()
+                    pendingNotifAction?.invoke()
+                    pendingNotifAction = null
+                    vm.onNotificationPermissionChanged()
+                }
+                LifecycleResumeEffect(Unit) {
+                    notifGranted = context.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
+                    canPostPromoted = NotificationManagerCompat.from(context).canPostPromotedNotifications()
+                    onPauseOrDispose {}
+                }
+                fun runWithNotifPrompt(action: () -> Unit) {
+                    if (notifGranted) {
+                        action()
+                    } else {
+                        // Run the action even if denied so monitoring/recording degrades gracefully.
+                        pendingNotifAction = action
+                        notifLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                    }
+                }
                 Column {
                     SettingHeading(stringResource(R.string.group_recording), Icons.Outlined.FiberManualRecord)
                     SwitchRow(
-                        stringResource(R.string.csv_log), Icons.Outlined.FiberManualRecord, recording, { vm.toggleRecording() },
+                        stringResource(R.string.csv_log), Icons.Outlined.FiberManualRecord, recording,
+                        { on -> if (on) runWithNotifPrompt { vm.setRecording(true) } else vm.setRecording(false) },
                         subtitle = if (recording) vm.logFile?.name ?: stringResource(R.string.csv_recording) else stringResource(R.string.csv_stopped),
                         info = { InfoButton(stringResource(R.string.csv_log), stringResource(R.string.csv_log_p1), stringResource(R.string.csv_log_p2)) },
                     )
@@ -445,6 +490,43 @@ fun SettingsScreen(vm: MainViewModel, s: Snapshot, section: String) {
                         gpsEnabled,
                         { vm.setGpsEnabled(it) },
                     )
+                    GroupDivider()
+                    SettingHeading(stringResource(R.string.group_monitoring), Icons.Outlined.NotificationsActive)
+                    SwitchRow(
+                        stringResource(R.string.bg_monitoring), Icons.Outlined.Sensors, backgroundMonitoring,
+                        { on -> if (on) runWithNotifPrompt { vm.setBackgroundMonitoring(true) } else vm.setBackgroundMonitoring(false) },
+                        subtitle = stringResource(R.string.bg_monitoring_summary),
+                        info = { InfoButton(stringResource(R.string.bg_monitoring), stringResource(R.string.bg_monitoring_p1), stringResource(R.string.bg_monitoring_p2)) },
+                    )
+                    SettingRow(
+                        stringResource(R.string.status_bar_metric), Icons.Outlined.SignalCellularAlt,
+                        subtitle = { Text(stringResource(R.string.status_bar_metric_summary)) },
+                        trailing = { InfoButton(stringResource(R.string.status_bar_metric), stringResource(R.string.status_bar_metric_p1), stringResource(R.string.status_bar_metric_p2)) },
+                    )
+                    ChoiceChips(
+                        listOf(
+                            StatusBarMetric.RAT_RSRP to stringResource(R.string.status_bar_rat_rsrp),
+                            StatusBarMetric.RSRP to stringResource(R.string.status_bar_rsrp),
+                            StatusBarMetric.BAND to stringResource(R.string.status_bar_band),
+                        ),
+                        statusBarMetric,
+                        { vm.setStatusBarMetric(it) },
+                    )
+                    if (!notifGranted && (backgroundMonitoring || recording)) {
+                        SettingRow(
+                            stringResource(R.string.notif_disabled_title),
+                            Icons.Outlined.NotificationsOff,
+                            subtitle = { Text(stringResource(R.string.notif_disabled_summary), color = Palette.poor) },
+                            onClick = { openNotificationSettings(context) },
+                        )
+                    } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.BAKLAVA && !canPostPromoted && (backgroundMonitoring || recording)) {
+                        SettingRow(
+                            stringResource(R.string.live_updates_disabled_title),
+                            Icons.Outlined.NotificationsNone,
+                            subtitle = { Text(stringResource(R.string.live_updates_disabled_summary)) },
+                            onClick = { openPromotionSettings(context) },
+                        )
+                    }
                     GroupDivider()
                     SettingHeading(stringResource(R.string.more_snapshots), Icons.Outlined.PhotoLibrary)
                     SwitchRow(
@@ -639,4 +721,21 @@ private fun Swatch(selected: Boolean, fill: Color?, label: String, onClick: () -
             fill == null -> Icon(Icons.Rounded.Wallpaper, null, Modifier.size(20.dp), tint = Palette.textDim)
         }
     }
+}
+
+private fun openNotificationSettings(context: Context) {
+    val intent = Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS)
+        .putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName)
+    runCatching { context.startActivity(intent) }.onFailure {
+        context.startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", context.packageName, null)))
+    }
+}
+
+private fun openPromotionSettings(context: Context) {
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.BAKLAVA) {
+        val intent = Intent(Settings.ACTION_APP_NOTIFICATION_PROMOTION_SETTINGS)
+            .putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName)
+        if (runCatching { context.startActivity(intent) }.isSuccess) return
+    }
+    openNotificationSettings(context)
 }

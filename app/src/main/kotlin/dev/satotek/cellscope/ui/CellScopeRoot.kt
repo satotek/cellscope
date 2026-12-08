@@ -1,5 +1,9 @@
 package dev.satotek.cellscope.ui
 
+import android.Manifest
+import android.content.pm.PackageManager
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedContentTransitionScope
 import androidx.compose.animation.ContentTransform
@@ -133,6 +137,14 @@ fun CellScopeRoot(
     var switchHintShown by rememberSaveable { mutableStateOf(false) }
     val copyLabel = stringResource(R.string.snapshot_copy_image)
     val haptics = LocalHapticFeedback.current
+    var pendingStartRecording by remember { mutableStateOf(false) }
+    val notifPermLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { _ ->
+        if (pendingStartRecording) {
+            pendingStartRecording = false
+            vm.setRecording(true)
+        }
+        vm.onNotificationPermissionChanged()
+    }
 
     val selectSub: (Int) -> Unit = { subId ->
         if (subId != state.sim?.subId) {
@@ -273,7 +285,15 @@ fun CellScopeRoot(
                                         recording = recording,
                                         onToggleRecording = {
                                             haptics.performHapticFeedback(if (recording) HapticFeedbackType.ToggleOff else HapticFeedbackType.ToggleOn)
-                                            vm.toggleRecording()
+                                            if (recording) {
+                                                vm.setRecording(false)
+                                            } else if (context.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED) {
+                                                vm.setRecording(true)
+                                            } else {
+                                                // Start recording even if denied so background FGS still degrades gracefully.
+                                                pendingStartRecording = true
+                                                notifPermLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                                            }
                                         },
                                     )
                                     Tab.CELLS -> CellsScreen(state)

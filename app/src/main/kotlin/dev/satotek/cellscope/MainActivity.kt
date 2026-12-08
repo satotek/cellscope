@@ -51,6 +51,7 @@ class MainActivity : ComponentActivity() {
     private val permLauncher = registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { result ->
         permanentlyDenied.value = result.any { (perm, granted) -> !granted && !shouldShowRequestPermissionRationale(perm) }
         vm.onPermissionsResult()
+        vm.reconcileOverlay()
         syncPipParams()
     }
 
@@ -138,6 +139,7 @@ class MainActivity : ComponentActivity() {
         super.onResume()
         vm.onPermissionsResult()
         vm.reconcileOverlay()
+        vm.onNotificationPermissionChanged()
         syncPipParams()
     }
 

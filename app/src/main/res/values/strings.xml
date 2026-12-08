@@ -420,4 +420,22 @@
     <string name="notif_action_stop_monitoring">Stop</string>
     <string name="notif_action_close_hud">Close HUD</string>
     <string name="notif_action_open">Open</string>
+
+    <!-- settings: background monitoring & status bar -->
+    <string name="group_monitoring">Background monitoring</string>
+    <string name="bg_monitoring">Background monitoring</string>
+    <string name="bg_monitoring_summary">Keeps cell and GPS sampling alive when the app is in the background.</string>
+    <string name="bg_monitoring_p1">Runs a location foreground service so Android does not throttle cell scans or GPS updates after you leave the app. CSV recording starts the same service automatically.</string>
+    <string name="bg_monitoring_p2">Shares one notification with the HUD overlay when both are active. If notification permission is denied, background sampling still runs without a status-bar readout.</string>
+    <string name="status_bar_metric">Status-bar readout</string>
+    <string name="status_bar_metric_summary">Live value shown in the status bar while monitoring or recording.</string>
+    <string name="status_bar_metric_p1">On Android 16 and later, requests a Live Update chip beside the notification icon. On Android 14–15 (or when Live Updates are off), draws the value as the status-bar icon.</string>
+    <string name="status_bar_metric_p2">The notification updates only when the displayed text changes to save battery.</string>
+    <string name="status_bar_rat_rsrp">RAT + RSRP</string>
+    <string name="status_bar_rsrp">RSRP</string>
+    <string name="status_bar_band">Band</string>
+    <string name="notif_disabled_title">Notifications are off</string>
+    <string name="notif_disabled_summary">Sampling still runs, but the status-bar readout is hidden. Tap to allow notifications.</string>
+    <string name="live_updates_disabled_title">Live Updates are off</string>
+    <string name="live_updates_disabled_summary">Using icon readout instead. Tap to enable Live Updates in system settings.</string>
 </resources>
