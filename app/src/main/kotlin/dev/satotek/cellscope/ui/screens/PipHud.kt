@@ -3,6 +3,7 @@ package dev.satotek.cellscope.ui.screens
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -52,9 +53,14 @@ import java.util.Locale
 fun PipHud(s: Snapshot, page: HudPage = HudPage.SERVING, closeInset: Dp = 0.dp) {
     BoxWithConstraints(Modifier.fillMaxSize().background(Palette.bg)) {
         val h = maxHeight
-        // Tiny window: keep the cycle pages. Anything overlay-sized or larger fills leftover space.
+        // Compact windows swap between serving and throughput; taller ones swap between the
+        // serving overview and the throughput + RSRP trend + cell-change history view.
         if (h < 150.dp) {
             if (page == HudPage.THROUGHPUT) ThroughputHud(s, closeInset) else ServingOnly(s, closeInset)
+            return@BoxWithConstraints
+        }
+        if (page == HudPage.THROUGHPUT) {
+            ThroughputHistoryHud(s, h, closeInset)
             return@BoxWithConstraints
         }
         val ca = caOf(s)
@@ -83,18 +89,53 @@ fun PipHud(s: Snapshot, page: HudPage = HudPage.SERVING, closeInset: Dp = 0.dp) 
             } else {
                 ca.summary?.let { Text(it, fontFamily = Mono, fontSize = 12.sp, color = Palette.lte, maxLines = 1, overflow = TextOverflow.Ellipsis) }
             }
-            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                Text("▼ ${mbps(last?.rxBps)}", fontFamily = Mono, fontWeight = FontWeight.Bold, fontSize = 16.sp, color = Palette.nr, modifier = Modifier.weight(1f), maxLines = 1)
-                Text("▲ ${mbps(last?.txBps)}", fontFamily = Mono, fontWeight = FontWeight.Bold, fontSize = 16.sp, color = Palette.wcdma, modifier = Modifier.weight(1f), maxLines = 1)
-                RttBlock(last, big = false)
-            }
-            if (showSpark) RsrpSpark(s.history, Modifier.fillMaxWidth().height(72.dp))
+            CompactThroughputRow(last)
+            if (showSpark) RsrpSpark(s.history, Modifier.fillMaxWidth().height(68.dp))
             if (showEvents) {
                 val ev = s.events.takeLast(3).asReversed()
                 if (ev.isEmpty()) Text("—", fontFamily = Mono, color = Palette.textDim)
                 else ev.forEach { EventRow(it) }
             }
         }
+    }
+}
+
+@Composable
+private fun CompactThroughputRow(last: SignalSample?, closeInset: Dp = 0.dp) {
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        Text("▼ ${mbps(last?.rxBps)}", fontFamily = Mono, fontWeight = FontWeight.Bold, fontSize = 16.sp, color = Palette.nr, modifier = Modifier.weight(1f), maxLines = 1)
+        Text("▲ ${mbps(last?.txBps)}", fontFamily = Mono, fontWeight = FontWeight.Bold, fontSize = 16.sp, color = Palette.wcdma, modifier = Modifier.weight(1f), maxLines = 1)
+        RttBlock(last, big = false)
+        if (closeInset > 0.dp) Spacer(Modifier.width(closeInset))
+    }
+}
+
+@Composable
+private fun ThroughputHistoryHud(s: Snapshot, h: Dp, closeInset: Dp) {
+    val last = s.history.lastOrNull()
+    val detailed = h >= 250.dp
+    val maxEvents = if (detailed) 6 else 2
+    Column(
+        Modifier.fillMaxSize().padding(horizontal = 14.dp, vertical = 8.dp)
+            .then(if (detailed) Modifier.verticalScroll(rememberScrollState()) else Modifier),
+        verticalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        if (detailed) {
+            Row(Modifier.fillMaxWidth().padding(end = closeInset), verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.Center) {
+                    Text("▼ ${mbps(last?.rxBps)}", fontFamily = Mono, fontWeight = FontWeight.Bold, fontSize = 20.sp, color = Palette.nr, maxLines = 1)
+                    Spacer(Modifier.height(4.dp))
+                    Text("▲ ${mbps(last?.txBps)}", fontFamily = Mono, fontWeight = FontWeight.Bold, fontSize = 20.sp, color = Palette.wcdma, maxLines = 1)
+                }
+                RttBlock(last, big = true)
+            }
+        } else {
+            CompactThroughputRow(last, closeInset)
+        }
+        RsrpSpark(s.history, Modifier.fillMaxWidth().height(if (detailed) 72.dp else 52.dp))
+        val ev = s.events.takeLast(maxEvents).asReversed()
+        if (ev.isEmpty()) Text("—", fontFamily = Mono, color = Palette.textDim)
+        else ev.forEach { EventRow(it) }
     }
 }
 
@@ -115,9 +156,9 @@ private fun ThroughputHud(s: Snapshot, closeInset: Dp) {
     val last = s.history.lastOrNull()
     Row(Modifier.fillMaxSize().padding(start = 14.dp, end = 14.dp + closeInset, top = 8.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.Center) {
-            Text("▼  ${mbps(last?.rxBps)}", fontFamily = Mono, fontWeight = FontWeight.Bold, fontSize = 22.sp, color = Palette.nr, maxLines = 1)
+            Text("▼ ${mbps(last?.rxBps)}", fontFamily = Mono, fontWeight = FontWeight.Bold, fontSize = 20.sp, color = Palette.nr, maxLines = 1)
             Spacer(Modifier.height(4.dp))
-            Text("▲  ${mbps(last?.txBps)}", fontFamily = Mono, fontWeight = FontWeight.Bold, fontSize = 22.sp, color = Palette.wcdma, maxLines = 1)
+            Text("▲ ${mbps(last?.txBps)}", fontFamily = Mono, fontWeight = FontWeight.Bold, fontSize = 20.sp, color = Palette.wcdma, maxLines = 1)
         }
         RttBlock(last)
     }
@@ -180,11 +221,18 @@ private fun RttBlock(last: SignalSample?, big: Boolean = true) {
 
 @Composable
 private fun RsrpSpark(history: List<SignalSample>, modifier: Modifier) {
-    val lastT = history.lastOrNull()?.t ?: return
-    val pts = history.mapNotNull { s -> s.rsrp?.let { s.t to it } }.filter { it.first >= lastT - 120_000L }
-    if (pts.size < 2) return
-    val stroke = Palette.rsrp(pts.last().second)
+    val lastT = history.lastOrNull()?.t
+    val pts = if (lastT == null) emptyList() else history.mapNotNull { s -> s.rsrp?.let { s.t to it } }.filter { it.first >= lastT - 120_000L }
     val track = Palette.outline
+    if (pts.size < 2 || lastT == null) {
+        // Keep the track slot visible even before two samples arrive so switching to the history
+        // page always produces a clear visual change.
+        Box(modifier.background(track.copy(alpha = 0.25f)), contentAlignment = Alignment.Center) {
+            Text("—", fontFamily = Mono, fontSize = 12.sp, color = Palette.textDim)
+        }
+        return
+    }
+    val stroke = Palette.rsrp(pts.last().second)
     Canvas(modifier) {
         drawRect(track.copy(alpha = 0.25f))
         val minV = -140f

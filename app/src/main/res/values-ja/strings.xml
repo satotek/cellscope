@@ -48,7 +48,7 @@
     <string name="pip_auto_p2">オフでもホーム画面のアイコンから PiP に入れます。オーバーレイオンのときは自動 PiP しません。</string>
     <string name="overlay">オーバーレイ</string>
     <string name="overlay_p1">他のアプリの上にドラッグできる HUD を出します。「他のアプリの上に表示」の許可が必要です。</string>
-    <string name="overlay_p2">タップで serving / スループットを切替、ドラッグで移動。オーバーレイオンで自動 PiP は止まります。</string>
+    <string name="overlay_p2">タップで接続セル表示とスループット・推移表示を切替、ドラッグで移動できます（位置は記憶されます）。オーバーレイがオンの間は自動 PiP が止まります。</string>
     <string name="overlay_running">HUD</string>
     <string name="hud_cycle">表示切替</string>
     <string name="overlay_close">閉じる</string>
