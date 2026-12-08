@@ -78,6 +78,8 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.satotek.cellscope.MainViewModel
 import dev.satotek.cellscope.SnapshotState
 import dev.satotek.cellscope.data.snapshot.SnapshotWriter
+import dev.satotek.cellscope.ui.components.SaveRecentDialog
+import dev.satotek.cellscope.ui.components.StartRecordingDialog
 import dev.satotek.cellscope.ui.screens.CellsScreen
 import dev.satotek.cellscope.ui.screens.MoreScreen
 import dev.satotek.cellscope.ui.screens.OverviewScreen
@@ -137,11 +139,13 @@ fun CellScopeRoot(
     var switchHintShown by rememberSaveable { mutableStateOf(false) }
     val copyLabel = stringResource(R.string.snapshot_copy_image)
     val haptics = LocalHapticFeedback.current
-    var pendingStartRecording by remember { mutableStateOf(false) }
+    var showStartRecordingDialog by remember { mutableStateOf(false) }
+    var showSaveRecentDialog by remember { mutableStateOf(false) }
+    var pendingStartRetroMinutes by remember { mutableStateOf<Int?>(null) }
     val notifPermLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { _ ->
-        if (pendingStartRecording) {
-            pendingStartRecording = false
-            vm.setRecording(true)
+        pendingStartRetroMinutes?.let { retro ->
+            pendingStartRetroMinutes = null
+            vm.startRecording(retro)
         }
         vm.onNotificationPermissionChanged()
     }
@@ -284,17 +288,14 @@ fun CellScopeRoot(
                                         onTakeSnapshot = { vm.takeSnapshot() },
                                         recording = recording,
                                         onToggleRecording = {
-                                            haptics.performHapticFeedback(if (recording) HapticFeedbackType.ToggleOff else HapticFeedbackType.ToggleOn)
                                             if (recording) {
-                                                vm.setRecording(false)
-                                            } else if (context.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED) {
-                                                vm.setRecording(true)
+                                                haptics.performHapticFeedback(HapticFeedbackType.ToggleOff)
+                                                vm.stopRecording()
                                             } else {
-                                                // Start recording even if denied so background FGS still degrades gracefully.
-                                                pendingStartRecording = true
-                                                notifPermLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                                                showStartRecordingDialog = true
                                             }
                                         },
+                                        onSaveRecent = { showSaveRecentDialog = true },
                                     )
                                     Tab.CELLS -> CellsScreen(state)
                                     Tab.SIGNAL -> SignalScreen(state)
@@ -304,6 +305,38 @@ fun CellScopeRoot(
                             }
                         }
                     }
+                }
+                if (showStartRecordingDialog) {
+                    StartRecordingDialog(
+                        onDismiss = { showStartRecordingDialog = false },
+                        onStart = { retro ->
+                            showStartRecordingDialog = false
+                            haptics.performHapticFeedback(HapticFeedbackType.ToggleOn)
+                            if (context.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED) {
+                                vm.startRecording(retro)
+                            } else {
+                                // Start recording even if denied so background FGS still degrades gracefully.
+                                pendingStartRetroMinutes = retro
+                                notifPermLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                            }
+                        },
+                    )
+                }
+                if (showSaveRecentDialog) {
+                    SaveRecentDialog(
+                        onDismiss = { showSaveRecentDialog = false },
+                        onSave = { minutes ->
+                            showSaveRecentDialog = false
+                            haptics.performHapticFeedback(HapticFeedbackType.Confirm)
+                            scope.launch {
+                                val saved = vm.saveRecent(minutes)
+                                snackbarHostState.currentSnackbarData?.dismiss()
+                                snackbarHostState.showSnackbar(
+                                    resources.getString(R.string.session_saved_toast, minutes, saved.sampleCount),
+                                )
+                            }
+                        },
+                    )
                 }
                 snapshotRender?.let { req ->
                     val mapImg = remember(req.map) { req.map?.asImageBitmap() }

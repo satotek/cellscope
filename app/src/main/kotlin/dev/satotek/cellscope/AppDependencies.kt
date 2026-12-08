@@ -3,7 +3,6 @@ package dev.satotek.cellscope
 import android.app.UiModeManager
 import android.content.Context
 import dev.satotek.cellscope.data.DeviceRepository
-import dev.satotek.cellscope.data.LogRecorder
 import dev.satotek.cellscope.data.storage.CellScopeDatabase
 import dev.satotek.cellscope.data.storage.MeasurementRepository
 import dev.satotek.cellscope.data.telephony.SimRepository
@@ -21,7 +20,6 @@ class AppDependencies(context: Context) {
     val device = DeviceRepository(app)
     val sims = SimRepository(app)
     val simSummaries = SimSummaryMonitor(app)
-    val recorder = LogRecorder(app)
     val database = CellScopeDatabase(app)
     val storage = MeasurementRepository(database)
     val visits = VisitedCellsStore(app)

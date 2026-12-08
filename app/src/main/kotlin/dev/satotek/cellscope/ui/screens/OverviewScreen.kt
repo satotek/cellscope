@@ -34,6 +34,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.PhotoCamera
 import androidx.compose.material.icons.outlined.PictureInPictureAlt
 import androidx.compose.material.icons.outlined.FiberManualRecord
+import androidx.compose.material.icons.outlined.Save
 import androidx.compose.material.icons.filled.FiberManualRecord
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.Icon
@@ -81,10 +82,11 @@ fun OverviewScreen(
     onTakeSnapshot: () -> Unit = {},
     recording: Boolean = false,
     onToggleRecording: () -> Unit = {},
+    onSaveRecent: () -> Unit = {},
 ) {
     val serving = s.serving
     LazyColumn(Modifier.fillMaxSize(), contentPadding = androidx.compose.foundation.layout.PaddingValues(start = 16.dp, top = 16.dp, end = 16.dp, bottom = 16.dp + LocalFabClearance.current), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        item(key = "header") { Header(s, capturing, onEnterPip, onTakeSnapshot, recording, onToggleRecording) }
+        item(key = "header") { Header(s, capturing, onEnterPip, onTakeSnapshot, recording, onToggleRecording, onSaveRecent) }
         if (s.sims.size >= 2) item(key = "sim_summaries") { Box(Modifier.animateItem()) { SimSummaries(s, onSelectSub) } }
         item(key = "serving") { ServingCard(serving, s) }
         val cc = s.root.physicalChannels
@@ -106,7 +108,7 @@ fun OverviewScreen(
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-private fun Header(s: Snapshot, capturing: Boolean, onEnterPip: () -> Unit, onTakeSnapshot: () -> Unit, recording: Boolean, onToggleRecording: () -> Unit) {
+private fun Header(s: Snapshot, capturing: Boolean, onEnterPip: () -> Unit, onTakeSnapshot: () -> Unit, recording: Boolean, onToggleRecording: () -> Unit, onSaveRecent: () -> Unit) {
     var menuOpen by remember { mutableStateOf(false) }
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
@@ -131,6 +133,9 @@ private fun Header(s: Snapshot, capturing: Boolean, onEnterPip: () -> Unit, onTa
                     DropdownMenuItem(text = { Text(stringResource(if (recording) R.string.dashboard_stop_recording else R.string.dashboard_start_recording)) },
                         onClick = { menuOpen = false; onToggleRecording() },
                         leadingIcon = { Icon(if (recording) Icons.Filled.FiberManualRecord else Icons.Outlined.FiberManualRecord, null) })
+                    DropdownMenuItem(text = { Text(stringResource(R.string.session_save_recent)) },
+                        onClick = { menuOpen = false; onSaveRecent() },
+                        leadingIcon = { Icon(Icons.Outlined.Save, null) })
                     DropdownMenuItem(text = { Text(stringResource(R.string.pip_enter)) },
                         onClick = { menuOpen = false; onEnterPip() },
                         leadingIcon = { Icon(Icons.Outlined.PictureInPictureAlt, null) })

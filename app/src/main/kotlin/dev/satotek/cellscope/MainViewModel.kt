@@ -8,7 +8,10 @@ import android.net.TrafficStats
 import android.graphics.Bitmap
 import dev.satotek.cellscope.data.HistoryStore
 import dev.satotek.cellscope.data.Pinger
+import dev.satotek.cellscope.data.storage.ExportFormat
 import dev.satotek.cellscope.data.storage.SampleRecord
+import dev.satotek.cellscope.data.storage.SessionExporter
+import dev.satotek.cellscope.data.storage.SessionRecord
 import dev.satotek.cellscope.data.model.NbSample
 import dev.satotek.cellscope.data.model.NetworkState
 import dev.satotek.cellscope.data.model.ccSplit
@@ -52,9 +55,10 @@ class MainViewModel(private val dependencies: AppDependencies) : ViewModel() {
     val selectedSub: StateFlow<Int> = _selectedSub
     private var repo = dependencies.telephony(_selectedSub.value)
     private val repoJobs = ArrayList<Job>()
-    private val recorder = dependencies.recorder
     private val storage = dependencies.storage
     val storageLastWriteMs: StateFlow<Long> = storage.lastWriteMs
+    val sessions: StateFlow<List<SessionRecord>> = storage.sessions
+    val activeSession: StateFlow<SessionRecord?> = storage.activeSession
     private val locationSource = dependencies.location
 
     private val _state = MutableStateFlow(Snapshot())
@@ -101,8 +105,7 @@ class MainViewModel(private val dependencies: AppDependencies) : ViewModel() {
 
     private val _pollIntervalMs = MutableStateFlow(settings.pollIntervalMs)
     val pollIntervalMs: StateFlow<Long> = _pollIntervalMs
-    val recording get() = recorder.active
-    val logFile get() = recorder.file
+    val recording get() = _recordingFlow.value
 
     private var pollJob: Job? = null
     private var rootJob: Job? = null
@@ -645,7 +648,6 @@ class MainViewModel(private val dependencies: AppDependencies) : ViewModel() {
         }
         _state.update { it.copy(history = HistoryStore.samples(sub), events = HistoryStore.events(sub), lastUpdate = now, updateCount = it.updateCount + 1).withNrConnection() }
         visitSamples.trySend(_state.value)
-        if (recorder.active) recorder.append(_state.value, sample)
     }
 
     /** Fallback when TrafficStats reports nothing for mobile: sum the modem netdevs (Tensor = wwanN, others = rmnetN/ccmniN). */
@@ -753,23 +755,75 @@ class MainViewModel(private val dependencies: AppDependencies) : ViewModel() {
     val recordingFlow: StateFlow<Boolean> = _recordingFlow
     private val _recordingStartedAtMs = MutableStateFlow<Long?>(null)
     val recordingStartedAtMs: StateFlow<Long?> = _recordingStartedAtMs
-    fun toggleRecording(): Boolean = setRecording(!recorder.active)
-    fun setRecording(on: Boolean): Boolean {
-        if (on == recorder.active) return recorder.active
-        if (on) recorder.start() else recorder.stop()
-        _recordingFlow.value = recorder.active
-        _recordingStartedAtMs.value = recorder.startedAtMs
+
+    fun startRecording(retroactiveMinutes: Int = 0): Boolean {
+        if (_recordingFlow.value) return true
+        val startAt = System.currentTimeMillis() - retroactiveMinutes.coerceAtLeast(0) * 60_000L
+        _recordingFlow.value = true
+        _recordingStartedAtMs.value = startAt
         reconcileForegroundService()
-        return recorder.active
+        viewModelScope.launch { storage.startRecording(retroactiveMinutes = retroactiveMinutes, startAtMs = startAt) }
+        return true
     }
-    fun stopRecording() { setRecording(false) }
+
+    fun toggleRecording(): Boolean = setRecording(!_recordingFlow.value)
+
+    fun setRecording(on: Boolean, retroactiveMinutes: Int = 0): Boolean {
+        if (on) return startRecording(retroactiveMinutes)
+        stopRecording()
+        return false
+    }
+
+    fun stopRecording() {
+        if (!_recordingFlow.value) return
+        _recordingFlow.value = false
+        _recordingStartedAtMs.value = null
+        reconcileForegroundService()
+        viewModelScope.launch { storage.stopRecording() }
+    }
+
+    suspend fun saveRecent(minutes: Int): SessionRecord = storage.saveRecent(minutes)
+
+    fun refreshSessions() = viewModelScope.launch { storage.refreshSessions() }
+
+    fun deleteSessions(ids: Collection<Long>) {
+        if (ids.isEmpty()) return
+        viewModelScope.launch {
+            val stoppedActive = storage.deleteSessions(ids)
+            if (stoppedActive) {
+                _recordingFlow.value = false
+                _recordingStartedAtMs.value = null
+                reconcileForegroundService()
+            }
+        }
+    }
+
+    suspend fun loadSessionSamples(sessionId: Long): Pair<SessionRecord, List<SampleRecord>> =
+        storage.loadSessionSamples(sessionId)
+
+    suspend fun exportSessions(
+        dir: File,
+        sessionIds: List<Long>,
+        format: ExportFormat,
+    ): SessionExportResult = withContext(Dispatchers.IO) {
+        val used = HashSet<String>()
+        val files = ArrayList<File>(sessionIds.size)
+        var gpsPoints = 0
+        for (id in sessionIds) {
+            val (session, samples) = storage.loadSessionSamples(id)
+            if (format == ExportFormat.GPX) {
+                gpsPoints += samples.count { it.lat?.isFinite() == true && it.lon?.isFinite() == true }
+            }
+            files.add(SessionExporter.exportToFile(dir, session, samples, format, used))
+        }
+        SessionExportResult(files, gpsPoints)
+    }
 
     /** Stop everything that would otherwise keep running after the activity is gone (process-wide VM). */
     fun shutdown() {
         pollJob?.cancel(); rootJob?.cancel(); pingJob?.cancel(); speed.cancel()
         pollJob = null; rootJob = null; pingJob = null
-        if (recorder.active) {
-            recorder.stop()
+        if (_recordingFlow.value) {
             _recordingFlow.value = false
             _recordingStartedAtMs.value = null
         }
@@ -817,4 +871,9 @@ data class SnapshotRenderRequest(
     val saveToGallery: Boolean = true,
     val includeDetails: Boolean = false,
     val includeDevice: Boolean = true,
+)
+
+data class SessionExportResult(
+    val files: List<File>,
+    val gpsPoints: Int = 0,
 )

@@ -30,6 +30,7 @@ import androidx.compose.material.icons.outlined.DarkMode
 import androidx.compose.material.icons.outlined.DeleteSweep
 import androidx.compose.material.icons.outlined.Dns
 import androidx.compose.material.icons.outlined.FiberManualRecord
+import androidx.compose.material.icons.outlined.Save
 import androidx.compose.material.icons.outlined.Home
 import androidx.compose.material.icons.outlined.Layers
 import androidx.compose.material.icons.outlined.LightMode
@@ -116,7 +117,10 @@ import dev.satotek.cellscope.data.model.SignalThresholds
 import dev.satotek.cellscope.data.model.Snapshot
 import dev.satotek.cellscope.overlay.HudSize
 import dev.satotek.cellscope.ui.components.InfoButton
+import dev.satotek.cellscope.ui.components.SaveRecentDialog
+import dev.satotek.cellscope.ui.components.StartRecordingDialog
 import dev.satotek.cellscope.ui.components.Tag
+import kotlinx.coroutines.launch
 import dev.satotek.cellscope.ui.theme.Mono
 import dev.satotek.cellscope.ui.theme.Palette
 import androidx.compose.animation.animateColorAsState
@@ -175,6 +179,7 @@ fun SettingsScreen(vm: MainViewModel, s: Snapshot, section: String) {
     val hudSize by vm.hudSize.collectAsStateWithLifecycle()
     val hudOpacity by vm.hudOpacity.collectAsStateWithLifecycle()
     val recording by vm.recordingFlow.collectAsStateWithLifecycle()
+    val activeSession by vm.activeSession.collectAsStateWithLifecycle()
     val backgroundMonitoring by vm.backgroundMonitoring.collectAsStateWithLifecycle()
     val statusBarMetric by vm.statusBarMetric.collectAsStateWithLifecycle()
     val privApp by vm.privApp.collectAsStateWithLifecycle()
@@ -447,6 +452,10 @@ fun SettingsScreen(vm: MainViewModel, s: Snapshot, section: String) {
             // ---- recording & storage -----------------------------------------------------------
             "record" -> item {
                 val context = LocalContext.current
+                val resources = androidx.compose.ui.platform.LocalResources.current
+                val scope = androidx.compose.runtime.rememberCoroutineScope()
+                var showStartDialog by remember { mutableStateOf(false) }
+                var showSaveRecentDialog by remember { mutableStateOf(false) }
                 var notifGranted by remember {
                     mutableStateOf(context.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED)
                 }
@@ -478,11 +487,41 @@ fun SettingsScreen(vm: MainViewModel, s: Snapshot, section: String) {
                 Column {
                     SettingHeading(stringResource(R.string.group_recording), Icons.Outlined.FiberManualRecord)
                     SwitchRow(
-                        stringResource(R.string.csv_log), Icons.Outlined.FiberManualRecord, recording,
-                        { on -> if (on) runWithNotifPrompt { vm.setRecording(true) } else vm.setRecording(false) },
-                        subtitle = if (recording) vm.logFile?.name ?: stringResource(R.string.csv_recording) else stringResource(R.string.csv_stopped),
-                        info = { InfoButton(stringResource(R.string.csv_log), stringResource(R.string.csv_log_p1), stringResource(R.string.csv_log_p2)) },
+                        stringResource(R.string.session_recording), Icons.Outlined.FiberManualRecord, recording,
+                        { on -> if (on) showStartDialog = true else vm.stopRecording() },
+                        subtitle = if (recording) activeSession?.name ?: stringResource(R.string.csv_recording) else stringResource(R.string.csv_stopped),
+                        info = { InfoButton(stringResource(R.string.session_recording), stringResource(R.string.session_recording_p1), stringResource(R.string.session_recording_p2)) },
                     )
+                    SettingRow(
+                        stringResource(R.string.session_save_recent), Icons.Outlined.Save,
+                        subtitle = { Text(stringResource(R.string.session_save_recent_summary)) },
+                        onClick = { showSaveRecentDialog = true },
+                    )
+                    if (showStartDialog) {
+                        StartRecordingDialog(
+                            onDismiss = { showStartDialog = false },
+                            onStart = { retro ->
+                                showStartDialog = false
+                                runWithNotifPrompt { vm.startRecording(retro) }
+                            },
+                        )
+                    }
+                    if (showSaveRecentDialog) {
+                        SaveRecentDialog(
+                            onDismiss = { showSaveRecentDialog = false },
+                            onSave = { minutes ->
+                                showSaveRecentDialog = false
+                                scope.launch {
+                                    val saved = vm.saveRecent(minutes)
+                                    android.widget.Toast.makeText(
+                                        context,
+                                        resources.getString(R.string.session_saved_toast, minutes, saved.sampleCount),
+                                        android.widget.Toast.LENGTH_SHORT,
+                                    ).show()
+                                }
+                            },
+                        )
+                    }
                     SettingRow(
                         stringResource(R.string.gps), Icons.Outlined.MyLocation,
                         subtitle = { Text(stringResource(R.string.gps_summary)) },
