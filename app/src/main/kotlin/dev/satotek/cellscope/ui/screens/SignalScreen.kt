@@ -54,6 +54,7 @@ import dev.satotek.cellscope.ui.components.RatStrip
 import dev.satotek.cellscope.ui.components.Series
 import dev.satotek.cellscope.ui.components.SignalChart
 import dev.satotek.cellscope.ui.components.Zone
+import dev.satotek.cellscope.ui.theme.LocalSignalThresholds
 import dev.satotek.cellscope.ui.theme.Mono
 import dev.satotek.cellscope.ui.theme.Palette
 import dev.satotek.cellscope.ui.components.nrStatusLabel
@@ -87,9 +88,10 @@ fun SignalScreen(s: Snapshot) {
     val hasNr = vis.any { it.nrRsrp != null }
     val servingColor = Palette.rat(last?.rat ?: Rat.LTE)
 
-    val zonesRsrp = listOf(Zone(-105, Palette.poor.copy(alpha = 0.07f)), Zone(-90, Palette.fair.copy(alpha = 0.06f)), Zone(-44, Palette.good.copy(alpha = 0.05f)))
-    val zonesRsrq = listOf(Zone(-15, Palette.poor.copy(alpha = 0.07f)), Zone(-10, Palette.fair.copy(alpha = 0.06f)), Zone(0, Palette.good.copy(alpha = 0.05f)))
-    val zonesSinr = listOf(Zone(0, Palette.poor.copy(alpha = 0.07f)), Zone(13, Palette.fair.copy(alpha = 0.06f)), Zone(40, Palette.good.copy(alpha = 0.05f)))
+    val thresholds = LocalSignalThresholds.current
+    val zonesRsrp = listOf(Zone(thresholds.rsrpFair, Palette.poor.copy(alpha = 0.07f)), Zone(thresholds.rsrpGood, Palette.fair.copy(alpha = 0.06f)), Zone(-44, Palette.good.copy(alpha = 0.05f)))
+    val zonesRsrq = listOf(Zone(thresholds.rsrqFair, Palette.poor.copy(alpha = 0.07f)), Zone(thresholds.rsrqGood, Palette.fair.copy(alpha = 0.06f)), Zone(0, Palette.good.copy(alpha = 0.05f)))
+    val zonesSinr = listOf(Zone(thresholds.sinrFair, Palette.poor.copy(alpha = 0.07f)), Zone(thresholds.sinrGood, Palette.fair.copy(alpha = 0.06f)), Zone(40, Palette.good.copy(alpha = 0.05f)))
 
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(start = 16.dp, top = 16.dp, end = 16.dp, bottom = 16.dp + LocalFabClearance.current), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         if (s.sims.size >= 2) item {

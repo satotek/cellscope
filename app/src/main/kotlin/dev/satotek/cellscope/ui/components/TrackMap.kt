@@ -49,9 +49,11 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.util.fastForEach
 import dev.satotek.cellscope.R
 import dev.satotek.cellscope.data.model.CellEvent
+import dev.satotek.cellscope.data.model.SignalQuality
 import dev.satotek.cellscope.data.replay.Track
 import dev.satotek.cellscope.data.replay.TrackPoint
 import dev.satotek.cellscope.data.snapshot.OsmTiles
+import dev.satotek.cellscope.ui.theme.LocalSignalThresholds
 import dev.satotek.cellscope.ui.theme.Palette
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
@@ -91,6 +93,7 @@ fun TrackMap(
     val context = LocalContext.current
     val density = LocalDensity.current.density
     val good = Palette.good; val fair = Palette.fair; val poor = Palette.poor; val none = Palette.textDim
+    val thresholds = LocalSignalThresholds.current
     val accent = Palette.accent
     val ground = MaterialTheme.colorScheme.surfaceContainerHighest
     val tiles = remember { mutableStateMapOf<TileKey, ImageBitmap>() }
@@ -141,8 +144,16 @@ fun TrackMap(
             }
         }
 
-        val colours = remember(points, good, fair, poor) {
-            points.map { p -> p.rsrp?.let { if (it >= -90) good else if (it >= -105) fair else poor } ?: none }
+        val colours = remember(points, good, fair, poor, thresholds) {
+            points.map { p ->
+                p.rsrp?.let {
+                    when (thresholds.rsrpQuality(it)) {
+                        SignalQuality.GOOD -> good
+                        SignalQuality.FAIR -> fair
+                        SignalQuality.POOR -> poor
+                    }
+                } ?: none
+            }
         }
         fun nearestIndex(t: Long): Int {
             val i = points.binarySearchBy(t) { it.t }

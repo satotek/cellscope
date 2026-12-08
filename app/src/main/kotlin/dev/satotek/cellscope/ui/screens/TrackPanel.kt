@@ -34,6 +34,7 @@ import dev.satotek.cellscope.data.model.CellEvent
 import dev.satotek.cellscope.data.replay.TrackPoint
 import dev.satotek.cellscope.ui.components.Panel
 import dev.satotek.cellscope.ui.components.TrackMap
+import dev.satotek.cellscope.ui.theme.LocalSignalThresholds
 import dev.satotek.cellscope.ui.theme.Palette
 
 /**
@@ -77,8 +78,12 @@ fun TrackPanel(
 
 @Composable
 private fun TrackLegend(live: Boolean) {
+    val t = LocalSignalThresholds.current
+    fun minus(v: Int) = if (v < 0) "−${-v}" else "$v"
     FlowRow(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-        Legend(Palette.good, "≥ −90"); Legend(Palette.fair, "≥ −105"); Legend(Palette.poor, "< −105 dBm")
+        Legend(Palette.good, "≥ ${minus(t.rsrpGood)}")
+        Legend(Palette.fair, "≥ ${minus(t.rsrpFair)}")
+        Legend(Palette.poor, "< ${minus(t.rsrpFair)} dBm")
         Legend(Color.White, stringResource(R.string.replay_map_changes))
         if (live) Legend(Palette.accent, stringResource(R.string.map_now))
     }

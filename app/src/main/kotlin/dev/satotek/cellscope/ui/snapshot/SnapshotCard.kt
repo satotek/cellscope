@@ -257,13 +257,7 @@ private fun NetworkBlock(s: Snapshot) {
                     else -> rtt.toInt().toString()
                 },
                 "ms",
-                when {
-                    rtt == null -> Palette.text
-                    rtt < 0 -> Palette.poor
-                    rtt < 50 -> Palette.good
-                    rtt < 120 -> Palette.fair
-                    else -> Palette.poor
-                },
+                Palette.rtt(rtt, missing = Palette.text),
             )
         }
     }

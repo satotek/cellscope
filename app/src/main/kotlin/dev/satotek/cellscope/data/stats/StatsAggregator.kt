@@ -2,7 +2,9 @@ package dev.satotek.cellscope.data.stats
 
 import dev.satotek.cellscope.data.model.CellEvent
 import dev.satotek.cellscope.data.model.Rat
+import dev.satotek.cellscope.data.model.SignalQuality
 import dev.satotek.cellscope.data.model.SignalSample
+import dev.satotek.cellscope.data.model.SignalThresholds
 import kotlin.math.min
 
 data class BandShare(val label: String, val rat: Rat, val ms: Long)
@@ -45,12 +47,22 @@ data class StatsAgg(
 )
 
 object StatsAggregator {
-    fun aggregate(history: List<SignalSample>, events: List<CellEvent>, windowMs: Long): StatsAgg {
+    fun aggregate(
+        history: List<SignalSample>,
+        events: List<CellEvent>,
+        windowMs: Long,
+        thresholds: SignalThresholds = SignalThresholds.STANDARD,
+    ): StatsAgg {
         val lastT = history.lastOrNull()?.t ?: 0L
-        return aggregate(history, events, (lastT - windowMs)..lastT)
+        return aggregate(history, events, (lastT - windowMs)..lastT, thresholds)
     }
 
-    fun aggregate(history: List<SignalSample>, events: List<CellEvent>, range: LongRange): StatsAgg {
+    fun aggregate(
+        history: List<SignalSample>,
+        events: List<CellEvent>,
+        range: LongRange,
+        thresholds: SignalThresholds = SignalThresholds.STANDARD,
+    ): StatsAgg {
         val weighted = timeWeighted(history, range)
         val visEvents = events.filter { it.t in range }
 
@@ -85,27 +97,27 @@ object StatsAggregator {
             smp.rsrp?.let {
                 rsrp[binIndex(it, -140, -44, 10)] += ms
                 rsrpVals += it.toDouble() to ms
-                when {
-                    it < -105 -> rsrpPoor += ms
-                    it < -90 -> rsrpFair += ms
-                    else -> rsrpGood += ms
+                when (thresholds.rsrpQuality(it)) {
+                    SignalQuality.POOR -> rsrpPoor += ms
+                    SignalQuality.FAIR -> rsrpFair += ms
+                    SignalQuality.GOOD -> rsrpGood += ms
                 }
             }
             smp.rsrq?.let {
                 rsrqVals += it.toDouble() to ms
-                when {
-                    it < -15 -> rsrqPoor += ms
-                    it < -10 -> rsrqFair += ms
-                    else -> rsrqGood += ms
+                when (thresholds.rsrqQuality(it)) {
+                    SignalQuality.POOR -> rsrqPoor += ms
+                    SignalQuality.FAIR -> rsrqFair += ms
+                    SignalQuality.GOOD -> rsrqGood += ms
                 }
             }
             smp.sinr?.let {
                 sinr[binIndex(it, -10, 30, 5)] += ms
                 sinrVals += it.toDouble() to ms
-                when {
-                    it < 0 -> sinrPoor += ms
-                    it < 13 -> sinrFair += ms
-                    else -> sinrGood += ms
+                when (thresholds.sinrQuality(it)) {
+                    SignalQuality.POOR -> sinrPoor += ms
+                    SignalQuality.FAIR -> sinrFair += ms
+                    SignalQuality.GOOD -> sinrGood += ms
                 }
             }
             smp.nrRsrp?.let { nrRsrpVals += it.toDouble() to ms }

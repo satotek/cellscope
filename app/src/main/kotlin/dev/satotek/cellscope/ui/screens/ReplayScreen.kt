@@ -44,6 +44,7 @@ import dev.satotek.cellscope.R
 import dev.satotek.cellscope.data.model.PingStats
 import dev.satotek.cellscope.data.model.Rat
 import dev.satotek.cellscope.data.model.SignalSample
+import dev.satotek.cellscope.data.model.SignalThresholds
 import dev.satotek.cellscope.data.replay.LogReader
 import dev.satotek.cellscope.data.replay.ReplayData
 import dev.satotek.cellscope.data.replay.Track
@@ -53,6 +54,7 @@ import dev.satotek.cellscope.ui.components.RatStrip
 import dev.satotek.cellscope.ui.components.Series
 import dev.satotek.cellscope.ui.components.SignalChart
 import dev.satotek.cellscope.ui.components.Zone
+import dev.satotek.cellscope.ui.theme.LocalSignalThresholds
 import dev.satotek.cellscope.ui.theme.Mono
 import dev.satotek.cellscope.ui.theme.Palette
 import java.io.File
@@ -115,9 +117,10 @@ private fun ReplayBody(data: ReplayData, fileName: String) {
     val spanMin = 10_000L
     val spanMax = (dataEnd - dataStart).coerceAtLeast(spanMin)
 
-    val zonesRsrp = listOf(Zone(-105, Palette.poor.copy(alpha = 0.07f)), Zone(-90, Palette.fair.copy(alpha = 0.06f)), Zone(-44, Palette.good.copy(alpha = 0.05f)))
-    val zonesRsrq = listOf(Zone(-15, Palette.poor.copy(alpha = 0.07f)), Zone(-10, Palette.fair.copy(alpha = 0.06f)), Zone(0, Palette.good.copy(alpha = 0.05f)))
-    val zonesSinr = listOf(Zone(0, Palette.poor.copy(alpha = 0.07f)), Zone(13, Palette.fair.copy(alpha = 0.06f)), Zone(40, Palette.good.copy(alpha = 0.05f)))
+    val thresholds = LocalSignalThresholds.current
+    val zonesRsrp = listOf(Zone(thresholds.rsrpFair, Palette.poor.copy(alpha = 0.07f)), Zone(thresholds.rsrpGood, Palette.fair.copy(alpha = 0.06f)), Zone(-44, Palette.good.copy(alpha = 0.05f)))
+    val zonesRsrq = listOf(Zone(thresholds.rsrqFair, Palette.poor.copy(alpha = 0.07f)), Zone(thresholds.rsrqGood, Palette.fair.copy(alpha = 0.06f)), Zone(0, Palette.good.copy(alpha = 0.05f)))
+    val zonesSinr = listOf(Zone(thresholds.sinrFair, Palette.poor.copy(alpha = 0.07f)), Zone(thresholds.sinrGood, Palette.fair.copy(alpha = 0.06f)), Zone(40, Palette.good.copy(alpha = 0.05f)))
 
     fun clampView(start: Long, end: Long) {
         var w = (end - start).coerceIn(spanMin, spanMax)
@@ -290,13 +293,13 @@ private fun ReplayBody(data: ReplayData, fileName: String) {
                                     Text(stringResource(R.string.ping_rtt), style = MaterialTheme.typography.labelSmall, color = Palette.textDim)
                                     Text("min ${fmtMs(st.min)} · avg ${fmtMs(st.avg)} · max ${fmtMs(st.max)} · jitter ${fmtMs(st.jitter)} · loss ${String.format(Locale.US, "%.1f", st.lossPct)}%", fontFamily = Mono, fontSize = 11.sp, color = Palette.text)
                                 }
-                                val c = when { lastRtt == null -> Palette.textDim; lastRtt < 0 -> Palette.poor; lastRtt < 50 -> Palette.good; lastRtt < 120 -> Palette.fair; else -> Palette.poor }
+                                val c = Palette.rtt(lastRtt)
                                 Text(if (lastRtt == null) "—" else if (lastRtt < 0) "LOST" else lastRtt.toInt().toString(), fontFamily = Mono, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold, style = MaterialTheme.typography.headlineMedium, color = c)
                                 Text(" ms", style = MaterialTheme.typography.bodySmall, color = Palette.textDim, modifier = Modifier.padding(top = 10.dp))
                             }
                             Spacer(Modifier.height(6.dp))
                             SignalChart(h, events, listOf(Series("rtt", Palette.nr) { it.rttMs?.takeIf { r -> r >= 0 }?.toInt() }),
-                                0, top, top / 5, listOf(Zone(50, Palette.good.copy(alpha = 0.05f)), Zone(120, Palette.fair.copy(alpha = 0.06f)), Zone(top, Palette.poor.copy(alpha = 0.07f))), heightDp = 140, cursorT = selectedT, onTapSample = onTap, range = range)
+                                0, top, top / 5, listOf(Zone(SignalThresholds.RTT_GOOD_MS, Palette.good.copy(alpha = 0.05f)), Zone(SignalThresholds.RTT_FAIR_MS, Palette.fair.copy(alpha = 0.06f)), Zone(top, Palette.poor.copy(alpha = 0.07f))), heightDp = 140, cursorT = selectedT, onTapSample = onTap, range = range)
                         }
                     }
                 }

@@ -9,7 +9,9 @@ import androidx.compose.material3.Typography
 import androidx.compose.material3.dynamicDarkColorScheme
 import androidx.compose.material3.dynamicLightColorScheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.ReadOnlyComposable
+import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.remember
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.luminance
@@ -18,6 +20,11 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.sp
 import dev.satotek.cellscope.data.model.Rat
+import dev.satotek.cellscope.data.model.SignalQuality
+import dev.satotek.cellscope.data.model.SignalThresholds
+
+/** Active signal-colour thresholds; provided by [CellScopeTheme] so screens stay stateless. */
+val LocalSignalThresholds = compositionLocalOf { SignalThresholds.STANDARD }
 
 /**
  * Chrome (background / surfaces / text) comes from the colour scheme – the wallpaper-derived one
@@ -51,10 +58,15 @@ object Palette {
     @Composable @ReadOnlyComposable
     fun rat(r: Rat) = when (r) { Rat.NR -> nr; Rat.LTE -> lte; Rat.WCDMA, Rat.TDSCDMA -> wcdma; Rat.GSM -> gsm; Rat.UNKNOWN -> unknown }
 
-    /** RSRP → colour. Thresholds follow the usual drive-test convention. */
-    @Composable @ReadOnlyComposable fun rsrp(v: Int?) = when { v == null -> textDim; v >= -90 -> good; v >= -105 -> fair; else -> poor }
-    @Composable @ReadOnlyComposable fun rsrq(v: Int?) = when { v == null -> textDim; v >= -10 -> good; v >= -15 -> fair; else -> poor }
-    @Composable @ReadOnlyComposable fun sinr(v: Int?) = when { v == null -> textDim; v >= 13 -> good; v >= 0 -> fair; else -> poor }
+    @Composable @ReadOnlyComposable
+    fun quality(q: SignalQuality) = when (q) { SignalQuality.GOOD -> good; SignalQuality.FAIR -> fair; SignalQuality.POOR -> poor }
+
+    /** RSRP / RSRQ / SINR / RTT → colour via the active [LocalSignalThresholds]. */
+    @Composable @ReadOnlyComposable fun rsrp(v: Int?) = v?.let { quality(LocalSignalThresholds.current.rsrpQuality(it)) } ?: textDim
+    @Composable @ReadOnlyComposable fun rsrq(v: Int?) = v?.let { quality(LocalSignalThresholds.current.rsrqQuality(it)) } ?: textDim
+    @Composable @ReadOnlyComposable fun sinr(v: Int?) = v?.let { quality(LocalSignalThresholds.current.sinrQuality(it)) } ?: textDim
+    @Composable @ReadOnlyComposable fun rtt(v: Double?, missing: Color = textDim) =
+        v?.let { quality(SignalThresholds.rttQuality(it)) } ?: missing
 }
 
 val Mono = FontFamily.Monospace
@@ -85,6 +97,7 @@ fun CellScopeTheme(
     darkTheme: Boolean = isSystemInDarkTheme(),
     black: Boolean = false,
     seed: Int = 0,
+    thresholds: SignalThresholds = LocalSignalThresholds.current,
     content: @Composable () -> Unit,
 ) {
     val ctx = LocalContext.current
@@ -98,10 +111,12 @@ fun CellScopeTheme(
     val scheme = if (darkTheme && black) {
         base.copy(background = Color.Black, surface = Color.Black, surfaceDim = Color.Black, surfaceContainerLowest = Color.Black)
     } else base
-    MaterialExpressiveTheme(
-        colorScheme = scheme,
-        motionScheme = MotionScheme.expressive(),
-        typography = typography,
-        content = content,
-    )
+    CompositionLocalProvider(LocalSignalThresholds provides thresholds) {
+        MaterialExpressiveTheme(
+            colorScheme = scheme,
+            motionScheme = MotionScheme.expressive(),
+            typography = typography,
+            content = content,
+        )
+    }
 }

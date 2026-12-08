@@ -54,6 +54,7 @@ import dev.satotek.cellscope.ui.components.ChartWindows
 import dev.satotek.cellscope.ui.components.EventRow
 import dev.satotek.cellscope.ui.components.Metric
 import dev.satotek.cellscope.ui.components.Panel
+import dev.satotek.cellscope.ui.theme.LocalSignalThresholds
 import dev.satotek.cellscope.ui.theme.Mono
 import dev.satotek.cellscope.ui.theme.Palette
 import java.util.Locale
@@ -65,7 +66,8 @@ fun StatsScreen(s: Snapshot) {
     val windowMs = minutes * 60_000L
     val lastT = s.history.lastOrNull()?.t ?: 0L
     val range = (lastT - windowMs)..lastT
-    val agg = remember(s.history, s.events, windowMs) { StatsAggregator.aggregate(s.history, s.events, range) }
+    val thresholds = LocalSignalThresholds.current
+    val agg = remember(s.history, s.events, windowMs, thresholds) { StatsAggregator.aggregate(s.history, s.events, range, thresholds) }
 
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         item {
@@ -99,13 +101,13 @@ fun StatsScreen(s: Snapshot) {
         item {
             DistributionPanel(
                 title = stringResource(R.string.stats_rsrp), unit = "dBm", bins = agg.rsrp, min = -140, max = -44,
-                poorBelow = -105, goodFrom = -90, colorOf = { Palette.rsrp(it) },
+                poorBelow = thresholds.rsrpFair, goodFrom = thresholds.rsrpGood, colorOf = { Palette.rsrp(it) },
             )
         }
         item {
             DistributionPanel(
                 title = stringResource(R.string.stats_sinr), unit = "dB", bins = agg.sinr, min = -10, max = 30,
-                poorBelow = 0, goodFrom = 13, colorOf = { Palette.sinr(it) },
+                poorBelow = thresholds.sinrFair, goodFrom = thresholds.sinrGood, colorOf = { Palette.sinr(it) },
             )
         }
         item { CaPanel(agg) }

@@ -171,13 +171,7 @@ private fun RttBlock(last: SignalSample?, big: Boolean = true) {
         rtt < 0 -> "LOST"
         else -> rtt.toInt().toString()
     }
-    val color = when {
-        rtt == null -> Palette.textDim
-        rtt < 0 -> Palette.poor
-        rtt < 50 -> Palette.good
-        rtt < 120 -> Palette.fair
-        else -> Palette.poor
-    }
+    val color = Palette.rtt(rtt)
     Column(horizontalAlignment = Alignment.End) {
         Text(text, fontFamily = Mono, fontWeight = FontWeight.Bold, fontSize = if (big) 36.sp else 20.sp, color = color, maxLines = 1)
         Text("ms", style = MaterialTheme.typography.bodySmall, color = Palette.textDim)

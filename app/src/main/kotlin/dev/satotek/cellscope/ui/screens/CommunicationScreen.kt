@@ -58,6 +58,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.satotek.cellscope.MainViewModel
 import dev.satotek.cellscope.data.model.PingStats
+import dev.satotek.cellscope.data.model.SignalThresholds
 import dev.satotek.cellscope.ui.components.SignalChart
 import dev.satotek.cellscope.ui.components.Series
 import dev.satotek.cellscope.ui.components.Zone
@@ -125,13 +126,13 @@ fun CommunicationScreen(vm: MainViewModel, s: Snapshot) {
                         Text(stringResource(R.string.ping_rtt), style = MaterialTheme.typography.labelSmall, color = Palette.textDim)
                         Text("min ${fmtMs(st.min)} · avg ${fmtMs(st.avg)} · max ${fmtMs(st.max)} · jitter ${fmtMs(st.jitter)} · loss ${String.format(Locale.US, "%.1f", st.lossPct)}%", fontFamily = Mono, fontSize = 11.sp, color = Palette.text)
                     }
-                    val c = when { lastRtt == null -> Palette.textDim; lastRtt < 0 -> Palette.poor; lastRtt < 50 -> Palette.good; lastRtt < 120 -> Palette.fair; else -> Palette.poor }
+                    val c = Palette.rtt(lastRtt)
                     Text(if (lastRtt == null) "—" else if (lastRtt < 0) "LOST" else lastRtt.toInt().toString(), fontFamily = Mono, fontWeight = FontWeight.Bold, style = MaterialTheme.typography.headlineMedium, color = c)
                     Text(" ms", style = MaterialTheme.typography.bodySmall, color = Palette.textDim, modifier = Modifier.padding(top = 10.dp))
                 }
                 Spacer(Modifier.height(6.dp))
                 SignalChart(h, s.events, listOf(Series("rtt", Palette.nr) { it.rttMs?.takeIf { r -> r >= 0 }?.toInt() }),
-                    0, top, top / 5, listOf(Zone(50, Palette.good.copy(alpha = 0.05f)), Zone(120, Palette.fair.copy(alpha = 0.06f)), Zone(top, Palette.poor.copy(alpha = 0.07f))), windowMs, heightDp = 140)
+                    0, top, top / 5, listOf(Zone(SignalThresholds.RTT_GOOD_MS, Palette.good.copy(alpha = 0.05f)), Zone(SignalThresholds.RTT_FAIR_MS, Palette.fair.copy(alpha = 0.06f)), Zone(top, Palette.poor.copy(alpha = 0.07f))), windowMs, heightDp = 140)
             }
         }
                 }
@@ -175,7 +176,7 @@ private fun LiveCard(s: Snapshot) {
             Metric("▲ Mbps", last?.txBps?.let { String.format(java.util.Locale.US, "%.1f", it / 1e6) } ?: "—", color = Palette.wcdma)
             val rtt = last?.rttMs
             Metric("RTT", when { rtt == null -> "—"; rtt < 0 -> "LOST"; else -> rtt.toInt().toString() }, "ms",
-                when { rtt == null -> Palette.text; rtt < 0 -> Palette.poor; rtt < 50 -> Palette.good; rtt < 120 -> Palette.fair; else -> Palette.poor })
+                Palette.rtt(rtt, missing = Palette.text))
         }
     }
 }
