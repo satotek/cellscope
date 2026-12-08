@@ -20,6 +20,7 @@ import dev.satotek.cellscope.data.storage.RetentionPolicy
 import dev.satotek.cellscope.data.storage.SampleRecord
 import dev.satotek.cellscope.data.storage.SessionExporter
 import dev.satotek.cellscope.data.storage.SessionRecord
+import dev.satotek.cellscope.data.storage.SnapshotRecord
 import dev.satotek.cellscope.data.storage.TrackRangeResult
 import dev.satotek.cellscope.data.storage.StorageUsage
 import java.io.InputStream
@@ -70,6 +71,7 @@ class MainViewModel(private val dependencies: AppDependencies) : ViewModel() {
     val storageLastWriteMs: StateFlow<Long> = storage.lastWriteMs
     val sessions: StateFlow<List<SessionRecord>> = storage.sessions
     val activeSession: StateFlow<SessionRecord?> = storage.activeSession
+    val snapshots: StateFlow<List<SnapshotRecord>> = storage.snapshots
     val storageUsage: StateFlow<StorageUsage> = storage.storageUsage
     val migrationState: StateFlow<MigrationState> = dependencies.migrator.state
     private val locationSource = dependencies.location
@@ -233,16 +235,20 @@ class MainViewModel(private val dependencies: AppDependencies) : ViewModel() {
     fun setSpeedServer(s: String) { _speedServer.value = s.trim(); settings.speedServer = s.trim() }
 
     private val speed = SpeedTestController(
-        viewModelScope, settings, { _state.value }, { _speedServer.value },
-        android.os.SystemClock::elapsedRealtimeNanos,
-        dependencies.device::measureSpeed,
+        scope = viewModelScope,
+        store = dependencies.speedStore,
+        snapshot = { _state.value },
+        server = { _speedServer.value },
+        elapsedRealtimeNanos = android.os.SystemClock::elapsedRealtimeNanos,
+        onStoreChanged = { refreshStorageUsage() },
+        measure = dependencies.device::measureSpeed,
     )
     val speedState = speed.speedState
     val speedResults = speed.speedResults
     fun startSpeedTest() = speed.start()
     fun cancelSpeedTest() = speed.cancel()
     fun deleteSpeedResult(result: SpeedResult) = speed.delete(result)
-    fun writeSpeedCsv(dir: File) = speed.writeSpeedCsv(dir)
+    suspend fun writeSpeedCsv(dir: File): File = withContext(Dispatchers.IO) { speed.writeSpeedCsv(dir) }
 
     /** Read by every CellScopeTheme host (activity, overlay). */
     private val _appearance = MutableStateFlow(Appearance(settings.themeMode, settings.pureBlack, settings.accentSeed, settings.signalThresholds))
@@ -447,15 +453,34 @@ class MainViewModel(private val dependencies: AppDependencies) : ViewModel() {
         val req = _snapshotRender.value ?: return
         viewModelScope.launch {
             val result = runCatching {
-                withContext(Dispatchers.IO) {
-                    dependencies.device.writeSnapshot(bitmap, req.snapshot, req.takenAt, req.includeLocation, req.saveToGallery)
+                val (png, record) = withContext(Dispatchers.IO) {
+                    dependencies.device.writeSnapshot(
+                        bitmap = bitmap,
+                        snapshot = req.snapshot,
+                        takenAt = req.takenAt,
+                        includeLocation = req.includeLocation,
+                        saveToGallery = req.saveToGallery,
+                        sessionId = storage.activeSession.value?.id,
+                    )
                 }
+                storage.insertSnapshot(record)
+                png
             }
             _snapshotRender.value = null
             _snapshotState.value = result.fold(
                 onSuccess = { SnapshotState.Done(it) },
                 onFailure = { SnapshotState.Error(it.message ?: "failed") },
             )
+        }
+    }
+
+    fun refreshSnapshots() = viewModelScope.launch { storage.refreshSnapshots() }
+
+    fun deleteSnapshots(filePaths: Collection<String>) {
+        if (filePaths.isEmpty()) return
+        viewModelScope.launch {
+            withContext(Dispatchers.IO) { dependencies.device.deleteSnapshotFiles(filePaths) }
+            storage.deleteSnapshots(filePaths)
         }
     }
 
@@ -515,8 +540,11 @@ class MainViewModel(private val dependencies: AppDependencies) : ViewModel() {
         setGnbBits(settings.gnbBits)
         setUpdateAuto(settings.updateAuto)
         if (_state.value.root.available == true) applyRootEnabled(settings.rootEnabled != false)
-        speed.reload()
-        viewModelScope.launch { visitedStore.reload() }
+        viewModelScope.launch {
+            speed.reloadAsync()
+            visitedStore.reload()
+            storage.refreshSnapshots()
+        }
         reconcileOverlay()   // permission-gated: never start the service blindly
     }
 

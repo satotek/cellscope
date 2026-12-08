@@ -35,6 +35,7 @@ class MeasurementRepository(
     maxSizeBytes: Long = RetentionPolicy.DEFAULT_SIZE_CAP_BYTES,
     private val sizePruneBatch: Int = DEFAULT_SIZE_PRUNE_BATCH,
     alwaysRecord: Boolean = true,
+    private val snapshotImagesBytes: () -> Long = { 0L },
 ) {
     private val queueLock = Any()
     private val pendingSamples = ArrayList<SampleRecord>()
@@ -56,6 +57,9 @@ class MeasurementRepository(
     private val _activeSession = MutableStateFlow<SessionRecord?>(null)
     val activeSession: StateFlow<SessionRecord?> = _activeSession
 
+    private val _snapshots = MutableStateFlow<List<SnapshotRecord>>(emptyList())
+    val snapshots: StateFlow<List<SnapshotRecord>> = _snapshots
+
     private val _storageUsage = MutableStateFlow(StorageUsage(sizeCapBytes = maxSizeBytes))
     val storageUsage: StateFlow<StorageUsage> = _storageUsage
 
@@ -76,6 +80,7 @@ class MeasurementRepository(
                 dbMutex.withLock {
                     db.closeOrphanedSessions()
                     pruneLocked()
+                    _snapshots.value = db.listSnapshots()
                 }
             }
             onStartupReady?.invoke()
@@ -253,6 +258,34 @@ class MeasurementRepository(
             refreshUsageLocked()
             list.firstOrNull { it.id == id }
                 ?: SessionRecord(id, startT, nowMs, SessionKind.SAVED, name, subId)
+        }
+    }
+
+    suspend fun refreshSnapshots(): List<SnapshotRecord> = withContext(ioDispatcher) {
+        dbMutex.withLock {
+            val list = db.listSnapshots()
+            _snapshots.value = list
+            refreshUsageLocked()
+            list
+        }
+    }
+
+    suspend fun insertSnapshot(record: SnapshotRecord): Boolean = withContext(ioDispatcher) {
+        dbMutex.withLock {
+            val inserted = db.insertSnapshotIfAbsent(record)
+            _snapshots.value = db.listSnapshots()
+            refreshUsageLocked()
+            inserted
+        }
+    }
+
+    suspend fun deleteSnapshots(filePaths: Collection<String>): Int = withContext(ioDispatcher) {
+        if (filePaths.isEmpty()) return@withContext 0
+        dbMutex.withLock {
+            val removed = db.deleteSnapshotsByPaths(filePaths)
+            _snapshots.value = db.listSnapshots()
+            refreshUsageLocked()
+            removed
         }
     }
 
@@ -551,37 +584,46 @@ class MeasurementRepository(
             }
         }
         deleted += sizeDeleted
-        val totalBytes = db.databaseSizeBytes()
+        val dbBytes = db.databaseSizeBytes()
+        val snapBytes = currentSnapshotImagesBytes()
         val unprotected = db.unprotectedSampleCount()
-        lastPruneSessionsExceedCap = totalBytes > cap && unprotected == 0
+        lastPruneSessionsExceedCap = dbBytes > cap && unprotected == 0
         _sessions.value = db.listSessions()
         _storageUsage.value = StorageUsage(
-            totalBytes = totalBytes,
+            totalBytes = dbBytes + snapBytes,
             oldestSampleT = db.oldestSampleTime(),
             sizeCapBytes = cap,
             sessionsExceedCap = lastPruneSessionsExceedCap,
+            dbBytes = dbBytes,
+            snapshotImagesBytes = snapBytes,
         )
         return deleted
     }
 
     private fun refreshUsageLocked(): StorageUsage {
-        val totalBytes = db.databaseSizeBytes()
+        val dbBytes = db.databaseSizeBytes()
+        val snapBytes = currentSnapshotImagesBytes()
         val cap = sizeCapBytes
         val unprotected = db.unprotectedSampleCount()
         lastPruneSessionsExceedCap = when {
-            totalBytes <= cap -> false
+            dbBytes <= cap -> false
             unprotected == 0 -> true
             else -> lastPruneSessionsExceedCap
         }
         val usage = StorageUsage(
-            totalBytes = totalBytes,
+            totalBytes = dbBytes + snapBytes,
             oldestSampleT = db.oldestSampleTime(),
             sizeCapBytes = cap,
             sessionsExceedCap = lastPruneSessionsExceedCap,
+            dbBytes = dbBytes,
+            snapshotImagesBytes = snapBytes,
         )
         _storageUsage.value = usage
         return usage
     }
+
+    private fun currentSnapshotImagesBytes(): Long =
+        runCatching { snapshotImagesBytes() }.getOrDefault(0L).coerceAtLeast(0L)
 
     private fun flushLocked(): Boolean {
         val samples: List<SampleRecord>

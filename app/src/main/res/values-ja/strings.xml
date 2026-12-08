@@ -122,7 +122,8 @@
     <string name="snapshot_include_device_summary">カード下部に端末の機種名を表示します。</string>
     <string name="snapshot_save_gallery">Pictures/CellScope にも保存</string>
     <string name="snapshot_save_gallery_summary">フォトアプリから見えるよう、共有の Pictures フォルダにもコピーします。</string>
-    <string name="storage_usage">データベース使用量</string>
+    <string name="storage_usage">ストレージ使用量</string>
+    <string name="storage_usage_with_snapshots">%1$s（DB %2$s / %3$s · スナップショット %4$s）</string>
     <string name="storage_oldest_sample">最古: %1$s</string>
     <string name="storage_no_samples">データなし</string>
     <string name="storage_sessions_exceed_cap_title">保存済みセッションが容量上限を超えています</string>

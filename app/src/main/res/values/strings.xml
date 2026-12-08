@@ -132,7 +132,8 @@
     <string name="snapshot_include_device_summary">Shows the phone model in the card footer.</string>
     <string name="snapshot_save_gallery">Also save to Pictures/CellScope</string>
     <string name="snapshot_save_gallery_summary">Copies snapshots to the shared Pictures folder so Photos can see them.</string>
-    <string name="storage_usage">Database usage</string>
+    <string name="storage_usage">Storage usage</string>
+    <string name="storage_usage_with_snapshots">%1$s (DB %2$s / %3$s · Snapshots %4$s)</string>
     <string name="storage_oldest_sample">Oldest: %1$s</string>
     <string name="storage_no_samples">No stored samples</string>
     <string name="storage_sessions_exceed_cap_title">Saved sessions exceed the size cap</string>

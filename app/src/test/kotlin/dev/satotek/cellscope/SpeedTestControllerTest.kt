@@ -1,29 +1,65 @@
 package dev.satotek.cellscope
 
+import dev.satotek.cellscope.data.model.CellEntry
+import dev.satotek.cellscope.data.model.Rat
 import dev.satotek.cellscope.data.model.Snapshot
+import dev.satotek.cellscope.data.speed.DbSpeedResultStore
 import dev.satotek.cellscope.data.speed.SpeedPhase
 import dev.satotek.cellscope.data.speed.SpeedProgress
 import dev.satotek.cellscope.data.speed.SpeedResult
-import dev.satotek.cellscope.data.speed.SpeedResultStore
 import dev.satotek.cellscope.data.speed.SpeedTestController
 import dev.satotek.cellscope.data.telephony.SimInfo
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.yield
-import org.junit.Assert.*
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.nio.file.Files
+import java.util.TimeZone
 
 class SpeedTestControllerTest {
-    private class MemoryStore(var rows: List<SpeedResult> = emptyList()) : SpeedResultStore {
-        override fun load() = rows
-        override fun save(results: List<SpeedResult>) { rows = results }
-    }
 
     private fun sim(id: Int, label: String) = SimInfo(id, id, 0, label, false, id == 1, false)
+
     private fun result(t: Long = 1, subId: Int? = 2) = SpeedResult(
         t, 100.0, 20.0, 10.0, "test", "LTE", "B3", 10, -90, subId = subId,
+    )
+
+    private fun servingCell() = CellEntry(
+        rat = Rat.LTE,
+        registered = true,
+        isPrimary = true,
+        isSecondary = false,
+        mcc = "440",
+        mnc = "54",
+        operator = "KDDI",
+        cellId = 987654321L,
+        gnbOrEnb = 385802L,
+        sectorId = 17,
+        pci = 179,
+        tac = 12345,
+        arfcn = 1300,
+        bands = listOf(3),
+        bandwidthKhz = 20_000,
+        dlMhz = 1815.0,
+        ulMhz = 1720.0,
+        rssi = -75,
+        rsrp = -88,
+        rsrq = -10,
+        sinr = 15,
+        cqi = 12,
+        ta = 4,
+        csiRsrp = null,
+        csiRsrq = null,
+        csiSinr = null,
+        level = 4,
+        asuLevel = 50,
+        timestampNanos = 10_000_000_000L,
     )
 
     @Test fun labelsFollowTheMeasuredNetworkEvenAfterSelectionChanges() = runBlocking {
@@ -31,10 +67,18 @@ class SpeedTestControllerTest {
         val second = sim(2, "second")
         var snapshot = Snapshot(sim = first, sims = listOf(first, second))
         val events = Channel<SpeedProgress>(Channel.UNLIMITED)
-        val store = MemoryStore()
+        val db = FakeMeasurementDb()
+        val store = DbSpeedResultStore(db)
         var requestedSub: Int? = null
         var requestedServer: String? = "unset"
-        val controller = SpeedTestController(this, store, { snapshot }, { "" }, { 0 }) { server, _, sub ->
+        val controller = SpeedTestController(
+            scope = this,
+            store = store,
+            snapshot = { snapshot },
+            server = { "" },
+            elapsedRealtimeNanos = { 0 },
+            ioDispatcher = Dispatchers.Unconfined,
+        ) { server, _, sub ->
             requestedSub = sub
             requestedServer = server
             events.receiveAsFlow()
@@ -46,29 +90,75 @@ class SpeedTestControllerTest {
         yield()
         assertEquals(1, requestedSub)
         assertNull(requestedServer)
-        assertEquals("second", store.rows.single().simLabel)
-        assertEquals(2, store.rows.single().subId)
+        val stored = db.listSpeedTests().single()
+        assertEquals("second", stored.simLabel)
+        assertEquals(2, stored.subId)
+        controller.cancel()
+    }
+
+    @Test fun storesServingCellContextAndCoordinatesAtWriteTime() = runBlocking {
+        val sim1 = sim(1, "povo")
+        val snapshot = Snapshot(
+            cells = listOf(servingCell()),
+            sim = sim1,
+            sims = listOf(sim1),
+            location = 35.6812 to 139.7671,
+        )
+        val events = Channel<SpeedProgress>(Channel.UNLIMITED)
+        val db = FakeMeasurementDb()
+        val controller = SpeedTestController(
+            scope = this,
+            store = DbSpeedResultStore(db),
+            snapshot = { snapshot },
+            server = { "" },
+            elapsedRealtimeNanos = { 15_000_000_000L },
+            ioDispatcher = Dispatchers.Unconfined,
+        ) { _, _, _ -> events.receiveAsFlow() }
+
+        controller.start()
+        yield()
+        events.send(SpeedProgress(SpeedPhase.DONE, result = result(t = 1_767_268_800_000L, subId = 1)))
+        yield()
+
+        val saved = db.listSpeedTests().single()
+        assertEquals(987654321L, saved.cellId)
+        assertEquals(15, saved.sinr)
+        assertEquals(35.6812, saved.lat!!, 1e-6)
+        assertEquals(139.7671, saved.lon!!, 1e-6)
         controller.cancel()
     }
 
     @Test fun unknownNetworkDoesNotBorrowTheSelectedSimLabel() = runBlocking {
         val selected = sim(1, "selected")
         val events = Channel<SpeedProgress>(Channel.UNLIMITED)
-        val store = MemoryStore()
-        val controller = SpeedTestController(this, store,
-            { Snapshot(sim = selected, sims = listOf(selected)) }, { "" }, { 0 }) { _, _, _ -> events.receiveAsFlow() }
+        val db = FakeMeasurementDb()
+        val controller = SpeedTestController(
+            scope = this,
+            store = DbSpeedResultStore(db),
+            snapshot = { Snapshot(sim = selected, sims = listOf(selected)) },
+            server = { "" },
+            elapsedRealtimeNanos = { 0 },
+            ioDispatcher = Dispatchers.Unconfined,
+        ) { _, _, _ -> events.receiveAsFlow() }
         controller.start()
         yield()
         events.send(SpeedProgress(SpeedPhase.DONE, result = result(subId = null)))
         yield()
-        assertNull(store.rows.single().simLabel)
+        assertNull(db.listSpeedTests().single().simLabel)
         controller.cancel()
     }
 
     @Test fun duplicateStartsAreIgnoredAndCancellationAllowsRestart() = runBlocking {
         val events = Channel<SpeedProgress>(Channel.UNLIMITED)
         var starts = 0
-        val controller = SpeedTestController(this, MemoryStore(), { Snapshot() }, { "custom" }, { 0 }) { server, _, _ ->
+        val controller = SpeedTestController(
+            scope = this,
+            store = DbSpeedResultStore(FakeMeasurementDb()),
+            snapshot = { Snapshot() },
+            server = { "custom" },
+            elapsedRealtimeNanos = { 0 },
+            ioDispatcher = Dispatchers.Unconfined,
+        ) { server, _, _ ->
             assertEquals("custom", server)
             starts++
             events.receiveAsFlow()
@@ -88,35 +178,62 @@ class SpeedTestControllerTest {
         controller.cancel()
     }
 
-    @Test fun historyIsBoundedAndDeletionAndRestoreUpdateTheStore() = runBlocking {
-        val store = MemoryStore((50L downTo 1L).map { result(it) })
+    @Test fun dbHistoryRetainsAllResultsAndSupportsDeletionAndReload() = runBlocking {
+        val db = FakeMeasurementDb()
+        db.insertSpeedTests((50L downTo 1L).map { result(it) })
         val events = Channel<SpeedProgress>(Channel.UNLIMITED)
-        val controller = SpeedTestController(this, store, { Snapshot() }, { "" }, { 0 }) { _, _, _ -> events.receiveAsFlow() }
+        val controller = SpeedTestController(
+            scope = this,
+            store = DbSpeedResultStore(db),
+            snapshot = { Snapshot() },
+            server = { "" },
+            elapsedRealtimeNanos = { 0 },
+            ioDispatcher = Dispatchers.Unconfined,
+        ) { _, _, _ -> events.receiveAsFlow() }
+
         controller.start()
         yield()
         events.send(SpeedProgress(SpeedPhase.DONE, result = result(51)))
         yield()
-        assertEquals(50, store.rows.size)
-        assertEquals(51L, store.rows.first().t)
-        assertFalse(store.rows.any { it.t == 1L })
-        controller.delete(store.rows.first())
-        assertFalse(store.rows.any { it.t == 51L })
-        assertEquals(store.rows, controller.speedResults.value)
-        store.rows = listOf(result(99))
+        assertEquals(51, db.listSpeedTests().size)
+        assertEquals(51L, controller.speedResults.value.first().t)
+        assertTrue(db.listSpeedTests().any { it.t == 1L })
+
+        controller.delete(controller.speedResults.value.first())
+        yield()
+        assertFalse(db.listSpeedTests().any { it.t == 51L })
+        assertEquals(db.listSpeedTests(), controller.speedResults.value)
+
+        db.insertSpeedTest(result(99))
         controller.reload()
-        assertEquals(99L, controller.speedResults.value.single().t)
+        assertEquals(99L, controller.speedResults.value.first().t)
         controller.cancel()
     }
 
-    @Test fun csvEscapesSimLabelsAndWritesChronologically() = runBlocking {
-        val store = MemoryStore(listOf(result(2).copy(simLabel = "SIM, \"two\""), result(1)))
-        val controller = SpeedTestController(this, store, { Snapshot() }, { "" }, { 0 }) { _, _, _ -> error("unused") }
+    @Test fun csvExportsFromDbWithServingContextAndEscapesSimLabels() = runBlocking {
+        val db = FakeMeasurementDb()
+        db.insertSpeedTests(
+            listOf(
+                result(2_000L).copy(simLabel = "SIM, \"two\"", cellId = 555L, sinr = 14, lat = 35.68, lon = 139.76),
+                result(1_000L),
+            ),
+        )
+        val controller = SpeedTestController(
+            scope = this,
+            store = DbSpeedResultStore(db),
+            snapshot = { Snapshot() },
+            server = { "" },
+            elapsedRealtimeNanos = { 0 },
+            ioDispatcher = Dispatchers.Unconfined,
+        ) { _, _, _ -> error("unused") }
         val dir = Files.createTempDirectory("cellscope-csv").toFile()
         try {
-            val rows = controller.writeSpeedCsv(dir).readLines()
+            val rows = controller.writeSpeedCsv(dir, TimeZone.getTimeZone("UTC")).readLines()
             assertEquals(3, rows.size)
-            assertTrue(rows[2].endsWith(",\"SIM, \"\"two\"\"\""))
-            assertTrue(rows[1].endsWith(",2,"))
+            assertTrue(rows[0].startsWith("time,dl_mbps,ul_mbps,"))
+            assertTrue(rows[0].endsWith(",cell_id,sinr,lat,lon"))
+            assertTrue(rows[1].endsWith(",2,,,,,"))
+            assertTrue(rows[2].contains(",\"SIM, \"\"two\"\"\",555,14,35.68,139.76"))
         } finally {
             dir.deleteRecursively()
         }

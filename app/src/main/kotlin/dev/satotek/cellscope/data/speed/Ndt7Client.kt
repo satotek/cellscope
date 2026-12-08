@@ -87,6 +87,8 @@ object Ndt7Client {
                 rsrp = resultCell?.rsrp,
                 viaCellular = bound.viaCellular,
                 subId = stableSubId,
+                cellId = resultCell?.cellId,
+                sinr = resultCell?.sinr,
             )
             Log.i(TAG, "viaCellular=${bound.viaCellular} server=${ep.label} dl=${result.dlMbps} ul=${result.ulMbps} minRtt=$minRtt")
             trySend(

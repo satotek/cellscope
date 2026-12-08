@@ -2,17 +2,35 @@ package dev.satotek.cellscope.data.speed
 
 import dev.satotek.cellscope.data.model.CellEntry
 import dev.satotek.cellscope.data.model.Snapshot
+import dev.satotek.cellscope.data.storage.MeasurementDb
+import dev.satotek.cellscope.data.storage.StructuredDataCodecs
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import java.io.File
+import java.util.TimeZone
 
 interface SpeedResultStore {
     fun load(): List<SpeedResult>
-    fun save(results: List<SpeedResult>)
+    fun insert(result: SpeedResult)
+    fun delete(t: Long)
+}
+
+/** SQLite-backed [SpeedResultStore] persisting each speed test as one row in `speed_tests`. */
+class DbSpeedResultStore(private val db: MeasurementDb) : SpeedResultStore {
+    override fun load(): List<SpeedResult> = db.listSpeedTests()
+    override fun insert(result: SpeedResult) {
+        db.insertSpeedTest(result)
+    }
+    override fun delete(t: Long) {
+        db.deleteSpeedTest(t)
+    }
 }
 
 /** Shares one measurement session across the activity and overlay hosts. */
@@ -22,13 +40,19 @@ class SpeedTestController(
     private val snapshot: () -> Snapshot,
     private val server: () -> String,
     private val elapsedRealtimeNanos: () -> Long,
+    private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
+    private val onStoreChanged: () -> Unit = {},
     private val measure: (String?, CellEntry?, Int?) -> Flow<SpeedProgress>,
 ) {
     private val _speedState = MutableStateFlow<SpeedProgress?>(null)
     val speedState: StateFlow<SpeedProgress?> = _speedState
-    private val _speedResults = MutableStateFlow(store.load())
+    private val _speedResults = MutableStateFlow<List<SpeedResult>>(emptyList())
     val speedResults: StateFlow<List<SpeedResult>> = _speedResults
     private var speedJob: Job? = null
+
+    init {
+        _speedResults.value = store.load()
+    }
 
     fun start() {
         if (speedJob?.isActive == true) return
@@ -41,50 +65,57 @@ class SpeedTestController(
             measure(server, serving, startSnapshot.sim?.subId).collect { p ->
                 _speedState.value = p
                 p.result?.let { r ->
+                    val currentSnapshot = snapshot()
                     val measuredSim = startSnapshot.sims.firstOrNull { it.subId == r.subId }
-                        ?: snapshot().sims.firstOrNull { it.subId == r.subId }
-                    val stamped = r.copy(simLabel = measuredSim?.label)
+                        ?: currentSnapshot.sims.firstOrNull { it.subId == r.subId }
+                    val contextCell = serving.takeIf { r.subId != null && r.subId == startSnapshot.sim?.subId }
+                    val loc = startSnapshot.location ?: currentSnapshot.location
+                    val stamped = r.copy(
+                        simLabel = measuredSim?.label,
+                        cellId = r.cellId ?: contextCell?.cellId,
+                        sinr = r.sinr ?: contextCell?.sinr,
+                        lat = r.lat?.takeIf { it.isFinite() } ?: loc?.first?.takeIf { it.isFinite() },
+                        lon = r.lon?.takeIf { it.isFinite() } ?: loc?.second?.takeIf { it.isFinite() },
+                    )
                     _speedState.value = p.copy(result = stamped)
-                    val next = (listOf(stamped) + _speedResults.value).take(50)
-                    _speedResults.value = next
-                    store.save(next)
+                    withContext(ioDispatcher) { store.insert(stamped) }
+                    _speedResults.value = (listOf(stamped) + _speedResults.value.filterNot { it.t == stamped.t })
+                        .sortedByDescending { it.t }
+                    onStoreChanged()
                 }
             }
         }
     }
+
     fun cancel() {
         speedJob?.cancel()
         speedJob = null
         _speedState.value = null
     }
+
     fun delete(r: SpeedResult) {
-        val next = _speedResults.value.filter { it.t != r.t }
-        _speedResults.value = next
-        store.save(next)
-    }
-    fun writeSpeedCsv(dir: File): File {
-        val f = File(dir, "speed.csv")
-        val rows = _speedResults.value
-        val sb = StringBuilder("time,dl_mbps,ul_mbps,min_rtt_ms,server,rat,band,pci,rsrp,via_cellular,sub,sim_label\n")
-        val fmt = java.text.SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss", java.util.Locale.US)
-        rows.asReversed().forEach { r ->
-            sb.append(fmt.format(java.util.Date(r.t))).append(',')
-            sb.append(r.dlMbps).append(',').append(r.ulMbps).append(',')
-            sb.append(r.minRttMs ?: "").append(',')
-            sb.append('"').append(r.server.replace("\"", "'")).append('"').append(',')
-            sb.append(r.rat).append(',').append(r.band).append(',')
-            sb.append(r.pci ?: "").append(',').append(r.rsrp ?: "").append(',')
-            sb.append(r.viaCellular).append(',')
-            sb.append(r.subId ?: "").append(',')
-            sb.append(csvField(r.simLabel ?: "")).append('\n')
+        _speedResults.value = _speedResults.value.filter { it.t != r.t }
+        scope.launch(ioDispatcher) {
+            store.delete(r.t)
+            onStoreChanged()
         }
-        f.writeText(sb.toString())
+    }
+
+    /** Generates `speed.csv` from the persisted database rows into [dir] (typically `cacheDir/exports`). */
+    fun writeSpeedCsv(dir: File, tz: TimeZone = TimeZone.getDefault()): File {
+        dir.mkdirs()
+        val f = File(dir, "speed.csv")
+        val rows = store.load()
+        f.writeText(StructuredDataCodecs.formatSpeedCsv(rows, tz))
         return f
     }
-    fun reload() { _speedResults.value = store.load() }
 
-    private fun csvField(s: String): String {
-        if (s.none { it == ',' || it == '"' || it == '\n' || it == '\r' }) return s
-        return "\"" + s.replace("\"", "\"\"") + "\""
+    fun reload() {
+        _speedResults.value = store.load()
+    }
+
+    suspend fun reloadAsync() {
+        val loaded = withContext(ioDispatcher) { store.load() }
+        _speedResults.value = loaded
     }
 }

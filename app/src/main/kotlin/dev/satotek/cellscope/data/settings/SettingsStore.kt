@@ -3,16 +3,13 @@ package dev.satotek.cellscope.data.settings
 import android.content.Context
 import dev.satotek.cellscope.data.map.TrackMetric
 import dev.satotek.cellscope.data.model.SignalThresholds
-import dev.satotek.cellscope.data.speed.SpeedResult
-import dev.satotek.cellscope.data.speed.SpeedResultStore
 import dev.satotek.cellscope.data.storage.RetentionPolicy
 import dev.satotek.cellscope.data.telephony.RatLock
 import dev.satotek.cellscope.monitor.StatusBarMetric
 import dev.satotek.cellscope.overlay.HudSize
-import org.json.JSONArray
 
 /** Retains the existing keys so upgrades and backup restoration share the same format. */
-class SettingsStore(context: Context) : SpeedResultStore {
+class SettingsStore(context: Context) {
     private val prefs = context.applicationContext.getSharedPreferences("settings", Context.MODE_PRIVATE)
 
     var pollIntervalMs: Long
@@ -165,17 +162,15 @@ class SettingsStore(context: Context) : SpeedResultStore {
         get() = prefs.getBoolean("recording_frame", true)
         set(value) { prefs.edit().putBoolean("recording_frame", value).apply() }
 
-    override fun load(): List<SpeedResult> {
-        val raw = prefs.getString("speed_results", null) ?: return emptyList()
-        return runCatching {
-            val arr = JSONArray(raw)
-            (0 until arr.length()).map { SpeedResult.fromJson(arr.getJSONObject(it)) }
-        }.getOrDefault(emptyList())
+    /** Reads the legacy SharedPreferences speed-test JSON array for one-time DB migration. */
+    fun readLegacySpeedResultsRaw(): String? = prefs.getString(LEGACY_SPEED_RESULTS_KEY, null)
+
+    /** Removes the legacy speed-test JSON array only after verified migration into SQLite. */
+    fun clearLegacySpeedResults() {
+        prefs.edit().remove(LEGACY_SPEED_RESULTS_KEY).commit()
     }
 
-    override fun save(results: List<SpeedResult>) {
-        val arr = JSONArray()
-        results.forEach { arr.put(it.toJson()) }
-        prefs.edit().putString("speed_results", arr.toString()).apply()
+    companion object {
+        const val LEGACY_SPEED_RESULTS_KEY = "speed_results"
     }
 }

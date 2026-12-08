@@ -153,9 +153,8 @@ import dev.satotek.cellscope.data.storage.ExportFormat
 import dev.satotek.cellscope.data.storage.MigrationState
 import dev.satotek.cellscope.data.storage.SessionKind
 import dev.satotek.cellscope.data.storage.SessionRecord
+import dev.satotek.cellscope.data.storage.SnapshotRecord
 import kotlinx.coroutines.flow.MutableStateFlow
-import org.json.JSONArray
-import org.json.JSONObject
 import dev.satotek.cellscope.ui.components.ExportSessionDialog
 import dev.satotek.cellscope.ui.components.KeyValueRow
 import dev.satotek.cellscope.ui.components.Panel
@@ -260,7 +259,7 @@ fun MoreScreen(state: Snapshot, privApp: PrivAppInstaller.State?, setup: @Compos
             }
         }
         "backup" -> SubScreen(stringResource(R.string.more_backup), onBack = goBack) { BackupPane(vm) }
-        "snapshots" -> SubScreen(stringResource(R.string.more_snapshots), onBack = goBack) { SnapshotsPane() }
+        "snapshots" -> SubScreen(stringResource(R.string.more_snapshots), onBack = goBack) { SnapshotsPane(vm) }
         "about" -> SubScreen(stringResource(R.string.more_about), onBack = goBack) {
             AboutPane(state, privApp, onOpen = { sub = it }, update = update, updateAuto = updateAuto,
                 onCheckUpdate = { vm?.checkForUpdates() }, onUpdateAuto = { vm?.setUpdateAuto(it) },
@@ -951,6 +950,7 @@ private fun BackupPane(vm: MainViewModel?) {
 @Composable
 internal fun SpeedHistoryPane(vm: MainViewModel, results: List<SpeedResult>) {
     val context = LocalContext.current
+    val scope = rememberCoroutineScope()
     val fmtT = remember { SimpleDateFormat("HH:mm:ss", Locale.US) }
     val visible = remember(results) { results }
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(16.dp)) {
@@ -959,8 +959,10 @@ internal fun SpeedHistoryPane(vm: MainViewModel, results: List<SpeedResult>) {
                 Text("${visible.size}", fontFamily = Mono, style = MaterialTheme.typography.bodySmall, color = Palette.textDim)
                 if (visible.isNotEmpty()) {
                     TextButton(onClick = {
-                        val dir = File(context.cacheDir, "exports").apply { mkdirs() }
-                        shareCsv(context, vm.writeSpeedCsv(dir))
+                        scope.launch {
+                            val dir = File(context.cacheDir, "exports").apply { mkdirs() }
+                            shareCsv(context, vm.writeSpeedCsv(dir))
+                        }
                     }) { Text(stringResource(R.string.speed_share_csv)) }
                 }
             }
@@ -1000,13 +1002,41 @@ internal fun SpeedHistoryPane(vm: MainViewModel, results: List<SpeedResult>) {
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-private fun SnapshotsPane() {
+private fun SnapshotsPane(vm: MainViewModel?) {
     val resources = LocalResources.current
     val context = LocalContext.current
-    var gen by remember { mutableIntStateOf(0) }
-    val all = remember(gen) { SnapshotWriter.listPng(context) }
-    val deletes = rememberPendingDeletes(delete = SnapshotWriter::delete, onDone = { gen++ })
-    val files = all.filter { it.absolutePath !in deletes.hidden }
+    val scope = rememberCoroutineScope()
+    val noSnapshots = remember { MutableStateFlow<List<SnapshotRecord>>(emptyList()) }
+    val allRecords by (vm?.snapshots ?: noSnapshots).collectAsStateWithLifecycle()
+    LaunchedEffect(Unit) { vm?.refreshSnapshots() }
+
+    val items = remember(allRecords) {
+        allRecords.map { rec -> rec to SnapshotWriter.resolveFile(context, rec.filePath) }
+    }
+    val recordByAbsPath = remember(items) {
+        items.associate { (rec, file) -> file.absolutePath to rec }
+    }
+    val deletes = rememberPendingDeletes(
+        delete = { f ->
+            val rec = recordByAbsPath[f.absolutePath]
+            if (vm != null && rec != null) {
+                vm.deleteSnapshots(listOf(rec.filePath))
+            } else {
+                SnapshotWriter.delete(f)
+            }
+        },
+        deleteMany = { fs ->
+            if (vm != null) {
+                val paths = fs.mapNotNull { recordByAbsPath[it.absolutePath]?.filePath }
+                if (paths.isNotEmpty()) vm.deleteSnapshots(paths)
+            } else {
+                fs.forEach(SnapshotWriter::delete)
+            }
+        },
+        onDone = {},
+    )
+    val visibleItems = items.filter { (_, file) -> file.absolutePath !in deletes.hidden }
+    val files = visibleItems.map { it.second }
     val fmtT = remember { SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.US) }
     var previewAt by remember { mutableStateOf<Int?>(null) }
     val copy: (File) -> Unit = { f ->
@@ -1016,21 +1046,31 @@ private fun SnapshotsPane() {
         )
         android.widget.Toast.makeText(context, message, android.widget.Toast.LENGTH_SHORT).show()
     }
+    val shareJson: (File) -> Unit = { f ->
+        val rec = recordByAbsPath[f.absolutePath]
+        if (rec != null) {
+            scope.launch(Dispatchers.IO) {
+                runCatching { SnapshotWriter.shareJson(context, rec) }
+            }
+        }
+    }
 
     FileListScaffold(
         files = files,
-        totalBytes = files.sumOf { it.length() + SnapshotWriter.jsonFile(it).length() },
+        totalBytes = files.sumOf { if (it.isFile) it.length() else 0L },
         deletes = deletes,
         deleteAllTitle = stringResource(R.string.confirm_delete_snapshot_title),
         onOpen = { f -> previewAt = files.indexOf(f) },
-        onShare = { shareFiles(context, it, "image/png") },
+        onShare = { selected -> shareFiles(context, selected.filter { it.isFile }, "image/png") },
     ) { f, selected, clickable ->
-        val meta = remember(f) { snapshotMeta(f, fmtT) }
-        val thumb = remember(f) { decodeThumb(f) }
+        val rec = recordByAbsPath[f.absolutePath]
+        val timeText = remember(rec, f) { fmtT.format(Date(rec?.t ?: f.lastModified())) }
+        val summaryText = rec?.servingSummary?.ifBlank { f.name } ?: f.name
+        val thumb = remember(f) { if (f.isFile) decodeThumb(f) else null }
         ListItem(
-            headlineContent = { Text(meta.time, fontFamily = Mono, fontSize = 13.sp) },
+            headlineContent = { Text(timeText, fontFamily = Mono, fontSize = 13.sp) },
             supportingContent = {
-                Text(meta.summary, fontFamily = Mono, style = MaterialTheme.typography.bodySmall, color = Palette.textDim)
+                Text(summaryText, fontFamily = Mono, style = MaterialTheme.typography.bodySmall, color = Palette.textDim)
             },
             leadingContent = {
                 Box(contentAlignment = Alignment.Center) {
@@ -1050,7 +1090,7 @@ private fun SnapshotsPane() {
                     IconButton(onClick = { copy(f) }) {
                         Icon(Icons.Outlined.ContentCopy, stringResource(R.string.snapshot_copy_image), tint = Palette.textDim)
                     }
-                    IconButton(onClick = { SnapshotWriter.shareJson(context, f) }) {
+                    IconButton(onClick = { shareJson(f) }) {
                         Icon(Icons.Outlined.DataObject, "JSON", tint = Palette.textDim)
                     }
                 }
@@ -1063,11 +1103,11 @@ private fun SnapshotsPane() {
         SnapshotPreview(
             files = files,
             startIndex = start,
-            title = { snapshotMeta(it, fmtT).time },
+            title = { f -> fmtT.format(Date(recordByAbsPath[f.absolutePath]?.t ?: f.lastModified())) },
             onDismiss = { previewAt = null },
             onShare = { SnapshotWriter.share(context, it) },
             onCopy = copy,
-            onJson = { SnapshotWriter.shareJson(context, it) },
+            onJson = shareJson,
             onDelete = { deletes.stage(it) },
         )
     }
@@ -1075,12 +1115,13 @@ private fun SnapshotsPane() {
 
 /**
  * Gmail-style deletion: a swiped row leaves the list immediately, a snackbar offers undo, and the
- * file is only unlinked once the snackbar is gone (or the pane is left with deletes still staged).
+ * entry is only unlinked once the snackbar is gone (or the pane is left with deletes still staged).
  */
 private class PendingDeletes(
     private val scope: CoroutineScope,
     val snackbar: SnackbarHostState,
     private val delete: (File) -> Unit,
+    private val deleteMany: (List<File>) -> Unit,
     private val onDone: () -> Unit,
     private val deletedMsg: String,
     private val undoLabel: String,
@@ -1108,7 +1149,14 @@ private class PendingDeletes(
         scope.launch {
             val r = snackbar.showSnackbar(deletedMsg, undoLabel, duration = SnackbarDuration.Short)
             if (r == SnackbarResult.ActionPerformed) hidden -= paths.toSet()
-            else paths.filter { it in hidden }.forEach { commit(File(it)) }
+            else {
+                val pending = paths.filter { it in hidden }.map(::File)
+                hidden -= paths.toSet()
+                if (pending.isNotEmpty()) {
+                    deleteMany(pending)
+                    onDone()
+                }
+            }
         }
     }
 
@@ -1116,21 +1164,29 @@ private class PendingDeletes(
 
     fun deleteAll(files: List<File>) {
         snackbar.currentSnackbarData?.dismiss()
-        files.forEach { delete(it) }
         hidden.clear()
+        if (files.isNotEmpty()) deleteMany(files)
         onDone()
     }
 
-    fun flush() { hidden.map(::File).forEach(delete); hidden.clear() }
+    fun flush() {
+        val pending = hidden.map(::File)
+        hidden.clear()
+        if (pending.isNotEmpty()) deleteMany(pending)
+    }
 }
 
 @Composable
-private fun rememberPendingDeletes(delete: (File) -> Unit, onDone: () -> Unit): PendingDeletes {
+private fun rememberPendingDeletes(
+    delete: (File) -> Unit,
+    deleteMany: (List<File>) -> Unit = { fs -> fs.forEach(delete) },
+    onDone: () -> Unit,
+): PendingDeletes {
     val scope = rememberCoroutineScope()
     val snackbar = remember { SnackbarHostState() }
     val deletedMsg = stringResource(R.string.deleted)
     val undoLabel = stringResource(R.string.undo)
-    val pd = remember { PendingDeletes(scope, snackbar, delete, onDone, deletedMsg, undoLabel) }
+    val pd = remember(delete, deleteMany) { PendingDeletes(scope, snackbar, delete, deleteMany, onDone, deletedMsg, undoLabel) }
     // Leaving the pane cancels the snackbar coroutine, so staged deletes must be carried out here.
     DisposableEffect(pd) { onDispose { pd.flush() } }
     return pd
@@ -1266,33 +1322,6 @@ private fun SwipeToDelete(onDelete: () -> Unit, content: @Composable () -> Unit)
             ) { Icon(Icons.Outlined.Delete, stringResource(R.string.delete), tint = Color.White) }
         },
     ) { content() }
-}
-
-private data class SnapshotMeta(val time: String, val summary: String)
-
-private fun snapshotMeta(png: File, fmtT: SimpleDateFormat): SnapshotMeta {
-    val jsonFile = SnapshotWriter.jsonFile(png)
-    val json = runCatching { JSONObject(jsonFile.readText()) }.getOrNull()
-    val takenAt = json?.optLong("takenAt", png.lastModified())?.takeIf { it > 0 } ?: png.lastModified()
-    val serving = json?.optJSONObject("serving")
-    val summary = if (serving == null) png.name else {
-        val rat = serving.optString("rat", "—")
-        val pci = if (serving.has("pci")) serving.optInt("pci").toString() else "—"
-        val bands = serving.optJSONArray("bands") ?: JSONArray()
-        val band = bandLabel(rat, bands)
-        "$rat $band · PCI $pci"
-    }
-    return SnapshotMeta(fmtT.format(Date(takenAt)), summary)
-}
-
-private fun bandLabel(rat: String, bands: JSONArray): String {
-    if (bands.length() == 0) return "—"
-    val list = (0 until bands.length()).map { bands.optInt(it) }
-    return when (rat) {
-        "NR" -> list.joinToString("/") { "n$it" }
-        "LTE" -> list.joinToString("/") { "B$it" }
-        else -> list.joinToString("/")
-    }
 }
 
 private fun decodeThumb(file: File, maxPx: Int = 128): android.graphics.Bitmap? {

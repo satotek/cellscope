@@ -618,7 +618,17 @@ fun SettingsScreen(vm: MainViewModel, s: Snapshot, section: String) {
                     )
                     GroupDivider()
                     SettingHeading(stringResource(R.string.group_storage), Icons.Outlined.Storage)
-                    val usageText = "${formatStorageSize(storageUsage.totalBytes)} / ${formatSizeCap(storageUsage.sizeCapBytes)}"
+                    val usageText = if (storageUsage.snapshotImagesBytes > 0L) {
+                        stringResource(
+                            R.string.storage_usage_with_snapshots,
+                            formatStorageSize(storageUsage.totalBytes),
+                            formatStorageSize(storageUsage.dbBytes),
+                            formatSizeCap(storageUsage.sizeCapBytes),
+                            formatStorageSize(storageUsage.snapshotImagesBytes),
+                        )
+                    } else {
+                        "${formatStorageSize(storageUsage.dbBytes)} / ${formatSizeCap(storageUsage.sizeCapBytes)}"
+                    }
                     val oldestText = storageUsage.oldestSampleT?.let {
                         stringResource(R.string.storage_oldest_sample, oldestFmt.format(Date(it)))
                     } ?: stringResource(R.string.storage_no_samples)

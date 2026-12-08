@@ -47,5 +47,10 @@ class DeviceRepository(context: Context) {
         takenAt: Long,
         includeLocation: Boolean = true,
         saveToGallery: Boolean = true,
-    ) = SnapshotWriter.write(app, bitmap, snapshot, takenAt, includeLocation, saveToGallery)
+        sessionId: Long? = null,
+    ) = SnapshotWriter.write(app, bitmap, snapshot, takenAt, includeLocation, saveToGallery, sessionId)
+
+    fun deleteSnapshotFiles(filePaths: Collection<String>) {
+        filePaths.forEach { path -> SnapshotWriter.delete(SnapshotWriter.resolveFile(app, path)) }
+    }
 }

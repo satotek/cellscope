@@ -5,6 +5,8 @@ import android.content.Context
 import dev.satotek.cellscope.data.DeviceRepository
 import dev.satotek.cellscope.data.backup.BackupArchive
 import dev.satotek.cellscope.data.backup.MeasurementBackupMode
+import dev.satotek.cellscope.data.snapshot.SnapshotWriter
+import dev.satotek.cellscope.data.speed.DbSpeedResultStore
 import dev.satotek.cellscope.data.storage.CellScopeDatabase
 import java.io.InputStream
 import java.io.OutputStream
@@ -30,18 +32,20 @@ class AppDependencies(context: Context) {
     val sims = SimRepository(app)
     val simSummaries = SimSummaryMonitor(app)
     val database = CellScopeDatabase(app)
+    val speedStore = DbSpeedResultStore(database)
     val storage = MeasurementRepository(
         db = database,
         retentionMs = RetentionPolicy.retentionMsForDays(settings.retentionDays),
         maxSizeBytes = RetentionPolicy.sizeCapBytesForMb(settings.sizeCapMb),
         alwaysRecord = settings.alwaysRecord,
+        snapshotImagesBytes = { SnapshotWriter.imagesSizeBytes(app) },
     )
     val migrator = LegacyLogMigrator(
         logsDir = File(app.getExternalFilesDir(null), "logs"),
         repository = storage,
         stateStore = PrefsMigrationStateStore(app),
     )
-    val visits = VisitedCellsStore(app)
+    val visits = VisitedCellsStore(database)
     fun telephony(subId: Int) = TelephonyRepository(app, subId)
 
     val location = LocationRepository(app)

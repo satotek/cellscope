@@ -16,6 +16,8 @@ import dev.satotek.cellscope.data.model.CellEntry
 import dev.satotek.cellscope.data.model.DataCall
 import dev.satotek.cellscope.data.model.NetworkState
 import dev.satotek.cellscope.data.model.Snapshot
+import dev.satotek.cellscope.data.storage.SnapshotRecord
+import dev.satotek.cellscope.data.storage.StructuredDataCodecs
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
@@ -25,11 +27,32 @@ import java.util.Locale
 
 object SnapshotWriter {
     const val AUTHORITY = "${BuildConfig.APPLICATION_ID}.files"
+    const val DIR_NAME = "snapshots"
 
-    fun dir(context: Context): File = File(context.getExternalFilesDir(null), "snapshots").apply { mkdirs() }
+    fun dir(context: Context): File = File(context.getExternalFilesDir(null), DIR_NAME).apply { mkdirs() }
 
     fun jsonFile(png: File): File = File(png.parentFile, png.nameWithoutExtension + ".json")
 
+    /** Relative catalogue path stored in `snapshots.file_path`. */
+    fun relativePath(png: File): String = "$DIR_NAME/${png.name}"
+
+    /** Resolves a stored `snapshots.file_path` (relative or legacy absolute) to the PNG file on disk. */
+    fun resolveFile(context: Context, filePath: String): File {
+        val f = File(filePath)
+        return if (f.isAbsolute) f else File(context.getExternalFilesDir(null), filePath)
+    }
+
+    /** Total bytes occupied by snapshot PNG images on disk (included in storage usage settings). */
+    fun imagesSizeBytes(context: Context): Long {
+        val d = File(context.getExternalFilesDir(null), DIR_NAME)
+        if (!d.isDirectory) return 0L
+        return d.listFiles()
+            ?.filter { it.isFile && it.name.endsWith(".png", ignoreCase = true) }
+            ?.sumOf { it.length() }
+            ?: 0L
+    }
+
+    /** Writes only the PNG (and optional Pictures/CellScope copy); metadata goes into SQLite `snapshots`. */
     fun write(
         context: Context,
         bitmap: Bitmap,
@@ -37,13 +60,54 @@ object SnapshotWriter {
         takenAt: Long,
         includeLocation: Boolean = true,
         saveToGallery: Boolean = true,
-    ): File {
+        sessionId: Long? = null,
+    ): Pair<File, SnapshotRecord> {
         val stamp = SimpleDateFormat("yyyyMMdd-HHmmss", Locale.US).format(Date(takenAt))
-        val png = File(dir(context), "cellscope-$stamp.png")
+        val png = uniquePngFile(dir(context), "cellscope-$stamp")
         png.outputStream().use { bitmap.compress(Bitmap.CompressFormat.PNG, 100, it) }
-        jsonFile(png).writeText(toJson(snapshot, takenAt, includeLocation).toString(2))
         if (saveToGallery) runCatching { publishToGallery(context, png, takenAt) }
-        return png
+        val record = buildRecord(png, snapshot, takenAt, includeLocation, sessionId)
+        return png to record
+    }
+
+    private fun uniquePngFile(parent: File, baseName: String): File {
+        var candidate = File(parent, "$baseName.png")
+        var n = 1
+        while (candidate.exists()) {
+            candidate = File(parent, "$baseName-${n++}.png")
+        }
+        return candidate
+    }
+
+    fun buildRecord(
+        png: File,
+        snapshot: Snapshot,
+        takenAt: Long,
+        includeLocation: Boolean,
+        sessionId: Long?,
+    ): SnapshotRecord {
+        val serving = snapshot.serving
+        val rat = serving?.rat?.name
+        val band = serving?.bandLabel
+        val pci = serving?.pci
+        val loc = if (includeLocation) snapshot.location else null
+        return SnapshotRecord(
+            t = takenAt,
+            filePath = relativePath(png),
+            lat = loc?.first?.takeIf { it.isFinite() },
+            lon = loc?.second?.takeIf { it.isFinite() },
+            subId = snapshot.sim?.subId,
+            simLabel = snapshot.sim?.label,
+            rat = rat,
+            band = band,
+            pci = pci,
+            cellId = serving?.cellId,
+            rsrp = serving?.rsrp,
+            sinr = serving?.sinr,
+            servingSummary = StructuredDataCodecs.formatServingSummary(rat, band, pci, png.name),
+            sessionId = sessionId,
+            detailJson = toJson(snapshot, takenAt, includeLocation).toString(2),
+        )
     }
 
     /** Also drop a copy into Pictures/CellScope through MediaStore so it shows up in Photos (scoped storage, no permission). */
@@ -87,9 +151,14 @@ object SnapshotWriter {
             .setPrimaryClip(ClipData.newUri(context.contentResolver, png.name, uri))
     }
 
-    fun shareJson(context: Context, png: File) {
-        val json = jsonFile(png)
-        if (json.isFile) shareOne(context, json, "application/json")
+    fun shareJson(context: Context, record: SnapshotRecord) {
+        val png = resolveFile(context, record.filePath)
+        val body = record.detailJson?.takeIf { it.isNotBlank() }
+            ?: StructuredDataCodecs.fallbackSnapshotJson(record)
+        val exportsDir = File(context.cacheDir, "exports").apply { mkdirs() }
+        val jsonOut = File(exportsDir, png.nameWithoutExtension + ".json")
+        jsonOut.writeText(body)
+        shareOne(context, jsonOut, "application/json")
     }
 
     private fun shareOne(context: Context, file: File, mime: String) {
