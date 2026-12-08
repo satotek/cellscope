@@ -351,6 +351,8 @@
     <string name="map_sessions_empty">No saved sessions yet.</string>
     <string name="map_range_loading">Loading track…</string>
     <string name="map_range_empty">No GPS points recorded in this range.</string>
+    <string name="map_share">Share map</string>
+    <string name="map_share_failed">Could not capture the map.</string>
     <string name="tab_communication">Traffic</string>
     <string name="communication_live">Live</string>
     <string name="communication_history">Test history</string>

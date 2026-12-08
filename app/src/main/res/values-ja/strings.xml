@@ -332,6 +332,8 @@
     <string name="map_sessions_empty">保存されたセッションはまだありません。</string>
     <string name="map_range_loading">軌跡を読み込み中…</string>
     <string name="map_range_empty">この期間に位置情報の記録がありません。</string>
+    <string name="map_share">マップを共有</string>
+    <string name="map_share_failed">マップを書き出せませんでした。</string>
     <string name="tab_communication">通信</string>
     <string name="communication_live">現在の通信</string>
     <string name="communication_history">測定履歴</string>

@@ -5,6 +5,7 @@ import androidx.compose.material3.lightColorScheme
 import androidx.compose.ui.graphics.Color
 import com.google.gson.JsonParser
 import dev.satotek.cellscope.data.map.MapPalette
+import dev.satotek.cellscope.data.map.MapShareRenderer
 import dev.satotek.cellscope.data.map.MapStyle
 import dev.satotek.cellscope.data.map.TrackGeoJson
 import dev.satotek.cellscope.data.model.CellEvent
@@ -129,5 +130,18 @@ class MapStyleAndTrackGeoJsonTest {
         val method = okhttp3.HttpUrl::class.java.getMethod("parse", String::class.java)
         assertNotNull(method)
         assertNotNull(method.invoke(null, MapStyle.TILEJSON_URL))
+    }
+
+    @Test fun mapShareRendererFormatsFileNameSubtitleAndWrapsLegendRows() {
+        val utc = java.util.TimeZone.getTimeZone("UTC")
+        // 2026-12-08 06:30:45 UTC
+        val ts = 1796711445000L
+        assertEquals("cellscope-map-20261208-063045.png", MapShareRenderer.fileName(ts, utc))
+        assertEquals("2026-12-08 06:30", MapShareRenderer.formatTimestamp(ts, utc))
+        assertEquals("Today · 2026-12-08 06:30", MapShareRenderer.formatSubtitle("Today", "2026-12-08 06:30"))
+        assertEquals("Today", MapShareRenderer.formatSubtitle("Today", ""))
+
+        val rows = MapShareRenderer.wrapTokenWidths(listOf(40f, 50f, 60f, 55f, 30f), maxWidth = 110f, gap = 10f)
+        assertEquals(listOf(listOf(0, 1), listOf(2), listOf(3, 4)), rows)
     }
 }

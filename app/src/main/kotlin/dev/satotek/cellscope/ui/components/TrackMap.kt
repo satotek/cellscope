@@ -127,6 +127,24 @@ private const val MIN_BOUNDS_SPAN_DEG = 1e-5
 
 private enum class CameraMode { FIT, FOLLOW, FREE }
 
+/** Imperative bridge for one-shot actions on [TrackMap] such as capturing a MapLibre snapshot. */
+class TrackMapController {
+    internal var map: MapLibreMap? = null
+
+    fun captureSnapshot(onResult: (Bitmap?) -> Unit) {
+        val current = map
+        if (current == null) {
+            onResult(null)
+            return
+        }
+        runCatching {
+            current.snapshot { bitmap -> onResult(bitmap) }
+        }.onFailure {
+            onResult(null)
+        }
+    }
+}
+
 /**
  * The drive track on MapLibre vector tiles (OpenFreeMap), coloured by serving RSRP with
  * data-driven thresholds and cell changes marked. Two fingers zoom and pan so one finger still
@@ -166,6 +184,8 @@ fun TrackMap(
     sites: List<SiteSummary> = emptyList(),
     selectedSiteKey: String? = null,
     onSelectSite: ((String?) -> Unit)? = null,
+    /** Optional controller for capturing the current map view as a bitmap. */
+    controller: TrackMapController? = null,
     onExpand: (() -> Unit)? = null,
 ) {
     val context = LocalContext.current
@@ -232,6 +252,13 @@ fun TrackMap(
     var mapRef by remember { mutableStateOf<MapLibreMap?>(null) }
     var loadedStyle by remember { mutableStateOf<Style?>(null) }
     var viewSize by remember { mutableStateOf(IntSize.Zero) }
+
+    DisposableEffect(controller, mapRef) {
+        controller?.map = mapRef
+        onDispose {
+            if (controller?.map === mapRef) controller?.map = null
+        }
+    }
 
     val latestPoints = rememberUpdatedState(points)
     val latestOnSelect = rememberUpdatedState(onSelect)

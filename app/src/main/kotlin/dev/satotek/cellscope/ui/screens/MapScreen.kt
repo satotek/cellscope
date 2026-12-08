@@ -1,5 +1,6 @@
 package dev.satotek.cellscope.ui.screens
 
+import android.widget.Toast
 import androidx.annotation.StringRes
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
@@ -25,6 +26,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Check
 import androidx.compose.material.icons.outlined.History
 import androidx.compose.material.icons.outlined.Layers
+import androidx.compose.material.icons.outlined.Share
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.FilterChip
@@ -45,6 +47,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -54,7 +57,9 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -63,6 +68,8 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.satotek.cellscope.MainViewModel
 import dev.satotek.cellscope.R
+import dev.satotek.cellscope.data.map.MapShareCaption
+import dev.satotek.cellscope.data.map.MapShareRenderer
 import dev.satotek.cellscope.data.map.SiteMapGeoJson
 import dev.satotek.cellscope.data.map.TrackColorMapper
 import dev.satotek.cellscope.data.map.TrackDownsampler
@@ -79,9 +86,13 @@ import dev.satotek.cellscope.data.visits.SiteSummaries
 import dev.satotek.cellscope.ui.components.Panel
 import dev.satotek.cellscope.ui.components.Tag
 import dev.satotek.cellscope.ui.components.TrackMap
+import dev.satotek.cellscope.ui.components.TrackMapController
 import dev.satotek.cellscope.ui.theme.LocalSignalThresholds
 import dev.satotek.cellscope.ui.theme.Mono
 import dev.satotek.cellscope.ui.theme.Palette
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import java.util.Locale
 
 /** Short live windows backed by in-memory history. */
@@ -106,8 +117,13 @@ fun MapScreen(vm: MainViewModel, s: Snapshot) {
     var selectedSiteKey by remember { mutableStateOf<String?>(null) }
     var showLayersSheet by rememberSaveable { mutableStateOf(false) }
     var showSessionSheet by rememberSaveable { mutableStateOf(false) }
+    var sharing by remember { mutableStateOf(false) }
     var overlayHeight by remember { mutableStateOf(0.dp) }
     val density = LocalDensity.current
+    val context = LocalContext.current
+    val resources = LocalResources.current
+    val scope = rememberCoroutineScope()
+    val mapController = remember { TrackMapController() }
 
     val metric by vm.mapTrackMetric.collectAsStateWithLifecycle()
     val showSites by vm.mapShowSites.collectAsStateWithLifecycle()
@@ -232,7 +248,8 @@ fun MapScreen(vm: MainViewModel, s: Snapshot) {
     }
 
     val thresholds = LocalSignalThresholds.current
-    val isDark = MaterialTheme.colorScheme.background.luminance() < 0.5f
+    val scheme = MaterialTheme.colorScheme
+    val isDark = scheme.background.luminance() < 0.5f
     val goodArgb = Palette.good.toArgb()
     val fairArgb = Palette.fair.toArgb()
     val poorArgb = Palette.poor.toArgb()
@@ -246,6 +263,55 @@ fun MapScreen(vm: MainViewModel, s: Snapshot) {
 
     val mapResetKey = remember(s.sim?.subId, periodKind, minutes, pickedSessionId) {
         Triple(s.sim?.subId, periodKind, if (periodKind == PERIOD_MIN) minutes.toLong() else pickedSessionId)
+    }
+
+    val shareMap = {
+        if (!sharing) {
+            sharing = true
+            val nowMs = System.currentTimeMillis()
+            val placeLabel = placeName?.takeIf { it.isNotBlank() }
+                ?: s.location?.let { (lat, lon) -> String.format(Locale.US, "%.5f°, %.5f°", lat, lon) }
+                ?: resources.getString(R.string.app_name)
+            val periodLabel = when (periodKind) {
+                PERIOD_MIN -> if (minutes == 60) resources.getString(R.string.map_period_1h) else resources.getString(R.string.signal_minutes, minutes)
+                PERIOD_TODAY -> resources.getString(R.string.map_period_today)
+                PERIOD_SESSION -> pickedSessionName.ifBlank { resources.getString(R.string.map_period_session) }
+                else -> ""
+            }
+            val caption = MapShareCaption(
+                place = placeLabel,
+                period = periodLabel,
+                timestampLabel = MapShareRenderer.formatTimestamp(nowMs),
+                metricLabel = resources.getString(metricShortLabelRes(metric)),
+                legendItems = legend.items,
+                overflowLabel = legend.overflowCount.takeIf { it > 0 }?.let { resources.getString(R.string.map_legend_more, it) },
+                attribution = resources.getString(R.string.map_attribution),
+                surfaceColor = scheme.surfaceContainerHigh.toArgb(),
+                dividerColor = scheme.outlineVariant.toArgb(),
+                textColor = scheme.onSurface.toArgb(),
+                dimTextColor = scheme.onSurfaceVariant.toArgb(),
+            )
+            mapController.captureSnapshot { rawBitmap ->
+                if (rawBitmap == null) {
+                    sharing = false
+                    Toast.makeText(context, resources.getString(R.string.map_share_failed), Toast.LENGTH_SHORT).show()
+                } else {
+                    scope.launch {
+                        val file = runCatching {
+                            withContext(Dispatchers.IO) {
+                                MapShareRenderer.writeSharePng(context.cacheDir, rawBitmap, caption, nowMs)
+                            }
+                        }.getOrNull()
+                        sharing = false
+                        if (file != null) {
+                            shareFiles(context, listOf(file), "image/png")
+                        } else {
+                            Toast.makeText(context, resources.getString(R.string.map_share_failed), Toast.LENGTH_SHORT).show()
+                        }
+                    }
+                }
+            }
+        }
     }
 
     Box(Modifier.fillMaxSize()) {
@@ -274,6 +340,7 @@ fun MapScreen(vm: MainViewModel, s: Snapshot) {
                 if (key != null) selectedT = null
                 selectedSiteKey = key
             },
+            controller = mapController,
             accuracy = if (isLiveRange) s.location?.let { (lat, lon) -> s.locationAccuracyM?.let { Triple(lat, lon, it) } } else null,
         )
         Column(
@@ -346,6 +413,16 @@ fun MapScreen(vm: MainViewModel, s: Snapshot) {
                     ),
                 ) {
                     Icon(Icons.Outlined.Layers, stringResource(R.string.map_layers), Modifier.size(20.dp))
+                }
+                FilledTonalIconButton(
+                    onClick = shareMap,
+                    enabled = !sharing,
+                    modifier = Modifier.size(38.dp),
+                    colors = IconButtonDefaults.filledTonalIconButtonColors(
+                        containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                    ),
+                ) {
+                    Icon(Icons.Outlined.Share, stringResource(R.string.map_share), Modifier.size(19.dp))
                 }
             }
             if (loadingRange) {
