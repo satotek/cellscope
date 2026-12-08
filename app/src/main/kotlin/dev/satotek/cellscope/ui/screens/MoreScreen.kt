@@ -94,6 +94,7 @@ import androidx.compose.material3.Checkbox
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
+import androidx.compose.material3.LinearWavyProgressIndicator
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -996,6 +997,7 @@ private fun AboutPane(
     }
 }
 
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 private fun UpdatePanel(
     update: UpdateState, auto: Boolean, privApp: Boolean,
@@ -1055,11 +1057,21 @@ private fun UpdatePanel(
                 is InstallState.Downloading -> {
                     Text(stringResource(R.string.update_downloading), style = MaterialTheme.typography.bodySmall, color = Palette.text, modifier = Modifier.padding(top = 6.dp))
                     val f = install.fraction
-                    if (f == null) androidx.compose.material3.LinearProgressIndicator(Modifier.fillMaxWidth().padding(top = 4.dp))
-                    else androidx.compose.material3.LinearProgressIndicator(progress = { f }, modifier = Modifier.fillMaxWidth().padding(top = 4.dp))
+                    if (f == null) LinearWavyProgressIndicator(Modifier.fillMaxWidth().padding(top = 4.dp))
+                    else LinearWavyProgressIndicator(progress = { f }, modifier = Modifier.fillMaxWidth().padding(top = 4.dp))
                 }
-                InstallState.Verifying -> Text(stringResource(R.string.update_verifying), style = MaterialTheme.typography.bodySmall, color = Palette.text, modifier = Modifier.padding(top = 6.dp))
-                InstallState.Installing, is InstallState.NeedsConfirmation ->
+                // Verifying and a root install take seconds with nothing else moving; a bare line of
+                // text there looks like the download hung.
+                InstallState.Verifying -> {
+                    Text(stringResource(R.string.update_verifying), style = MaterialTheme.typography.bodySmall, color = Palette.text, modifier = Modifier.padding(top = 6.dp))
+                    LinearWavyProgressIndicator(Modifier.fillMaxWidth().padding(top = 4.dp))
+                }
+                InstallState.Installing -> {
+                    Text(stringResource(if (silent) R.string.update_installing_root else R.string.update_installing), style = MaterialTheme.typography.bodySmall, color = Palette.text, modifier = Modifier.padding(top = 6.dp))
+                    LinearWavyProgressIndicator(Modifier.fillMaxWidth().padding(top = 4.dp))
+                }
+                // Waiting on the system prompt, so nothing is in progress on our side.
+                is InstallState.NeedsConfirmation ->
                     Text(stringResource(if (silent) R.string.update_installing_root else R.string.update_installing), style = MaterialTheme.typography.bodySmall, color = Palette.text, modifier = Modifier.padding(top = 6.dp))
                 is InstallState.Failed -> Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(stringResource(R.string.update_install_failed, install.message), style = MaterialTheme.typography.bodySmall, color = Palette.poor, modifier = Modifier.weight(1f))
