@@ -11,6 +11,7 @@ import android.content.IntentFilter
 import android.graphics.drawable.Icon
 import android.net.Uri
 import android.os.Bundle
+import android.view.animation.PathInterpolator
 import androidx.compose.runtime.LaunchedEffect
 import android.provider.Settings
 import android.util.Rational
@@ -59,6 +60,15 @@ class MainActivity : ComponentActivity() {
         // own to keep the first frames from showing dark grey under a black app.
         if (vm.themeMode.value == "black") setTheme(R.style.Theme_CellScope_Black)
         super.onCreate(savedInstanceState)
+        splashScreen.setOnExitAnimationListener { splash ->
+            // The arcs carry on outwards as the splash dissolves, so however early the app is ready
+            // the reveal ends as a signal spreading into the screen rather than a cut.
+            val ease = PathInterpolator(0.2f, 0f, 0f, 1f)
+            splash.iconView?.animate()?.scaleX(1.6f)?.scaleY(1.6f)?.alpha(0f)
+                ?.setDuration(SPLASH_EXIT_MS)?.setInterpolator(ease)?.start()
+            splash.animate().alpha(0f).setDuration(SPLASH_EXIT_MS).setInterpolator(ease)
+                .withEndAction { splash.remove() }.start()
+        }
         enableEdgeToEdge()
         inPip.value = isInPictureInPictureMode
         registerReceiver(pipCycleReceiver, IntentFilter(ACTION_PIP_CYCLE), RECEIVER_NOT_EXPORTED)
@@ -164,5 +174,6 @@ class MainActivity : ComponentActivity() {
 
     companion object {
         const val ACTION_PIP_CYCLE = "dev.satotek.cellscope.PIP_CYCLE"
+        private const val SPLASH_EXIT_MS = 320L
     }
 }

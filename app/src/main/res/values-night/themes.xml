@@ -3,5 +3,8 @@
         <item name="android:windowBackground">?android:attr/colorBackground</item>
         <item name="android:statusBarColor">@android:color/transparent</item>
         <item name="android:navigationBarColor">@android:color/transparent</item>
+        <item name="android:windowSplashScreenAnimatedIcon">@drawable/avd_splash</item>
+        <!-- The launcher icon's own ground, so the arcs keep the dark they were coloured for in a light theme too. -->
+        <item name="android:windowSplashScreenIconBackgroundColor">#0B0F14</item>
     </style>
 </resources>
