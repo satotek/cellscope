@@ -243,7 +243,8 @@ fun CellScopeRoot(
             },
         ) {
             val fabShown = state.permissionsGranted && state.sims.size >= 2 &&
-                Tab.entries[tab] in listOf(Tab.OVERVIEW, Tab.CELLS, Tab.SIGNAL)
+                // Home has its own SIM cards, so the selector would only duplicate them there.
+            Tab.entries[tab] in listOf(Tab.CELLS, Tab.SIGNAL)
             var fabHeightPx by remember { mutableIntStateOf(0) }
             // The selector's own height (it grows with font scale) plus the scaffold's 16dp FAB margin
             // and a gap, so the last card stops above it rather than under it.
