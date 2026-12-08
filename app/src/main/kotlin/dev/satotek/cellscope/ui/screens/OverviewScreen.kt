@@ -11,7 +11,6 @@ import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.graphics.Color
@@ -131,10 +130,10 @@ private fun Header(s: Snapshot, capturing: Boolean, onEnterPip: () -> Unit, onTa
             }
             Spacer(Modifier.width(8.dp))
             RecordButton(recording, recordingSince, onToggleRecording)
-            Spacer(Modifier.width(8.dp))
-            FilledTonalIconButton(onClick = onTakeSnapshot, enabled = !capturing, modifier = Modifier.size(48.dp)) {
+            if (recording) Spacer(Modifier.width(4.dp))
+            IconButton(onClick = onTakeSnapshot, enabled = !capturing) {
                 if (capturing) LoadingIndicator(Modifier.size(24.dp))
-                else Icon(Icons.Outlined.PhotoCamera, stringResource(R.string.snapshot_take))
+                else Icon(Icons.Outlined.PhotoCamera, stringResource(R.string.snapshot_take), tint = Palette.textDim)
             }
             Box {
                 IconButton(onClick = { menuOpen = true }) {
@@ -157,14 +156,14 @@ private fun Header(s: Snapshot, capturing: Boolean, onEnterPip: () -> Unit, onTa
 }
 
 /**
- * Recording is the one stateful action here, so it lives outside the overflow menu: a red dot when
- * idle, and a stop pill with the elapsed time while recording, so the state is readable without
- * relying on the red screen frame alone.
+ * Recording is the one stateful action here, so it lives outside the overflow menu. Idle it is a
+ * bare icon like its neighbours; only while recording does it gain a filled red container, so the
+ * presence of a container itself reads as "recording" without relying on the screen frame alone.
  */
 @Composable
 private fun RecordButton(recording: Boolean, since: Long?, onToggle: () -> Unit) {
     if (!recording) {
-        FilledTonalIconButton(onClick = onToggle, modifier = Modifier.size(48.dp)) {
+        IconButton(onClick = onToggle) {
             Icon(Icons.Filled.FiberManualRecord, stringResource(R.string.dashboard_start_recording), tint = RecRed)
         }
         return
@@ -178,7 +177,7 @@ private fun RecordButton(recording: Boolean, since: Long?, onToggle: () -> Unit)
     val stopLabel = stringResource(R.string.dashboard_stop_recording)
     Button(
         onClick = onToggle,
-        modifier = Modifier.height(48.dp).semantics { contentDescription = stopLabel },
+        modifier = Modifier.height(40.dp).semantics { contentDescription = stopLabel },
         colors = ButtonDefaults.buttonColors(containerColor = RecRed, contentColor = Color.White),
         contentPadding = PaddingValues(start = 14.dp, end = 16.dp),
     ) {
