@@ -224,9 +224,16 @@ class MeasurementRepository(
         subId: Int? = null,
         backfillSamples: List<SampleRecord> = emptyList(),
         backfillEvents: List<EventRecord> = emptyList(),
+    ): SessionRecord = saveRange(nowMs - minutes.coerceAtLeast(1) * 60_000L, nowMs, subId, backfillSamples, backfillEvents)
+
+    /** Marks [[startT], [nowMs]] as a `saved` session. */
+    suspend fun saveRange(
+        startT: Long,
+        nowMs: Long = clock(),
+        subId: Int? = null,
+        backfillSamples: List<SampleRecord> = emptyList(),
+        backfillEvents: List<EventRecord> = emptyList(),
     ): SessionRecord = withContext(ioDispatcher) {
-        val safeMinutes = minutes.coerceAtLeast(1)
-        val startT = nowMs - safeMinutes * 60_000L
         val name = SessionRecord.defaultName(startT)
         dbMutex.withLock {
             if (backfillSamples.isNotEmpty() || backfillEvents.isNotEmpty()) {
@@ -305,6 +312,14 @@ class MeasurementRepository(
             }
         }
         buildTrackRange(rows, maxPoints)
+    }
+
+    /** Every sample in [[fromT], [toT]] for [subId], located or not, for previews that plot signal over time. */
+    suspend fun loadRangeSamples(fromT: Long, toT: Long, subId: Int): List<SignalSample> = withContext(ioDispatcher) {
+        dbMutex.withLock {
+            flushLocked()
+            db.querySamples(fromT, toT, subId = subId, includePassive = true)
+        }.map { it.toSignalSample() }
     }
 
     /** Loads a saved or active session's track on [ioDispatcher], downsampling if above [maxPoints]. */

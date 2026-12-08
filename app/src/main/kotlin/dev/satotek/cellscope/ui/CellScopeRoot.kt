@@ -80,6 +80,7 @@ import dev.satotek.cellscope.SnapshotState
 import dev.satotek.cellscope.data.snapshot.SnapshotWriter
 import dev.satotek.cellscope.ui.components.RecordingFrame
 import dev.satotek.cellscope.ui.components.SaveRecentDialog
+import dev.satotek.cellscope.ui.components.savedRangeMessage
 import dev.satotek.cellscope.ui.components.StartRecordingDialog
 import dev.satotek.cellscope.ui.screens.CellsScreen
 import dev.satotek.cellscope.ui.screens.MoreScreen
@@ -330,17 +331,18 @@ fun CellScopeRoot(
                         )
                     }
                     if (showSaveRecentDialog) {
+                        val alwaysRecord by vm.alwaysRecord.collectAsStateWithLifecycle()
                         SaveRecentDialog(
+                            alwaysRecord = alwaysRecord,
+                            loadPreview = vm::previewFrom,
                             onDismiss = { showSaveRecentDialog = false },
-                            onSave = { minutes ->
+                            onSave = { startAt ->
                                 showSaveRecentDialog = false
                                 haptics.performHapticFeedback(HapticFeedbackType.Confirm)
                                 scope.launch {
-                                    val saved = vm.saveRecent(minutes)
+                                    val saved = vm.saveFrom(startAt)
                                     snackbarHostState.currentSnackbarData?.dismiss()
-                                    snackbarHostState.showSnackbar(
-                                        resources.getString(R.string.session_saved_toast, minutes, saved.sampleCount),
-                                    )
+                                    snackbarHostState.showSnackbar(savedRangeMessage(resources, saved))
                                 }
                             },
                         )

@@ -115,9 +115,6 @@
     <string name="session_start_confirm">Start</string>
     <string name="session_save_recent">Save recent</string>
     <string name="session_save_recent_summary">Save the last 5–60 minutes as a session.</string>
-    <string name="session_save_recent_desc">Marks the selected recent range as a saved session.</string>
-    <string name="session_recent_min">Last %1$d min</string>
-    <string name="session_saved_toast">Saved last %1$d min (%2$d samples)</string>
     <string name="session_export_csv">CSV</string>
     <string name="session_export_jsonl">JSONL (replay format)</string>
     <string name="session_export_gpx">GPX track</string>
@@ -574,4 +571,15 @@
         <item quantity="one">%d session</item>
         <item quantity="other">%d sessions</item>
     </plurals>
+    <string name="save_range_min">%1$d min</string>
+    <string name="save_range_hours">%1$d h</string>
+    <string name="save_range_today">Today</string>
+    <string name="save_range_pick">Pick time</string>
+    <string name="save_range_from">From %1$s</string>
+    <string name="save_range_pick_title">Start time</string>
+    <string name="save_range_summary">%1$s – %2$s · %3$s samples · %4$d cell changes</string>
+    <string name="save_range_empty">No measurements in this range.</string>
+    <string name="save_range_memory_only">Always-record is off, so only the last 60 minutes can be saved.</string>
+    <string name="save_range_confirm">Save</string>
+    <string name="session_saved_range_toast">Saved %1$s – %2$s (%3$d samples)</string>
 </resources>

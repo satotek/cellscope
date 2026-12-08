@@ -126,6 +126,7 @@ import java.util.Date
 import java.util.Locale
 import dev.satotek.cellscope.ui.components.InfoButton
 import dev.satotek.cellscope.ui.components.SaveRecentDialog
+import dev.satotek.cellscope.ui.components.savedRangeMessage
 import dev.satotek.cellscope.ui.components.StartRecordingDialog
 import dev.satotek.cellscope.ui.components.Tag
 import kotlinx.coroutines.launch
@@ -534,14 +535,16 @@ fun SettingsScreen(vm: MainViewModel, s: Snapshot, section: String) {
                     }
                     if (showSaveRecentDialog) {
                         SaveRecentDialog(
+                            alwaysRecord = alwaysRecord,
+                            loadPreview = vm::previewFrom,
                             onDismiss = { showSaveRecentDialog = false },
-                            onSave = { minutes ->
+                            onSave = { startAt ->
                                 showSaveRecentDialog = false
                                 scope.launch {
-                                    val saved = vm.saveRecent(minutes)
+                                    val saved = vm.saveFrom(startAt)
                                     android.widget.Toast.makeText(
                                         context,
-                                        resources.getString(R.string.session_saved_toast, minutes, saved.sampleCount),
+                                        savedRangeMessage(resources, saved),
                                         android.widget.Toast.LENGTH_SHORT,
                                     ).show()
                                 }

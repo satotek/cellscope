@@ -15,6 +15,7 @@ import dev.satotek.cellscope.data.storage.ExportFormat
 import java.io.OutputStream
 import dev.satotek.cellscope.data.storage.LogImportSummary
 import dev.satotek.cellscope.data.storage.MigrationState
+import dev.satotek.cellscope.data.storage.RangePreview
 import dev.satotek.cellscope.data.storage.RetentionPolicy
 import dev.satotek.cellscope.data.storage.SampleRecord
 import dev.satotek.cellscope.data.storage.SessionExporter
@@ -897,16 +898,37 @@ class MainViewModel(private val dependencies: AppDependencies) : ViewModel() {
         viewModelScope.launch { storage.stopRecording() }
     }
 
-    suspend fun saveRecent(minutes: Int): SessionRecord {
+    suspend fun saveRecent(minutes: Int): SessionRecord =
+        saveFrom(System.currentTimeMillis() - minutes.coerceAtLeast(1) * 60_000L)
+
+    /** Saves everything from [startAt] up to now as a `saved` session. */
+    suspend fun saveFrom(startAt: Long): SessionRecord {
         val now = System.currentTimeMillis()
-        val startAt = now - minutes.coerceAtLeast(1) * 60_000L
         val (backfillSamples, backfillEvents) = HistoryStore.takeUnpersistedInRange(startAt, now)
-        return storage.saveRecent(
-            minutes = minutes,
+        return storage.saveRange(
+            startT = startAt,
             nowMs = now,
             backfillSamples = backfillSamples,
             backfillEvents = backfillEvents,
         )
+    }
+
+    /**
+     * Signal of the shown SIM since [startAt], for the save dialog's preview. The in-memory hour is
+     * read directly: with always-record off it is the only copy, and it is cheaper than a query.
+     */
+    suspend fun previewFrom(startAt: Long): RangePreview {
+        val now = System.currentTimeMillis()
+        val sub = _selectedSub.value
+        val samples = if (now - startAt <= HistoryStore.RETENTION_MS) {
+            HistoryStore.samples(sub).filter { it.t >= startAt }
+        } else {
+            storage.loadRangeSamples(startAt, now, sub)
+        }
+        // Start at the first measurement, not the requested time: "today" on a phone that only began
+        // measuring an hour ago would otherwise plot and save 22 empty hours.
+        val from = samples.minOfOrNull { it.t }?.coerceAtLeast(startAt) ?: startAt
+        return RangePreview.of(from, now, samples)
     }
 
     fun refreshSessions() = viewModelScope.launch { storage.refreshSessions() }

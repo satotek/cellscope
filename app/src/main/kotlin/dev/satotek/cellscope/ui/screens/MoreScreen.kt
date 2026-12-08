@@ -160,6 +160,7 @@ import dev.satotek.cellscope.ui.components.ExportSessionDialog
 import dev.satotek.cellscope.ui.components.KeyValueRow
 import dev.satotek.cellscope.ui.components.Panel
 import dev.satotek.cellscope.ui.components.SaveRecentDialog
+import dev.satotek.cellscope.ui.components.savedRangeMessage
 import dev.satotek.cellscope.ui.components.SwitchRow
 import dev.satotek.cellscope.ui.components.Tag
 import dev.satotek.cellscope.ui.theme.Mono
@@ -749,14 +750,17 @@ private fun LogsPane(
     }
 
     if (showSaveRecent && vm != null) {
+        val alwaysRecord by vm.alwaysRecord.collectAsStateWithLifecycle()
         SaveRecentDialog(
+            alwaysRecord = alwaysRecord,
+            loadPreview = vm::previewFrom,
             onDismiss = { showSaveRecent = false },
-            onSave = { minutes ->
+            onSave = { startAt ->
                 showSaveRecent = false
                 scope.launch {
-                    val saved = vm.saveRecent(minutes)
+                    val saved = vm.saveFrom(startAt)
                     snackbar.currentSnackbarData?.dismiss()
-                    snackbar.showSnackbar(resources.getString(R.string.session_saved_toast, minutes, saved.sampleCount))
+                    snackbar.showSnackbar(savedRangeMessage(resources, saved))
                 }
             },
         )

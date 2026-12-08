@@ -105,9 +105,6 @@
     <string name="session_start_confirm">開始</string>
     <string name="session_save_recent">直近を保存</string>
     <string name="session_save_recent_summary">直近 5〜60 分をセッションとして保存します。</string>
-    <string name="session_save_recent_desc">選んだ直近の範囲を保存済みセッションとして残します。</string>
-    <string name="session_recent_min">直近 %1$d 分</string>
-    <string name="session_saved_toast">直近 %1$d 分を保存しました（%2$d サンプル）</string>
     <string name="session_export_csv">CSV</string>
     <string name="session_export_jsonl">JSONL（リプレイ形式）</string>
     <string name="session_export_gpx">GPX 軌跡</string>
@@ -552,4 +549,15 @@
         <item quantity="one">%d 件</item>
         <item quantity="other">%d 件</item>
     </plurals>
+    <string name="save_range_min">%1$d 分</string>
+    <string name="save_range_hours">%1$d 時間</string>
+    <string name="save_range_today">今日</string>
+    <string name="save_range_pick">時刻を指定</string>
+    <string name="save_range_from">%1$s から</string>
+    <string name="save_range_pick_title">開始時刻</string>
+    <string name="save_range_summary">%1$s〜%2$s ・ %3$s サンプル ・ セル切替 %4$d 回</string>
+    <string name="save_range_empty">この範囲には計測がありません。</string>
+    <string name="save_range_memory_only">常時記録がオフのため、保存できるのは直近 60 分までです。</string>
+    <string name="save_range_confirm">保存</string>
+    <string name="session_saved_range_toast">%1$s〜%2$s を保存しました（%3$d サンプル）</string>
 </resources>
