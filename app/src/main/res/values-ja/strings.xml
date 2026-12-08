@@ -393,4 +393,14 @@
     <string name="signal_map_empty">位置情報が得られると、ここに直近の軌跡が出ます。</string>
     <string name="signal_viewing">%1$s–%2$s を表示中</string>
     <string name="signal_pan_hint">グラフを横になぞると過去へ、ピンチで表示幅を変更</string>
+
+    <string name="notif_channel_monitor">監視とHUD</string>
+    <string name="notif_channel_monitor_desc">バックグラウンド計測・ログ記録・HUD表示中のライブ通知です。</string>
+    <string name="notif_recording">記録中</string>
+    <string name="notif_monitoring">計測中</string>
+    <string name="notif_waiting">電波を取得中</string>
+    <string name="notif_action_stop_recording">記録を停止</string>
+    <string name="notif_action_stop_monitoring">停止</string>
+    <string name="notif_action_close_hud">HUDを閉じる</string>
+    <string name="notif_action_open">開く</string>
 </resources>

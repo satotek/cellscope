@@ -10,7 +10,7 @@ import androidx.annotation.StringRes
 import dev.satotek.cellscope.CellScopeApp
 import dev.satotek.cellscope.R
 import dev.satotek.cellscope.data.telephony.RatLock
-import dev.satotek.cellscope.overlay.OverlayService
+import dev.satotek.cellscope.monitor.MonitorService
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -19,7 +19,16 @@ import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
-/** Toggles the overlay HUD without opening the app. */
+/**
+ * Toggles the overlay HUD without opening the app.
+ *
+ * Note on Android 14+ while-in-use FGS restrictions: tapping a Quick Settings tile grants a
+ * temporary background FGS exemption for `specialUse`, not for `location` unless the app already
+ * has a visible activity (or ACCESS_BACKGROUND_LOCATION). MonitorService therefore falls back to
+ * `specialUse` when started from this tile while backgrounded (HUD still shows throughput/ping),
+ * and upgrades to `location|specialUse` once the user opens the app. For the same reason, CSV
+ * recording is started only from inside the foreground app rather than from a tile.
+ */
 class HudTileService : TileService() {
     private val vm get() = (application as CellScopeApp).vm
 
@@ -33,13 +42,13 @@ class HudTileService : TileService() {
             startActivityAndCollapse(PendingIntent.getActivity(this, 0, intent, PendingIntent.FLAG_IMMUTABLE))
             return
         }
-        val on = !OverlayService.running
+        val on = !MonitorService.overlayRunning
         vm.setOverlayEnabled(on)
         render(on)
     }
 
     /** The service starts and stops asynchronously, so right after a tap the request is the better guess. */
-    private fun render(expected: Boolean = OverlayService.running) {
+    private fun render(expected: Boolean = MonitorService.overlayRunning) {
         val tile = qsTile ?: return
         tile.state = if (expected) Tile.STATE_ACTIVE else Tile.STATE_INACTIVE
         tile.subtitle = if (Settings.canDrawOverlays(this)) null else getString(R.string.tile_hud_needs_permission)

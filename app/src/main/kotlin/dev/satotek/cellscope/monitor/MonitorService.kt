@@ -1,0 +1,465 @@
+package dev.satotek.cellscope.monitor
+
+import android.Manifest
+import android.app.Notification
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.app.PendingIntent
+import android.app.Service
+import android.content.Context
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.content.pm.ServiceInfo
+import android.content.res.Configuration
+import android.os.Build
+import android.os.IBinder
+import android.provider.Settings
+import android.util.Log
+import androidx.core.app.NotificationCompat
+import androidx.core.app.NotificationManagerCompat
+import dev.satotek.cellscope.CellScopeApp
+import dev.satotek.cellscope.MainActivity
+import dev.satotek.cellscope.MainViewModel
+import dev.satotek.cellscope.R
+import dev.satotek.cellscope.data.model.Snapshot
+import dev.satotek.cellscope.overlay.HudOverlay
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.launch
+
+/**
+ * Unified foreground service for background cell/GPS monitoring, CSV drive-test recording, and the
+ * draggable HUD overlay. Hosting all three in one service avoids competing notifications and lets
+ * the user close the HUD without interrupting an active recording (or vice versa).
+ *
+ * Foreground service types:
+ * - `location`: Android 14+ classifies TelephonyManager cell info (PCI, cell ID, bands) as well as
+ *   LocationManager GPS fixes as location data; without this type, cell callbacks go empty and GPS
+ *   halts as soon as the app leaves the foreground. Starting a `location` FGS requires while-in-use
+ *   eligibility (foreground activity or user action in the app), so callers only start monitoring /
+ *   recording from the foreground.
+ * - `specialUse`: used only while the HUD overlay is attached, and as a fallback when a Quick
+ *   Settings tile starts the HUD from the background where Android denies while-in-use `location`.
+ */
+class MonitorService : Service() {
+
+    private val vm: MainViewModel get() = (application as CellScopeApp).vm
+    private val serviceScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+    private lateinit var nm: NotificationManager
+    private lateinit var nmCompat: NotificationManagerCompat
+    private lateinit var iconRenderer: StatusBarIconRenderer
+    private lateinit var labels: MonitorLabels
+
+    private var hudOverlay: HudOverlay? = null
+    private var currentFgsTypes = 0
+    private var locationTypeRejected = false
+    private var activeSessionTag: String? = null
+    private var wasPromotedInSession = false
+    private var demotedInSession = false
+    private var dismissedInSession = false
+    private var lastPostedKey: PostedKey? = null
+
+    private data class ServiceInputs(
+        val snapshot: Snapshot,
+        val recording: Boolean,
+        val recordingStartedAtMs: Long?,
+        val monitoring: Boolean,
+        val overlayEnabled: Boolean,
+        val metric: StatusBarMetric,
+    )
+
+    private data class PostedKey(
+        val content: MonitorNotificationContent,
+        val requestPromoted: Boolean,
+        val useDynamicIcon: Boolean,
+    )
+
+    override fun onBind(intent: Intent?): IBinder? = null
+
+    override fun onCreate() {
+        super.onCreate()
+        nm = getSystemService(NotificationManager::class.java)
+        nmCompat = NotificationManagerCompat.from(this)
+        iconRenderer = StatusBarIconRenderer(this)
+        labels = MonitorLabels(
+            appName = getString(R.string.app_name),
+            recording = getString(R.string.notif_recording),
+            monitoring = getString(R.string.notif_monitoring),
+            hud = getString(R.string.overlay_running),
+            waiting = getString(R.string.notif_waiting),
+        )
+        ensureChannel()
+        running = true
+
+        // Promote immediately so startForegroundService() always satisfies Android's 5s deadline,
+        // even if state flipped off before onCreate() ran.
+        if (!applyInputs(currentInputs(), forceStartForeground = true)) {
+            promoteMinimalAndStop()
+            return
+        }
+        vm.ensureSampling()
+
+        serviceScope.launch {
+            combine(
+                vm.state,
+                vm.recordingFlow,
+                vm.recordingStartedAtMs,
+                vm.backgroundMonitoring,
+                vm.overlayEnabled,
+                vm.statusBarMetric,
+            ) { values ->
+                ServiceInputs(
+                    snapshot = values[0] as Snapshot,
+                    recording = values[1] as Boolean,
+                    recordingStartedAtMs = values[2] as Long?,
+                    monitoring = values[3] as Boolean,
+                    overlayEnabled = values[4] as Boolean,
+                    metric = values[5] as StatusBarMetric,
+                )
+            }.collect { inputs ->
+                applyInputs(inputs, forceStartForeground = false)
+            }
+        }
+    }
+
+    override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        when (intent?.action) {
+            ACTION_STOP_RECORDING -> vm.stopRecording()
+            ACTION_STOP_MONITORING -> vm.setBackgroundMonitoring(false)
+            ACTION_CLOSE_HUD -> vm.setOverlayEnabled(false)
+            ACTION_NOTIFICATION_DISMISSED -> {
+                // Respect user dismissal for the rest of this session so polling does not repost it.
+                dismissedInSession = true
+            }
+            ACTION_REFRESH_NOTIFICATION -> {
+                locationTypeRejected = false
+                lastPostedKey = null
+                dismissedInSession = false
+                applyInputs(currentInputs(), forceStartForeground = currentFgsTypes == 0)
+            }
+            else -> {
+                // Returning to the foreground resets a prior background location-FGS rejection so
+                // an overlay started from a Quick Settings tile can upgrade to location+specialUse.
+                locationTypeRejected = false
+                applyInputs(currentInputs(), forceStartForeground = currentFgsTypes == 0)
+            }
+        }
+        // Never use START_STICKY: restarting a location FGS from the background after process death
+        // throws ForegroundServiceStartNotAllowedException on Android 14+.
+        return START_NOT_STICKY
+    }
+
+    override fun onConfigurationChanged(newConfig: Configuration) {
+        super.onConfigurationChanged(newConfig)
+        hudOverlay?.onConfigurationChanged()
+    }
+
+    override fun onDestroy() {
+        running = false
+        overlayRunning = false
+        hudOverlay?.detach()
+        hudOverlay = null
+        serviceScope.cancel()
+        super.onDestroy()
+    }
+
+    private fun ensureChannel() {
+        // Live Updates on Android 16+ reject IMPORTANCE_MIN, and Android 14–15 hides the status-bar
+        // icon on IMPORTANCE_MIN. IMPORTANCE_LOW stays silent while keeping status-bar visibility.
+        val channel = NotificationChannel(
+            CHANNEL_ID,
+            getString(R.string.notif_channel_monitor),
+            NotificationManager.IMPORTANCE_LOW,
+        ).apply {
+            description = getString(R.string.notif_channel_monitor_desc)
+            setShowBadge(false)
+        }
+        nm.createNotificationChannel(channel)
+        // Clean up the legacy OverlayService channel so App Notification Settings has only one entry.
+        runCatching { nm.deleteNotificationChannel(LEGACY_HUD_CHANNEL_ID) }
+    }
+
+    private fun currentInputs() = ServiceInputs(
+        snapshot = vm.state.value,
+        recording = vm.recordingFlow.value,
+        recordingStartedAtMs = vm.recordingStartedAtMs.value,
+        monitoring = vm.backgroundMonitoring.value,
+        overlayEnabled = vm.overlayEnabled.value,
+        metric = vm.statusBarMetric.value,
+    )
+
+    /** Returns true while the service remains active; false when it has stopped itself. */
+    private fun applyInputs(inputs: ServiceInputs, forceStartForeground: Boolean): Boolean {
+        val overlayActive = inputs.overlayEnabled && Settings.canDrawOverlays(this)
+        val monitoringActive = inputs.recording || inputs.monitoring
+        if (!overlayActive && !monitoringActive) {
+            detachOverlay()
+            stopSelf()
+            return false
+        }
+
+        val sessionTag = when {
+            inputs.recording -> "rec:${inputs.recordingStartedAtMs}"
+            inputs.monitoring -> "mon"
+            else -> "hud"
+        }
+        if (sessionTag != activeSessionTag) {
+            activeSessionTag = sessionTag
+            wasPromotedInSession = false
+            demotedInSession = false
+            dismissedInSession = false
+            lastPostedKey = null
+        }
+
+        detectSystemOrUserDemotion()
+
+        val content = MonitorFormatter.format(
+            snapshot = inputs.snapshot,
+            recording = inputs.recording,
+            recordingStartedAtMs = inputs.recordingStartedAtMs,
+            monitoring = inputs.monitoring,
+            metric = inputs.metric,
+            labels = labels,
+        )
+
+        val canPromote = Build.VERSION.SDK_INT >= Build.VERSION_CODES.BAKLAVA &&
+            nmCompat.canPostPromotedNotifications()
+        val requestPromoted = content.requestLiveUpdate && canPromote && !demotedInSession && !dismissedInSession
+        val useDynamicIcon = !requestPromoted && content.iconSpec != null && !demotedInSession
+        val key = PostedKey(content, requestPromoted, useDynamicIcon)
+
+        val desiredTypes = desiredForegroundTypes(overlayActive, monitoringActive)
+        if (desiredTypes == 0) {
+            detachOverlay()
+            stopSelf()
+            return false
+        }
+
+        val needStartForeground = forceStartForeground || currentFgsTypes == 0 || desiredTypes != currentFgsTypes
+        if (needStartForeground) {
+            val notif = buildNotification(content, requestPromoted, useDynamicIcon)
+            if (!startForegroundWithFallback(notif, desiredTypes, overlayActive)) {
+                detachOverlay()
+                stopSelf()
+                return false
+            }
+            lastPostedKey = key
+        } else if (!dismissedInSession && key != lastPostedKey) {
+            if (hasNotificationPermission()) {
+                val notif = buildNotification(content, requestPromoted, useDynamicIcon)
+                nm.notify(NOTIF_ID, notif)
+                lastPostedKey = key
+            } else {
+                // Keep null so granting POST_NOTIFICATIONS later posts immediately.
+                lastPostedKey = null
+            }
+        }
+
+        syncOverlay(overlayActive)
+        return true
+    }
+
+    private fun detectSystemOrUserDemotion() {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.BAKLAVA || demotedInSession || dismissedInSession) return
+        val active = runCatching { nm.activeNotifications.firstOrNull { it.id == NOTIF_ID } }.getOrNull() ?: return
+        val isPromoted = (active.notification.flags and Notification.FLAG_PROMOTED_ONGOING) != 0
+        if (isPromoted) {
+            wasPromotedInSession = true
+        } else if (wasPromotedInSession) {
+            // System or user demoted a previously promoted Live Update; stop re-requesting it for
+            // this session rather than repeatedly fighting the user's preference.
+            demotedInSession = true
+        }
+    }
+
+    private fun desiredForegroundTypes(overlayActive: Boolean, monitoringActive: Boolean): Int {
+        val hasLocation = hasLocationPermission() && !locationTypeRejected
+        return when {
+            overlayActive && hasLocation ->
+                ServiceInfo.FOREGROUND_SERVICE_TYPE_LOCATION or ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE
+            overlayActive -> ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE
+            monitoringActive && hasLocation -> ServiceInfo.FOREGROUND_SERVICE_TYPE_LOCATION
+            else -> 0
+        }
+    }
+
+    private fun startForegroundWithFallback(
+        notification: Notification,
+        desiredTypes: Int,
+        overlayActive: Boolean,
+    ): Boolean {
+        val primary = runCatching {
+            startForeground(NOTIF_ID, notification, desiredTypes)
+        }
+        if (primary.isSuccess) {
+            currentFgsTypes = desiredTypes
+            return true
+        }
+        Log.w(TAG, "startForeground(types=$desiredTypes) rejected", primary.exceptionOrNull())
+        if (overlayActive && (desiredTypes and ServiceInfo.FOREGROUND_SERVICE_TYPE_LOCATION) != 0) {
+            locationTypeRejected = true
+            val fallback = runCatching {
+                startForeground(NOTIF_ID, notification, ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE)
+            }
+            if (fallback.isSuccess) {
+                currentFgsTypes = ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE
+                return true
+            }
+            Log.w(TAG, "startForeground(SPECIAL_USE) fallback failed", fallback.exceptionOrNull())
+        }
+        return false
+    }
+
+    private fun promoteMinimalAndStop() {
+        val fallbackNotif = NotificationCompat.Builder(this, CHANNEL_ID)
+            .setSmallIcon(R.drawable.ic_stat_hud)
+            .setContentTitle(getString(R.string.app_name))
+            .setOngoing(true)
+            .setSilent(true)
+            .build()
+        val type = if (hasLocationPermission()) ServiceInfo.FOREGROUND_SERVICE_TYPE_LOCATION
+            else ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE
+        runCatching { startForeground(NOTIF_ID, fallbackNotif, type) }
+        stopSelf()
+    }
+
+    private fun syncOverlay(overlayActive: Boolean) {
+        if (overlayActive && hudOverlay == null) {
+            val created = HudOverlay(this, vm)
+            if (created.attach()) {
+                hudOverlay = created
+                overlayRunning = true
+            } else {
+                overlayRunning = false
+                vm.setOverlayEnabled(false)
+            }
+        } else if (!overlayActive && hudOverlay != null) {
+            detachOverlay()
+        }
+    }
+
+    private fun detachOverlay() {
+        hudOverlay?.detach()
+        hudOverlay = null
+        overlayRunning = false
+    }
+
+    private fun buildNotification(
+        content: MonitorNotificationContent,
+        requestPromoted: Boolean,
+        useDynamicIcon: Boolean,
+    ): Notification {
+        val openIntent = PendingIntent.getActivity(
+            this,
+            REQ_OPEN,
+            Intent(this, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP),
+            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+        )
+        val dismissedIntent = PendingIntent.getService(
+            this,
+            REQ_DISMISSED,
+            Intent(this, MonitorService::class.java).setAction(ACTION_NOTIFICATION_DISMISSED),
+            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+        )
+        val (stopLabelRes, stopAction, stopReqCode) = when (content.stopAction) {
+            StopAction.STOP_RECORDING -> Triple(R.string.notif_action_stop_recording, ACTION_STOP_RECORDING, REQ_STOP_RECORDING)
+            StopAction.STOP_MONITORING -> Triple(R.string.notif_action_stop_monitoring, ACTION_STOP_MONITORING, REQ_STOP_MONITORING)
+            StopAction.CLOSE_HUD -> Triple(R.string.notif_action_close_hud, ACTION_CLOSE_HUD, REQ_CLOSE_HUD)
+        }
+        val stopIntent = PendingIntent.getService(
+            this,
+            stopReqCode,
+            Intent(this, MonitorService::class.java).setAction(stopAction),
+            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+        )
+
+        val builder = NotificationCompat.Builder(this, CHANNEL_ID)
+            .setContentTitle(content.title)
+            .setContentText(content.text)
+            .setContentIntent(openIntent)
+            .setDeleteIntent(dismissedIntent)
+            .setOngoing(true)
+            .setOnlyAlertOnce(true)
+            .setSilent(true)
+            .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
+            .setRequestPromotedOngoing(requestPromoted)
+            .addAction(0, getString(stopLabelRes), stopIntent)
+            .addAction(0, getString(R.string.notif_action_open), openIntent)
+
+        if (content.recordingStartedAtMs != null) {
+            // Native chronometer ticks elapsed recording time in SystemUI without waking the app.
+            builder
+                .setWhen(content.recordingStartedAtMs)
+                .setShowWhen(true)
+                .setUsesChronometer(true)
+        } else {
+            builder
+                .setShowWhen(false)
+                .setUsesChronometer(false)
+        }
+
+        if (requestPromoted) {
+            // Promoted status chips pair smallIcon with shortCriticalText; keep the icon clean.
+            builder.setSmallIcon(R.drawable.ic_stat_hud)
+            content.shortCriticalText?.let { builder.setShortCriticalText(it) }
+        } else if (useDynamicIcon && content.iconSpec != null) {
+            builder.setSmallIcon(iconRenderer.render(content.iconSpec))
+        } else {
+            builder.setSmallIcon(R.drawable.ic_stat_hud)
+        }
+
+        return builder.build()
+    }
+
+    private fun hasLocationPermission(): Boolean =
+        checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED ||
+            checkSelfPermission(Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED
+
+    private fun hasNotificationPermission(): Boolean =
+        checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
+
+    companion object {
+        private const val TAG = "CellScope/Monitor"
+        private const val CHANNEL_ID = "monitor"
+        private const val LEGACY_HUD_CHANNEL_ID = "hud"
+        private const val NOTIF_ID = 7
+
+        private const val ACTION_SYNC = "dev.satotek.cellscope.monitor.SYNC"
+        private const val ACTION_REFRESH_NOTIFICATION = "dev.satotek.cellscope.monitor.REFRESH_NOTIFICATION"
+        private const val ACTION_STOP_RECORDING = "dev.satotek.cellscope.monitor.STOP_RECORDING"
+        private const val ACTION_STOP_MONITORING = "dev.satotek.cellscope.monitor.STOP_MONITORING"
+        private const val ACTION_CLOSE_HUD = "dev.satotek.cellscope.monitor.CLOSE_HUD"
+        private const val ACTION_NOTIFICATION_DISMISSED = "dev.satotek.cellscope.monitor.NOTIF_DISMISSED"
+
+        private const val REQ_OPEN = 1
+        private const val REQ_STOP_RECORDING = 2
+        private const val REQ_STOP_MONITORING = 3
+        private const val REQ_CLOSE_HUD = 4
+        private const val REQ_DISMISSED = 5
+
+        /** Whether MonitorService is currently alive in this process. */
+        @Volatile var running = false; private set
+
+        /** The saved overlay preference survives a killed process; this says whether the HUD is up. */
+        @Volatile var overlayRunning = false; private set
+
+        fun start(ctx: Context) {
+            val intent = Intent(ctx, MonitorService::class.java).setAction(ACTION_SYNC)
+            runCatching { ctx.startForegroundService(intent) }
+                .onFailure { Log.w(TAG, "Unable to start MonitorService from current app state", it) }
+        }
+
+        fun stop(ctx: Context) {
+            ctx.stopService(Intent(ctx, MonitorService::class.java))
+        }
+
+        fun refreshNotification(ctx: Context) {
+            if (!running) return
+            val intent = Intent(ctx, MonitorService::class.java).setAction(ACTION_REFRESH_NOTIFICATION)
+            runCatching { ctx.startService(intent) }
+        }
+    }
+}

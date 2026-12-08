@@ -1,16 +1,8 @@
 package dev.satotek.cellscope.overlay
 
-import android.app.Notification
-import android.app.NotificationChannel
-import android.app.NotificationManager
-import android.app.PendingIntent
-import android.app.Service
 import android.content.Context
-import android.content.Intent
-import android.content.pm.ServiceInfo
-import android.content.res.Configuration
+import android.content.res.ColorStateList
 import android.graphics.PixelFormat
-import android.os.IBinder
 import android.provider.Settings
 import android.view.Gravity
 import android.view.MotionEvent
@@ -19,8 +11,8 @@ import android.view.WindowInsets
 import android.view.WindowManager
 import android.widget.FrameLayout
 import android.widget.ImageButton
-import androidx.compose.ui.unit.dp
 import androidx.compose.ui.platform.ComposeView
+import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleOwner
 import androidx.lifecycle.LifecycleRegistry
@@ -34,8 +26,7 @@ import androidx.savedstate.SavedStateRegistry
 import androidx.savedstate.SavedStateRegistryController
 import androidx.savedstate.SavedStateRegistryOwner
 import androidx.savedstate.setViewTreeSavedStateRegistryOwner
-import dev.satotek.cellscope.CellScopeApp
-import dev.satotek.cellscope.MainActivity
+import dev.satotek.cellscope.MainViewModel
 import dev.satotek.cellscope.R
 import dev.satotek.cellscope.ui.screens.PipHud
 import dev.satotek.cellscope.ui.theme.CellScopeTheme
@@ -45,68 +36,24 @@ import kotlinx.coroutines.launch
 import kotlin.math.hypot
 import kotlin.math.roundToInt
 
-/** Draggable TYPE_APPLICATION_OVERLAY HUD. Survives Home; closed from the X or Setup. */
-class OverlayService : Service() {
-
+/**
+ * Draggable TYPE_APPLICATION_OVERLAY HUD hosted inside MonitorService so the overlay shares one
+ * foreground service and notification with background monitoring and CSV recording.
+ */
+class HudOverlay(
+    private val context: Context,
+    private val vm: MainViewModel,
+) {
     private val owner = OverlayOwner()
     private var wm: WindowManager? = null
     private var root: View? = null
     private var params: WindowManager.LayoutParams? = null
 
-    override fun onBind(intent: Intent?): IBinder? = null
-
-    override fun onCreate() {
-        super.onCreate()
+    fun attach(): Boolean {
+        if (!Settings.canDrawOverlays(context)) return false
         owner.attach()
-        startAsForeground()
-        if (!Settings.canDrawOverlays(this)) { stopSelf(); return }
-        (application as CellScopeApp).vm.ensureSampling()
-        attachWindow()
-        running = true
-    }
-
-    override fun onDestroy() {
-        running = false
-        detachWindow()
-        owner.detach()
-        super.onDestroy()
-    }
-
-    override fun onConfigurationChanged(newConfig: Configuration) {
-        super.onConfigurationChanged(newConfig)
-        val window = wm ?: return
-        val frame = root ?: return
-        val p = params ?: return
-        val vm = (application as CellScopeApp).vm
-        applyLayout(window, frame, p, vm.hudSize.value, vm.hudOpacity.value, vm.hudPosDp.value)
-    }
-
-    private fun startAsForeground() {
-        val nm = getSystemService(NotificationManager::class.java)
-        nm.createNotificationChannel(NotificationChannel(CHANNEL, getString(R.string.overlay), NotificationManager.IMPORTANCE_MIN))
-        val open = PendingIntent.getActivity(
-            this, 0, Intent(this, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP),
-            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
-        )
-        val n = Notification.Builder(this, CHANNEL)
-            .setSmallIcon(R.drawable.ic_stat_hud)
-            .setContentTitle(getString(R.string.app_name))
-            .setContentText(getString(R.string.overlay_running))
-            .setContentIntent(open)
-            .setOngoing(true)
-            .build()
-        // Cell info is location data, so without the location type the HUD goes blank the moment the
-        // app leaves the foreground. Android refuses that type when location is not granted; the
-        // HUD still shows throughput and ping then.
-        runCatching {
-            startForeground(NOTIF, n, ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE or ServiceInfo.FOREGROUND_SERVICE_TYPE_LOCATION)
-        }.onFailure { startForeground(NOTIF, n, ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE) }
-    }
-
-    private fun attachWindow() {
-        val vm = (application as CellScopeApp).vm
-        val window = getSystemService(WINDOW_SERVICE) as WindowManager
-        val d = resources.displayMetrics.density
+        val window = context.getSystemService(Context.WINDOW_SERVICE) as WindowManager
+        val d = context.resources.displayMetrics.density
         val size = vm.hudSize.value
         val pos = vm.hudPosDp.value
         val p = WindowManager.LayoutParams(
@@ -122,7 +69,7 @@ class OverlayService : Service() {
             alpha = vm.hudOpacity.value / 100f
         }
         clampToScreen(window, p)
-        val compose = ComposeView(this).apply {
+        val compose = ComposeView(context).apply {
             setViewTreeLifecycleOwner(owner)
             setViewTreeViewModelStoreOwner(owner)
             setViewTreeSavedStateRegistryOwner(owner)
@@ -133,17 +80,17 @@ class OverlayService : Service() {
                 CellScopeTheme(appearance) { PipHud(s, page, closeInset = CLOSE_INSET_DP.dp) }
             }
         }
-        val frame = FrameLayout(this)
+        val frame = FrameLayout(context)
         frame.setViewTreeLifecycleOwner(owner)
         frame.setViewTreeViewModelStoreOwner(owner)
         frame.setViewTreeSavedStateRegistryOwner(owner)
         frame.addView(compose, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT))
-        val close = ImageButton(this).apply {
+        val close = ImageButton(context).apply {
             setImageResource(R.drawable.ic_close)
             background = null
-            imageTintList = android.content.res.ColorStateList.valueOf(0xB3FFFFFF.toInt())
+            imageTintList = ColorStateList.valueOf(0xB3FFFFFF.toInt())
             setOnClickListener { vm.setOverlayEnabled(false) }
-            contentDescription = getString(R.string.overlay_close)
+            contentDescription = context.getString(R.string.overlay_close)
         }
         val pad = (4 * d).toInt()
         val sz = ((CLOSE_INSET_DP - 4) * d).toInt()
@@ -151,7 +98,7 @@ class OverlayService : Service() {
         var downX = 0f; var downY = 0f; var startX = 0; var startY = 0; var dragged = false; var dragging = false
         var lastSavedPos: Pair<Int, Int>? = pos
         compose.setOnTouchListener { _, e ->
-            val density = resources.displayMetrics.density
+            val density = context.resources.displayMetrics.density
             when (e.actionMasked) {
                 MotionEvent.ACTION_DOWN -> {
                     downX = e.rawX; downY = e.rawY
@@ -188,7 +135,10 @@ class OverlayService : Service() {
                 else -> false
             }
         }
-        runCatching { window.addView(frame, p) }.onFailure { stopSelf(); return }
+        if (runCatching { window.addView(frame, p) }.isFailure) {
+            owner.detach()
+            return false
+        }
         wm = window; root = frame; params = p
         owner.lifecycleScope.launch {
             combine(vm.hudSize, vm.hudOpacity) { szVal, opVal -> szVal to opVal }
@@ -205,6 +155,23 @@ class OverlayService : Service() {
                 }
             }
         }
+        return true
+    }
+
+    fun onConfigurationChanged() {
+        val window = wm ?: return
+        val frame = root ?: return
+        val p = params ?: return
+        applyLayout(window, frame, p, vm.hudSize.value, vm.hudOpacity.value, posOverride = null)
+    }
+
+    fun detach() {
+        val v = root
+        if (v != null) {
+            runCatching { wm?.removeView(v) }
+        }
+        root = null; wm = null; params = null
+        owner.detach()
     }
 
     private fun applyLayout(
@@ -215,7 +182,7 @@ class OverlayService : Service() {
         opacity: Int,
         posOverride: Pair<Int, Int>?,
     ) {
-        val d = resources.displayMetrics.density
+        val d = context.resources.displayMetrics.density
         p.width = (size.widthDp * d).roundToInt()
         p.height = (size.heightDp * d).roundToInt()
         p.alpha = opacity / 100f
@@ -242,27 +209,11 @@ class OverlayService : Service() {
         p.y = p.y.coerceIn(minY, maxY)
     }
 
-    private fun detachWindow() {
-        val v = root ?: return
-        runCatching { wm?.removeView(v) }
-        root = null; wm = null; params = null
-    }
-
     companion object {
-        private const val CHANNEL = "hud"
-        private const val NOTIF = 7
         /** Room the close button takes from the HUD's top row, its 4 dp margin included. */
         private const val CLOSE_INSET_DP = 28
         private const val DEFAULT_X_DP = 24
         private const val DEFAULT_Y_DP = 120
-
-        /** The saved preference survives a killed process; this says whether the HUD is really up. */
-        @Volatile var running = false; private set
-        fun start(ctx: Context) {
-            if (!Settings.canDrawOverlays(ctx)) return
-            ctx.startForegroundService(Intent(ctx, OverlayService::class.java))
-        }
-        fun stop(ctx: Context) { ctx.stopService(Intent(ctx, OverlayService::class.java)) }
     }
 }
 
@@ -273,13 +224,20 @@ private class OverlayOwner : LifecycleOwner, ViewModelStoreOwner, SavedStateRegi
     override val lifecycle: Lifecycle get() = lifecycleRegistry
     override val viewModelStore: ViewModelStore get() = store
     override val savedStateRegistry: SavedStateRegistry get() = saved.savedStateRegistry
+    private var attached = false
+
     fun attach() {
+        if (attached) return
+        attached = true
         saved.performRestore(null)
         lifecycleRegistry.handleLifecycleEvent(Lifecycle.Event.ON_CREATE)
         lifecycleRegistry.handleLifecycleEvent(Lifecycle.Event.ON_START)
         lifecycleRegistry.handleLifecycleEvent(Lifecycle.Event.ON_RESUME)
     }
+
     fun detach() {
+        if (!attached) return
+        attached = false
         lifecycleRegistry.handleLifecycleEvent(Lifecycle.Event.ON_DESTROY)
         store.clear()
     }

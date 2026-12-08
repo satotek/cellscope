@@ -16,11 +16,13 @@ class LogRecorder(private val context: Context) {
     private val fmt = SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss.SSS", Locale.US)
     var file: File? = null; private set
     var jsonl: File? = null; private set
+    @Volatile var startedAtMs: Long? = null; private set
     val active get() = file != null
 
     fun start() {
         val dir = File(context.getExternalFilesDir(null), "logs").apply { mkdirs() }
-        val stamp = SimpleDateFormat("yyyyMMdd-HHmmss", Locale.US).format(Date())
+        val now = System.currentTimeMillis()
+        val stamp = SimpleDateFormat("yyyyMMdd-HHmmss", Locale.US).format(Date(now))
         val f = File(dir, "cellscope-$stamp.csv")
         // Trailing columns only. LogReader.loadCsv skips the header and reads fixed indexes from
         // the left, so a column inserted in the middle would stop old logs from replaying.
@@ -29,8 +31,9 @@ class LogRecorder(private val context: Context) {
         j.writeText("")
         file = f
         jsonl = j
+        startedAtMs = now
     }
-    fun stop() { file = null; jsonl = null }
+    fun stop() { file = null; jsonl = null; startedAtMs = null }
 
     fun append(s: Snapshot, sample: SignalSample) {
         val f = file ?: return

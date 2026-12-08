@@ -409,4 +409,15 @@
     <string name="signal_map_empty">The recent track appears here once a location fix arrives.</string>
     <string name="signal_viewing">Showing %1$s–%2$s</string>
     <string name="signal_pan_hint">Swipe a chart sideways to go back in time; pinch to change the span</string>
+
+    <!-- foreground monitoring notification -->
+    <string name="notif_channel_monitor">Monitoring &amp; HUD</string>
+    <string name="notif_channel_monitor_desc">Live serving-cell readout while monitoring, recording or showing the HUD.</string>
+    <string name="notif_recording">Recording</string>
+    <string name="notif_monitoring">Monitoring</string>
+    <string name="notif_waiting">Waiting for signal</string>
+    <string name="notif_action_stop_recording">Stop recording</string>
+    <string name="notif_action_stop_monitoring">Stop</string>
+    <string name="notif_action_close_hud">Close HUD</string>
+    <string name="notif_action_open">Open</string>
 </resources>

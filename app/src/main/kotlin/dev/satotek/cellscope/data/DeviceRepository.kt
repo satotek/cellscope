@@ -12,7 +12,7 @@ import dev.satotek.cellscope.data.root.PrivAppInstaller
 import dev.satotek.cellscope.data.snapshot.OsmTiles
 import dev.satotek.cellscope.data.snapshot.SnapshotWriter
 import dev.satotek.cellscope.data.speed.Ndt7Client
-import dev.satotek.cellscope.overlay.OverlayService
+import dev.satotek.cellscope.monitor.MonitorService
 
 /** Keeps Android context and platform entry points out of the presentation layer. */
 class DeviceRepository(context: Context) {
@@ -30,9 +30,10 @@ class DeviceRepository(context: Context) {
     }
 
     fun canDrawOverlays() = Settings.canDrawOverlays(app)
-    fun setOverlayEnabled(on: Boolean) {
-        if (on) OverlayService.start(app) else OverlayService.stop(app)
+    fun syncMonitorService(shouldRun: Boolean) {
+        if (shouldRun) MonitorService.start(app) else MonitorService.stop(app)
     }
+    fun refreshMonitorNotification() = MonitorService.refreshNotification(app)
 
     fun defaultDataSubId(): Int = runCatching { SubscriptionManager.getDefaultDataSubscriptionId() }
         .getOrDefault(SubscriptionManager.INVALID_SUBSCRIPTION_ID)

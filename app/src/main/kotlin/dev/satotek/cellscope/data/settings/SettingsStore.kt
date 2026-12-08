@@ -5,6 +5,7 @@ import dev.satotek.cellscope.data.model.SignalThresholds
 import dev.satotek.cellscope.data.speed.SpeedResult
 import dev.satotek.cellscope.data.speed.SpeedResultStore
 import dev.satotek.cellscope.data.telephony.RatLock
+import dev.satotek.cellscope.monitor.StatusBarMetric
 import dev.satotek.cellscope.overlay.HudSize
 import org.json.JSONArray
 
@@ -117,6 +118,14 @@ class SettingsStore(context: Context) : SpeedResultStore {
             val clean = RatLock.normalizeCycle(value)
             prefs.edit().putString("rat_tile_cycle", clean.joinToString(",") { it.name }).apply()
         }
+
+    var backgroundMonitoring: Boolean
+        get() = prefs.getBoolean("bg_monitoring", false)
+        set(value) { prefs.edit().putBoolean("bg_monitoring", value).apply() }
+
+    var statusBarMetric: StatusBarMetric
+        get() = StatusBarMetric.fromKey(prefs.getString("status_bar_metric", StatusBarMetric.RAT_RSRP.key))
+        set(value) { prefs.edit().putString("status_bar_metric", value.key).apply() }
 
     override fun load(): List<SpeedResult> {
         val raw = prefs.getString("speed_results", null) ?: return emptyList()

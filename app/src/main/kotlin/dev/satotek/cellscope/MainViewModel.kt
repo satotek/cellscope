@@ -23,6 +23,7 @@ import dev.satotek.cellscope.data.speed.SpeedResult
 import dev.satotek.cellscope.data.telephony.CellMapper
 import dev.satotek.cellscope.data.telephony.RatLock
 import dev.satotek.cellscope.data.telephony.SimInfo
+import dev.satotek.cellscope.monitor.StatusBarMetric
 import dev.satotek.cellscope.overlay.HudSize
 import dev.satotek.cellscope.ui.theme.Appearance
 import kotlinx.coroutines.Dispatchers
@@ -242,20 +243,49 @@ class MainViewModel(private val dependencies: AppDependencies) : ViewModel() {
     fun setOverlayEnabled(on: Boolean) {
         _overlayEnabled.value = on
         settings.overlayEnabled = on
-        dependencies.device.setOverlayEnabled(on)
+        reconcileForegroundService()
     }
-    /** After returning from the overlay-permission screen: start if granted, otherwise drop the pref. */
+    /** After returning from permission settings or opening the app: sync the overlay pref and FGS. */
     fun reconcileOverlay() {
         val want = settings.overlayEnabled
         val can = dependencies.device.canDrawOverlays()
         if (want && can) {
             _overlayEnabled.value = true
-            dependencies.device.setOverlayEnabled(true)
         } else if (want && !can) {
             _overlayEnabled.value = false
             settings.overlayEnabled = false
-            dependencies.device.setOverlayEnabled(false)
         }
+        reconcileForegroundService()
+    }
+
+    private val _backgroundMonitoring = MutableStateFlow(settings.backgroundMonitoring)
+    val backgroundMonitoring: StateFlow<Boolean> = _backgroundMonitoring
+    fun setBackgroundMonitoring(on: Boolean) {
+        _backgroundMonitoring.value = on
+        settings.backgroundMonitoring = on
+        reconcileForegroundService()
+    }
+
+    private val _statusBarMetric = MutableStateFlow(settings.statusBarMetric)
+    val statusBarMetric: StateFlow<StatusBarMetric> = _statusBarMetric
+    fun setStatusBarMetric(metric: StatusBarMetric) {
+        _statusBarMetric.value = metric
+        settings.statusBarMetric = metric
+    }
+
+    /**
+     * Keeps the single foreground service running whenever CSV recording, background monitoring,
+     * or the HUD overlay is active. Callers invoke this from foreground user actions or
+     * Activity.onResume() so Android 14+ while-in-use restrictions for location FGS are met.
+     */
+    fun reconcileForegroundService() {
+        val overlayActive = _overlayEnabled.value && dependencies.device.canDrawOverlays()
+        val monitoringActive = (_recordingFlow.value || _backgroundMonitoring.value) && repo.hasPermissions()
+        dependencies.device.syncMonitorService(overlayActive || monitoringActive)
+    }
+
+    fun onNotificationPermissionChanged() {
+        dependencies.device.refreshMonitorNotification()
     }
 
     private val _hudPage = MutableStateFlow(HudPage.SERVING)
@@ -367,6 +397,8 @@ class MainViewModel(private val dependencies: AppDependencies) : ViewModel() {
         setHudOpacity(settings.hudOpacity)
         setHudPosDp(settings.hudPosDp)
         setRatTileCycle(settings.ratTileCycle)
+        setBackgroundMonitoring(settings.backgroundMonitoring)
+        setStatusBarMetric(settings.statusBarMetric)
         setGnbBits(settings.gnbBits)
         setUpdateAuto(settings.updateAuto)
         if (_state.value.root.available == true) applyRootEnabled(settings.rootEnabled != false)
@@ -678,22 +710,37 @@ class MainViewModel(private val dependencies: AppDependencies) : ViewModel() {
 
     private val _recordingFlow = MutableStateFlow(false)
     val recordingFlow: StateFlow<Boolean> = _recordingFlow
-    fun toggleRecording(): Boolean {
-        if (recorder.active) recorder.stop() else recorder.start()
+    private val _recordingStartedAtMs = MutableStateFlow<Long?>(null)
+    val recordingStartedAtMs: StateFlow<Long?> = _recordingStartedAtMs
+    fun toggleRecording(): Boolean = setRecording(!recorder.active)
+    fun setRecording(on: Boolean): Boolean {
+        if (on == recorder.active) return recorder.active
+        if (on) recorder.start() else recorder.stop()
         _recordingFlow.value = recorder.active
+        _recordingStartedAtMs.value = recorder.startedAtMs
+        reconcileForegroundService()
         return recorder.active
     }
+    fun stopRecording() { setRecording(false) }
 
     /** Stop everything that would otherwise keep running after the activity is gone (process-wide VM). */
     fun shutdown() {
         pollJob?.cancel(); rootJob?.cancel(); pingJob?.cancel(); speed.cancel()
         pollJob = null; rootJob = null; pingJob = null
-        if (recorder.active) { recorder.stop(); _recordingFlow.value = false }
+        if (recorder.active) {
+            recorder.stop()
+            _recordingFlow.value = false
+            _recordingStartedAtMs.value = null
+        }
         locationSource.stop()
         simsRepo.stop()
         summaryMonitor.stop()
         repo.stop()
-        if (_overlayEnabled.value) setOverlayEnabled(false)
+        if (_overlayEnabled.value) {
+            _overlayEnabled.value = false
+            settings.overlayEnabled = false
+        }
+        dependencies.device.syncMonitorService(false)
     }
 
     private fun startLocation() {
