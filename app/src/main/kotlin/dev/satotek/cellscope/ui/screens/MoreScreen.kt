@@ -21,14 +21,13 @@ import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
 import androidx.compose.ui.unit.IntOffset
-import dev.satotek.cellscope.ui.components.withToggleHaptic
 import dev.satotek.cellscope.BuildConfig
 import dev.satotek.cellscope.data.update.UpdateState
 import dev.satotek.cellscope.data.update.InstallState
 import dev.satotek.cellscope.data.update.NoteLine
 import dev.satotek.cellscope.data.update.Releases
 import androidx.compose.material.icons.outlined.SystemUpdate
-import androidx.compose.material3.Switch
+import androidx.compose.material.icons.outlined.Update
 import android.content.Intent
 import android.net.Uri
 import androidx.core.graphics.drawable.toBitmap
@@ -61,16 +60,17 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.RoundedCornerShape
 
+import androidx.compose.material.icons.outlined.AdminPanelSettings
 import androidx.compose.material.icons.outlined.ContentCopy
-import androidx.compose.material.icons.filled.ShowChart
+import androidx.compose.material.icons.outlined.ShowChart
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.Logout
 import androidx.compose.material.icons.outlined.CellTower
 import androidx.compose.material.icons.outlined.DataObject
-import androidx.compose.material.icons.outlined.FiberManualRecord
+import androidx.compose.material.icons.outlined.History
 import androidx.compose.material.icons.outlined.Palette
-import androidx.compose.material.icons.outlined.Security
-import androidx.compose.material.icons.outlined.Speed
+import androidx.compose.material.icons.outlined.Storage
+import androidx.compose.material.icons.outlined.Tune
 import androidx.annotation.StringRes
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.material.icons.outlined.Delete
@@ -139,6 +139,7 @@ import org.json.JSONArray
 import org.json.JSONObject
 import dev.satotek.cellscope.ui.components.KeyValueRow
 import dev.satotek.cellscope.ui.components.Panel
+import dev.satotek.cellscope.ui.components.SwitchRow
 import dev.satotek.cellscope.ui.components.Tag
 import dev.satotek.cellscope.ui.theme.Mono
 import dev.satotek.cellscope.ui.theme.Palette
@@ -156,15 +157,13 @@ private const val FILE_AUTHORITY = "${BuildConfig.APPLICATION_ID}.files"
 @Composable
 fun MoreScreen(vm: MainViewModel, state: Snapshot, onExit: () -> Unit = {}) {
     val privApp by vm.privApp.collectAsStateWithLifecycle()
-    MoreScreen(state, privApp, setup = { sec -> SettingsScreen(vm, state, showTitle = false, section = sec) }, onExit = onExit, vm = vm)
+    MoreScreen(state, privApp, setup = { sec -> SettingsScreen(vm, state, sec) }, onExit = onExit, vm = vm)
 }
 
 @Composable
 fun MoreScreen(state: Snapshot, privApp: PrivAppInstaller.State?, setup: @Composable (String) -> Unit = {}, onExit: () -> Unit = {}, vm: MainViewModel? = null) {
     var sub by rememberSaveable { mutableStateOf<String?>(null) }
     var replayPath by rememberSaveable { mutableStateOf<String?>(null) }
-    val emptySpeed = remember { MutableStateFlow(emptyList<SpeedResult>()) }
-    val speedResults by (vm?.speedResults ?: emptySpeed).collectAsStateWithLifecycle()
     val noUpdate = remember { MutableStateFlow<UpdateState>(UpdateState.Unknown) }
     val update by (vm?.update ?: noUpdate).collectAsStateWithLifecycle()
     val autoOn = remember { MutableStateFlow(true) }
@@ -207,7 +206,9 @@ fun MoreScreen(state: Snapshot, privApp: PrivAppInstaller.State?, setup: @Compos
         s == null -> MoreHome(update, onOpen = { sub = it }, onExit = onExit)
         s.startsWith("set:") -> {
             val sec = s.removePrefix("set:")
-            SubScreen(stringResource(settingsSections.first { it.id == sec }.title), onBack = goBack) { setup(sec) }
+            val row = (settingsRows + toolsRows).firstOrNull { it.id == s }
+            if (row != null) SubScreen(stringResource(row.title), onBack = goBack) { setup(sec) }
+            else MoreHome(update, onOpen = { sub = it }, onExit = onExit)
         }
         else -> when (s) {
         "visits" -> SubScreen(stringResource(R.string.more_visits), onBack = goBack) { if (vm != null) VisitedCellsScreen(vm) }
@@ -222,9 +223,6 @@ fun MoreScreen(state: Snapshot, privApp: PrivAppInstaller.State?, setup: @Compos
             } else {
                 SubScreen(File(rf).name, onBack = goBack) { ReplayScreen(File(rf)) }
             }
-        }
-        "speed" -> SubScreen(stringResource(R.string.more_speed), onBack = goBack) {
-            if (vm != null) SpeedHistoryPane(vm, speedResults) else Text("—", fontFamily = Mono, color = Palette.textDim, modifier = Modifier.padding(16.dp))
         }
         "backup" -> SubScreen(stringResource(R.string.more_backup), onBack = goBack) { BackupPane(vm) }
         "snapshots" -> SubScreen(stringResource(R.string.more_snapshots), onBack = goBack) { SnapshotsPane() }
@@ -291,24 +289,25 @@ private fun <S> AnimatedContentTransitionScope<S>.sharedAxisX(forward: Boolean):
 
 private data class MoreRow(val id: String, @param:StringRes val title: Int, val icon: ImageVector)
 
-/** One row per Settings group; the id after "set:" is what SettingsScreen filters on. */
-private val settingsSections = listOf(
-    MoreRow("measure", R.string.group_measure, Icons.Outlined.Speed),
-    MoreRow("display", R.string.group_display, Icons.Outlined.Palette),
-    MoreRow("radio", R.string.group_radio, Icons.Outlined.CellTower),
-    MoreRow("privilege", R.string.group_privilege, Icons.Outlined.Security),
-    MoreRow("record", R.string.group_record, Icons.Outlined.FiberManualRecord),
-)
 private val dataRows = listOf(
-    MoreRow("visits", R.string.more_visits, Icons.Outlined.CellTower),
-    MoreRow("stats", R.string.tab_stats, Icons.Filled.ShowChart),
+    MoreRow("visits", R.string.more_visits, Icons.Outlined.History),
+    MoreRow("stats", R.string.tab_stats, Icons.Outlined.ShowChart),
     MoreRow("logs", R.string.more_logs, Icons.Outlined.Description),
     MoreRow("snapshots", R.string.more_snapshots, Icons.Outlined.PhotoLibrary),
-    MoreRow("speed", R.string.more_speed, Icons.Outlined.Speed),
+)
+/** Entries prefixed with "set:" route to SettingsScreen with the suffix as its section. */
+private val settingsRows = listOf(
+    MoreRow("set:measure", R.string.group_measure, Icons.Outlined.Tune),
+    MoreRow("set:display", R.string.group_display, Icons.Outlined.Palette),
+    MoreRow("set:privilege", R.string.group_privilege, Icons.Outlined.AdminPanelSettings),
+    MoreRow("set:record", R.string.group_record, Icons.Outlined.Storage),
+)
+private val toolsRows = listOf(
+    MoreRow("set:radio", R.string.group_radio, Icons.Outlined.CellTower),
+    MoreRow("raw", R.string.more_raw, Icons.Outlined.Terminal),
     MoreRow("backup", R.string.more_backup, Icons.Outlined.Backup),
 )
-private val miscRows = listOf(
-    MoreRow("raw", R.string.more_raw, Icons.Outlined.Terminal),
+private val aboutRows = listOf(
     MoreRow("about", R.string.more_about, Icons.Outlined.Info),
 )
 
@@ -329,9 +328,10 @@ private fun MoreHome(update: UpdateState, onOpen: (String) -> Unit, onExit: () -
                 )
             }
         }
-        item { RowGroup(stringResource(R.string.more_setup), settingsSections) { onOpen("set:$it") } }
         item { RowGroup(stringResource(R.string.more_data), dataRows, onOpen) }
-        item { RowGroup(null, miscRows, onOpen) }
+        item { RowGroup(stringResource(R.string.more_setup), settingsRows, onOpen) }
+        item { RowGroup(stringResource(R.string.more_tools), toolsRows, onOpen) }
+        item { RowGroup(null, aboutRows, onOpen) }
         item {
             // Exit: the ViewModel is process-wide, so leaving via Home keeps polling; this actually stops it.
             Panel(padding = 0.dp) {
@@ -927,95 +927,99 @@ private fun UpdatePanel(
         is UpdateState.Failed -> update.checkedAt
         else -> null
     }
-    Panel(title = stringResource(R.string.update_title)) {
-        Text(
-            when (update) {
-                UpdateState.Unknown -> stringResource(R.string.update_unknown)
-                UpdateState.Checking -> stringResource(R.string.update_checking)
-                is UpdateState.UpToDate -> stringResource(R.string.update_up_to_date, update.latest.version)
-                is UpdateState.Available -> stringResource(R.string.update_available, update.latest.version)
-                is UpdateState.Failed -> stringResource(R.string.update_failed, update.message)
-            },
-            style = MaterialTheme.typography.bodyLarge,
-            color = when (update) {
-                is UpdateState.Available -> Palette.accent
-                is UpdateState.Failed -> Palette.poor
-                else -> Palette.text
-            },
-        )
-        checkedAt?.takeIf { it > 0 }?.let {
-            Text(stringResource(R.string.update_checked_at, time.format(Date(it))), style = MaterialTheme.typography.bodySmall, color = Palette.textDim)
-        }
-        val notes = (update as? UpdateState.Available)?.latest?.notes?.let { Releases.noteLines(it) }.orEmpty()
-        if (notes.isNotEmpty()) {
-            var expanded by remember { mutableStateOf(false) }
-            Column(Modifier.padding(top = 8.dp)) {
-                Text(stringResource(R.string.update_notes), style = MaterialTheme.typography.labelMedium, color = Palette.textDim)
-                ReleaseNotes(if (expanded) notes else notes.take(NOTES_PREVIEW))
-                if (notes.size > NOTES_PREVIEW) {
-                    TextButton(onClick = { expanded = !expanded }, contentPadding = PaddingValues(0.dp)) {
-                        Text(stringResource(if (expanded) R.string.update_notes_less else R.string.update_notes_more))
+    Panel(padding = 0.dp) {
+        Column(Modifier.padding(start = 18.dp, end = 18.dp, top = 18.dp, bottom = 12.dp)) {
+            Text(stringResource(R.string.update_title).uppercase(), style = MaterialTheme.typography.labelSmall, color = Palette.textDim)
+            Spacer(Modifier.height(10.dp))
+            Text(
+                when (update) {
+                    UpdateState.Unknown -> stringResource(R.string.update_unknown)
+                    UpdateState.Checking -> stringResource(R.string.update_checking)
+                    is UpdateState.UpToDate -> stringResource(R.string.update_up_to_date, update.latest.version)
+                    is UpdateState.Available -> stringResource(R.string.update_available, update.latest.version)
+                    is UpdateState.Failed -> stringResource(R.string.update_failed, update.message)
+                },
+                style = MaterialTheme.typography.bodyLarge,
+                color = when (update) {
+                    is UpdateState.Available -> Palette.accent
+                    is UpdateState.Failed -> Palette.poor
+                    else -> Palette.text
+                },
+            )
+            checkedAt?.takeIf { it > 0 }?.let {
+                Text(stringResource(R.string.update_checked_at, time.format(Date(it))), style = MaterialTheme.typography.bodySmall, color = Palette.textDim)
+            }
+            val notes = (update as? UpdateState.Available)?.latest?.notes?.let { Releases.noteLines(it) }.orEmpty()
+            if (notes.isNotEmpty()) {
+                var expanded by remember { mutableStateOf(false) }
+                Column(Modifier.padding(top = 8.dp)) {
+                    Text(stringResource(R.string.update_notes), style = MaterialTheme.typography.labelMedium, color = Palette.textDim)
+                    ReleaseNotes(if (expanded) notes else notes.take(NOTES_PREVIEW))
+                    if (notes.size > NOTES_PREVIEW) {
+                        TextButton(onClick = { expanded = !expanded }, contentPadding = PaddingValues(0.dp)) {
+                            Text(stringResource(if (expanded) R.string.update_notes_less else R.string.update_notes_more))
+                        }
                     }
                 }
             }
-        }
-        if (update is UpdateState.Available && !canInstall) {
-            Text(stringResource(R.string.update_debug_hint), style = MaterialTheme.typography.bodySmall, color = Palette.textDim, modifier = Modifier.padding(top = 4.dp))
-        }
-        when (install) {
-            is InstallState.Downloading -> {
-                Text(stringResource(R.string.update_downloading), style = MaterialTheme.typography.bodySmall, color = Palette.text, modifier = Modifier.padding(top = 6.dp))
-                val f = install.fraction
-                if (f == null) androidx.compose.material3.LinearProgressIndicator(Modifier.fillMaxWidth().padding(top = 4.dp))
-                else androidx.compose.material3.LinearProgressIndicator(progress = { f }, modifier = Modifier.fillMaxWidth().padding(top = 4.dp))
+            if (update is UpdateState.Available && !canInstall) {
+                Text(stringResource(R.string.update_debug_hint), style = MaterialTheme.typography.bodySmall, color = Palette.textDim, modifier = Modifier.padding(top = 4.dp))
             }
-            InstallState.Verifying -> Text(stringResource(R.string.update_verifying), style = MaterialTheme.typography.bodySmall, color = Palette.text, modifier = Modifier.padding(top = 6.dp))
-            InstallState.Installing, is InstallState.NeedsConfirmation ->
-                Text(stringResource(if (silent) R.string.update_installing_root else R.string.update_installing), style = MaterialTheme.typography.bodySmall, color = Palette.text, modifier = Modifier.padding(top = 6.dp))
-            is InstallState.Failed -> Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(stringResource(R.string.update_install_failed, install.message), style = MaterialTheme.typography.bodySmall, color = Palette.poor, modifier = Modifier.weight(1f))
-                TextButton(onClick = onDismissInstall) { Text(stringResource(R.string.close)) }
-            }
-            InstallState.Idle -> {}
-        }
-        Spacer(Modifier.height(8.dp))
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-            if (update is UpdateState.Available && canInstall && update.latest.apkUrl != null) {
-                Button(onClick = { confirm = true }, enabled = !installing) { Text(stringResource(R.string.update_install)) }
-            }
-            OutlinedButton(onClick = onCheck, enabled = update != UpdateState.Checking && !installing) { Text(stringResource(R.string.update_check)) }
-        }
-        if (update is UpdateState.Available) {
-            TextButton(onClick = { open(update.latest.url) }, contentPadding = PaddingValues(0.dp)) { Text(stringResource(R.string.update_open)) }
-        }
-        if (confirm && update is UpdateState.Available) AlertDialog(
-            onDismissRequest = { confirm = false },
-            title = { Text(stringResource(R.string.update_install_title, update.latest.version)) },
-            text = {
-                Column(Modifier.verticalScroll(rememberScrollState())) {
-                    Text(stringResource(when {
-                        silent && privApp -> R.string.update_install_body_privapp
-                        silent -> R.string.update_install_body_root
-                        else -> R.string.update_install_body
-                    }))
-                    if (notes.isNotEmpty()) {
-                        Text(stringResource(R.string.update_notes), style = MaterialTheme.typography.labelMedium,
-                            color = Palette.textDim, modifier = Modifier.padding(top = 12.dp))
-                        ReleaseNotes(notes)
-                    }
+            when (install) {
+                is InstallState.Downloading -> {
+                    Text(stringResource(R.string.update_downloading), style = MaterialTheme.typography.bodySmall, color = Palette.text, modifier = Modifier.padding(top = 6.dp))
+                    val f = install.fraction
+                    if (f == null) androidx.compose.material3.LinearProgressIndicator(Modifier.fillMaxWidth().padding(top = 4.dp))
+                    else androidx.compose.material3.LinearProgressIndicator(progress = { f }, modifier = Modifier.fillMaxWidth().padding(top = 4.dp))
                 }
-            },
-            confirmButton = { Button(onClick = { confirm = false; onInstall() }) { Text(stringResource(R.string.update_install)) } },
-            dismissButton = { TextButton(onClick = { confirm = false }) { Text(stringResource(R.string.cancel)) } },
-        )
-        Spacer(Modifier.height(4.dp))
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Column(Modifier.weight(1f)) {
-                Text(stringResource(R.string.update_auto), style = MaterialTheme.typography.bodyMedium, color = Palette.text)
-                Text(stringResource(R.string.update_auto_desc), style = MaterialTheme.typography.bodySmall, color = Palette.textDim)
+                InstallState.Verifying -> Text(stringResource(R.string.update_verifying), style = MaterialTheme.typography.bodySmall, color = Palette.text, modifier = Modifier.padding(top = 6.dp))
+                InstallState.Installing, is InstallState.NeedsConfirmation ->
+                    Text(stringResource(if (silent) R.string.update_installing_root else R.string.update_installing), style = MaterialTheme.typography.bodySmall, color = Palette.text, modifier = Modifier.padding(top = 6.dp))
+                is InstallState.Failed -> Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(stringResource(R.string.update_install_failed, install.message), style = MaterialTheme.typography.bodySmall, color = Palette.poor, modifier = Modifier.weight(1f))
+                    TextButton(onClick = onDismissInstall) { Text(stringResource(R.string.close)) }
+                }
+                InstallState.Idle -> {}
             }
-            Switch(checked = auto, onCheckedChange = withToggleHaptic(onAuto))
+            Spacer(Modifier.height(8.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                if (update is UpdateState.Available && canInstall && update.latest.apkUrl != null) {
+                    Button(onClick = { confirm = true }, enabled = !installing) { Text(stringResource(R.string.update_install)) }
+                }
+                OutlinedButton(onClick = onCheck, enabled = update != UpdateState.Checking && !installing) { Text(stringResource(R.string.update_check)) }
+            }
+            if (update is UpdateState.Available) {
+                TextButton(onClick = { open(update.latest.url) }, contentPadding = PaddingValues(0.dp)) { Text(stringResource(R.string.update_open)) }
+            }
+            if (confirm && update is UpdateState.Available) AlertDialog(
+                onDismissRequest = { confirm = false },
+                title = { Text(stringResource(R.string.update_install_title, update.latest.version)) },
+                text = {
+                    Column(Modifier.verticalScroll(rememberScrollState())) {
+                        Text(stringResource(when {
+                            silent && privApp -> R.string.update_install_body_privapp
+                            silent -> R.string.update_install_body_root
+                            else -> R.string.update_install_body
+                        }))
+                        if (notes.isNotEmpty()) {
+                            Text(stringResource(R.string.update_notes), style = MaterialTheme.typography.labelMedium,
+                                color = Palette.textDim, modifier = Modifier.padding(top = 12.dp))
+                            ReleaseNotes(notes)
+                        }
+                    }
+                },
+                confirmButton = { Button(onClick = { confirm = false; onInstall() }) { Text(stringResource(R.string.update_install)) } },
+                dismissButton = { TextButton(onClick = { confirm = false }) { Text(stringResource(R.string.cancel)) } },
+            )
         }
+        HorizontalDivider(color = Palette.outline)
+        SwitchRow(
+            title = stringResource(R.string.update_auto),
+            icon = Icons.Outlined.Update,
+            checked = auto,
+            onCheckedChange = onAuto,
+            subtitle = stringResource(R.string.update_auto_desc),
+        )
     }
 }
 

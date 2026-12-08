@@ -48,7 +48,6 @@
     <string name="speed_upload">Up</string>
     <string name="speed_share_csv">Share CSV</string>
     <string name="speed_err_dns">DNS</string>
-    <string name="more_speed">Speed tests</string>
 
     <!-- settings: display -->
     <string name="group_display">Display</string>
@@ -146,7 +145,8 @@
     <string name="tab_more">More</string>
 
     <!-- more -->
-    <string name="more_setup">Setup</string>
+    <string name="more_setup">Settings</string>
+    <string name="more_tools">Tools</string>
     <string name="more_raw">Raw</string>
     <string name="more_logs">Logs</string>
     <string name="more_snapshots">Snapshots</string>

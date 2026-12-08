@@ -46,9 +46,7 @@ import androidx.compose.material.icons.outlined.Sync
 import androidx.compose.material.icons.outlined.Terminal
 import androidx.compose.material.icons.outlined.Timer
 import androidx.compose.material.icons.outlined.Translate
-import androidx.compose.material.icons.outlined.Tune
 import androidx.compose.material.icons.outlined.Wifi
-import androidx.compose.ui.graphics.vector.ImageVector
 import dev.satotek.cellscope.ui.components.ChoiceChips
 import dev.satotek.cellscope.ui.components.GroupDivider
 import dev.satotek.cellscope.ui.components.SettingHeading
@@ -121,13 +119,12 @@ import dev.satotek.cellscope.ui.theme.isDarkFor
 import dev.satotek.cellscope.ui.theme.seedColorScheme
 
 /**
- * Settings as one flat list: an icon and a one-line summary per setting, headings where a page holds
- * more than one group, and the longer explanations tucked behind ⓘ.
+ * One settings page as a flat list: an icon and a one-line summary per setting, headings where a
+ * page holds more than one group, and longer explanations tucked behind ⓘ.
  */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-/** [section] narrows the page to one group (no group header, the sub-screen title carries it); null = everything. */
-fun SettingsScreen(vm: MainViewModel, s: Snapshot, showTitle: Boolean = true, section: String? = null) {
+fun SettingsScreen(vm: MainViewModel, s: Snapshot, section: String) {
     val interval by vm.pollIntervalMs.collectAsStateWithLifecycle()
     val host by vm.pingHost.collectAsStateWithLifecycle()
     val gnbBits by vm.gnbBits.collectAsStateWithLifecycle()
@@ -141,7 +138,7 @@ fun SettingsScreen(vm: MainViewModel, s: Snapshot, showTitle: Boolean = true, se
         RatLock.Mode.AUTO to R.string.rat_auto, RatLock.Mode.NR_LTE to R.string.rat_nr_lte, RatLock.Mode.NR_ONLY to R.string.rat_nr,
         RatLock.Mode.LTE_ONLY to R.string.rat_lte, RatLock.Mode.LTE_WCDMA to R.string.rat_lte_wcdma, RatLock.Mode.WCDMA_ONLY to R.string.rat_wcdma,
     )
-    LaunchedEffect(s.privilege, s.root.available) { vm.refreshRatLock(); vm.refreshConnectivity() }
+    if (section == "radio") LaunchedEffect(s.privilege, s.root.available) { vm.refreshRatLock(); vm.refreshConnectivity() }
     val gnbChoices = listOf(22, 24, 26, 28, 32)
     val pingOn by vm.pingEnabled.collectAsStateWithLifecycle()
     val speedServer by vm.speedServer.collectAsStateWithLifecycle()
@@ -158,250 +155,251 @@ fun SettingsScreen(vm: MainViewModel, s: Snapshot, showTitle: Boolean = true, se
     var textDialog by remember { mutableStateOf<String?>(null) } // "ping" | "speed"
 
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(vertical = 8.dp)) {
-        if (showTitle) item { Text(stringResource(R.string.more_setup), style = MaterialTheme.typography.headlineMedium, color = Palette.text, modifier = Modifier.padding(16.dp)) }
-
-        // ---- status strip ------------------------------------------------------------------
-        if (section == null || section == "privilege") item {
-            val context = LocalContext.current
-            Row(Modifier.padding(start = SettingTextStart, end = 16.dp, top = 4.dp, bottom = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                Tag(stringResource(s.privilege.labelRes), when (s.privilege) { PrivilegeLevel.PRIV_APP -> Palette.nr; PrivilegeLevel.ROOT -> Palette.lte; else -> Palette.textDim })
-                Tag(
-                    if (s.permissionsGranted) stringResource(R.string.status_perm_ok) else stringResource(R.string.status_perm_missing),
-                    if (s.permissionsGranted) Palette.nr else Palette.poor,
-                    onClick = if (s.permissionsGranted) null else ({
-                        context.startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", context.packageName, null)))
-                    }),
-                )
-                Tag(when (s.root.available) { true -> "su"; false -> "su ✗"; null -> "su ?" }, if (s.root.available == true) Palette.nr else Palette.textDim)
-            }
-        }
-
-        // ---- measurement ---------------------------------------------------------------------
-        if (section == null || section == "measure") item {
-            var draftInterval by remember(interval) { mutableFloatStateOf(interval.toFloat()) }
-            Group(stringResource(R.string.group_measure), Icons.Outlined.Tune, showTitle = section == null) {
-                SettingRow(
-                    stringResource(R.string.poll_interval), Icons.Outlined.Timer,
-                    trailing = {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Text("${draftInterval.roundToLong()} ms", fontFamily = Mono, style = MaterialTheme.typography.bodyLarge, color = Palette.text)
-                            InfoButton(stringResource(R.string.poll_interval), stringResource(R.string.poll_interval_p1), stringResource(R.string.poll_interval_p2))
-                        }
-                    },
-                )
-                UnderRow {
-                    Slider(
-                        value = draftInterval,
-                        onValueChange = { draftInterval = it },
-                        onValueChangeFinished = {
-                            val next = draftInterval.roundToLong()
-                            if (next != interval) vm.setPollInterval(next)
+        when (section) {
+            // ---- measurement -------------------------------------------------------------------
+            "measure" -> item {
+                var draftInterval by remember(interval) { mutableFloatStateOf(interval.toFloat()) }
+                Column {
+                    SettingRow(
+                        stringResource(R.string.poll_interval), Icons.Outlined.Timer,
+                        trailing = {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Text("${draftInterval.roundToLong()} ms", fontFamily = Mono, style = MaterialTheme.typography.bodyLarge, color = Palette.text)
+                                InfoButton(stringResource(R.string.poll_interval), stringResource(R.string.poll_interval_p1), stringResource(R.string.poll_interval_p2))
+                            }
                         },
-                        valueRange = 500f..5000f,
-                        steps = 8,
+                    )
+                    UnderRow {
+                        Slider(
+                            value = draftInterval,
+                            onValueChange = { draftInterval = it },
+                            onValueChangeFinished = {
+                                val next = draftInterval.roundToLong()
+                                if (next != interval) vm.setPollInterval(next)
+                            },
+                            valueRange = 500f..5000f,
+                            steps = 8,
+                        )
+                    }
+                    SwitchRow(
+                        stringResource(R.string.ping), Icons.Outlined.NetworkPing, pingOn, { vm.setPingEnabled(it) },
+                        subtitle = stringResource(R.string.ping_summary),
+                        info = { InfoButton(stringResource(R.string.ping), stringResource(R.string.ping_p1), stringResource(R.string.ping_p2)) },
+                    )
+                    SettingRow(
+                        stringResource(R.string.ping_host), Icons.Outlined.Dns,
+                        subtitle = { Text(host, fontFamily = Mono) },
+                        onClick = { textDialog = "ping" },
+                        enabled = pingOn,
+                    )
+                    SettingRow(
+                        stringResource(R.string.speed_server), Icons.Outlined.Speed,
+                        subtitle = {
+                            Text(
+                                speedServer.ifEmpty { stringResource(R.string.speed_server_auto) },
+                                fontFamily = if (speedServer.isEmpty()) null else Mono,
+                            )
+                        },
+                        onClick = { textDialog = "speed" },
+                        trailing = { InfoButton(stringResource(R.string.speed_server), stringResource(R.string.speed_server_p1), stringResource(R.string.speed_server_p2)) },
+                    )
+                    SettingRow(
+                        stringResource(R.string.gnb_bits), Icons.Outlined.Numbers,
+                        trailing = { InfoButton(stringResource(R.string.gnb_bits), stringResource(R.string.gnb_bits_p1), stringResource(R.string.gnb_bits_p2)) },
+                    )
+                    ChoiceChips(gnbChoices.map { it to "$it" }, gnbBits, { vm.setGnbBits(it) })
+                }
+            }
+
+            // ---- display -----------------------------------------------------------------------
+            "display" -> item {
+                val context = LocalContext.current
+                Column {
+                    val appearance by vm.appearance.collectAsStateWithLifecycle()
+                    SettingHeading(stringResource(R.string.theme), Icons.Outlined.Palette)
+                    BrightnessRow(appearance.mode) { vm.setThemeMode(it) }
+                    AccentRow(appearance.seed, dark = isDarkFor(appearance.mode), onSelect = withSegmentHaptic { vm.setAccentSeed(it) })
+                    TonalPreview()
+                    SwitchRow(
+                        stringResource(R.string.pure_black), Icons.Outlined.DarkMode, appearance.pureBlack, { vm.setPureBlack(it) },
+                        subtitle = stringResource(R.string.pure_black_summary),
+                        enabled = appearance.mode != "light",
+                    )
+                    GroupDivider()
+                    // Per-app locale (API 33+): setting it recreates the activity, so no state of our own.
+                    val localeManager = context.getSystemService(LocaleManager::class.java)
+                    val currentLang = localeManager.applicationLocales.let { if (it.isEmpty) "" else it[0].language }
+                    SettingHeading(stringResource(R.string.language), Icons.Outlined.Translate)
+                    ChoiceChips(
+                        listOf("" to stringResource(R.string.lang_system), "ja" to "日本語", "en" to "English"), currentLang,
+                        { localeManager.applicationLocales = if (it.isEmpty()) LocaleList.getEmptyLocaleList() else LocaleList.forLanguageTags(it) },
+                    )
+                    GroupDivider()
+                    SettingHeading(stringResource(R.string.hud), Icons.Outlined.PictureInPictureAlt)
+                    SwitchRow(
+                        stringResource(R.string.pip_auto), Icons.Outlined.Home, pipAuto && !overlayOn, { vm.setPipAuto(it) },
+                        subtitle = stringResource(R.string.pip_auto_summary), enabled = !overlayOn,
+                        info = { InfoButton(stringResource(R.string.pip_auto), stringResource(R.string.pip_auto_p1), stringResource(R.string.pip_auto_p2)) },
+                    )
+                    SwitchRow(
+                        stringResource(R.string.overlay), Icons.Outlined.Layers, overlayOn,
+                        { on ->
+                            if (on && !Settings.canDrawOverlays(context)) {
+                                vm.setOverlayEnabled(true)
+                                context.startActivity(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:${context.packageName}")))
+                            } else vm.setOverlayEnabled(on)
+                        },
+                        subtitle = stringResource(R.string.overlay_summary),
+                        info = { InfoButton(stringResource(R.string.overlay), stringResource(R.string.overlay_p1), stringResource(R.string.overlay_p2)) },
+                    )
+                    GroupDivider()
+                    SettingHeading(stringResource(R.string.group_screen), Icons.Outlined.Smartphone)
+                    SwitchRow(
+                        stringResource(R.string.keep_screen_on), Icons.Outlined.BrightnessHigh, keepScreenOn, { vm.setKeepScreenOn(it) },
+                        subtitle = stringResource(R.string.keep_screen_on_summary),
                     )
                 }
-                SwitchRow(
-                    stringResource(R.string.ping), Icons.Outlined.NetworkPing, pingOn, { vm.setPingEnabled(it) },
-                    subtitle = stringResource(R.string.ping_summary),
-                    info = { InfoButton(stringResource(R.string.ping), stringResource(R.string.ping_p1), stringResource(R.string.ping_p2)) },
-                )
-                SettingRow(
-                    stringResource(R.string.ping_host), Icons.Outlined.Dns,
-                    subtitle = { Text(host, fontFamily = Mono) },
-                    onClick = { textDialog = "ping" },
-                    enabled = pingOn,
-                )
-                SettingRow(
-                    stringResource(R.string.speed_server), Icons.Outlined.Speed,
-                    subtitle = {
-                        Text(
-                            speedServer.ifEmpty { stringResource(R.string.speed_server_auto) },
-                            fontFamily = if (speedServer.isEmpty()) null else Mono,
+            }
+
+            // ---- radio: RAT lock (priv-app) + connectivity toggles (root) ----------------------
+            "radio" -> item {
+                val isPriv = s.privilege == PrivilegeLevel.PRIV_APP
+                val hasRoot = s.root.available == true
+                Column {
+                    SettingHeading(stringResource(R.string.rat_lock), Icons.Outlined.CellTower) {
+                        InfoButton(stringResource(R.string.rat_lock), stringResource(R.string.rat_lock_p1), stringResource(R.string.rat_lock_p2))
+                    }
+                    val sub = when {
+                        !isPriv -> stringResource(R.string.rat_lock_needs_privapp)
+                        ratLockError != null -> ratLockError!!
+                        ratLock == null && ratLockRaw != null -> stringResource(R.string.rat_custom) + " · 0x" + java.lang.Long.toHexString(ratLockRaw!!)
+                        else -> null
+                    }
+                    sub?.let {
+                        Text(it, color = if (ratLockError != null) Palette.poor else Palette.textDim, style = MaterialTheme.typography.bodySmall,
+                            modifier = Modifier.padding(start = SettingTextStart, end = 16.dp, bottom = 6.dp))
+                    }
+                    ChoiceChips(ratModes.map { (mode, label) -> mode to stringResource(label) }, ratLock, { vm.setRatLock(it) }, enabled = isPriv)
+                    GroupDivider()
+                    SettingHeading(stringResource(R.string.connectivity), Icons.Outlined.SettingsEthernet)
+                    val rootNote = if (!hasRoot) stringResource(R.string.needs_root) else null
+                    SwitchRow(stringResource(R.string.wifi), Icons.Outlined.Wifi, wifiOn, { vm.setWifi(it) }, subtitle = rootNote, enabled = hasRoot)
+                    SwitchRow(stringResource(R.string.airplane), Icons.Outlined.AirplanemodeActive, airplaneOn, { vm.setAirplane(it) }, enabled = hasRoot)
+                    SettingRow(
+                        stringResource(R.string.reconnect), Icons.Outlined.Sync,
+                        trailing = {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                InfoButton(stringResource(R.string.reconnect), stringResource(R.string.reconnect_p1))
+                                if (reconnecting) LoadingIndicator(Modifier.height(32.dp))
+                                else FilledTonalButton(onClick = { vm.reconnect() }, shapes = ButtonDefaults.shapes(), contentPadding = ButtonDefaults.ExtraSmallContentPadding, enabled = hasRoot) { Text(stringResource(R.string.reconnect)) }
+                            }
+                        },
+                    )
+                }
+            }
+
+            // ---- privilege ---------------------------------------------------------------------
+            "privilege" -> {
+                item {
+                    val context = LocalContext.current
+                    Row(Modifier.padding(start = SettingTextStart, end = 16.dp, top = 4.dp, bottom = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Tag(stringResource(s.privilege.labelRes), when (s.privilege) { PrivilegeLevel.PRIV_APP -> Palette.nr; PrivilegeLevel.ROOT -> Palette.lte; else -> Palette.textDim })
+                        Tag(
+                            if (s.permissionsGranted) stringResource(R.string.status_perm_ok) else stringResource(R.string.status_perm_missing),
+                            if (s.permissionsGranted) Palette.nr else Palette.poor,
+                            onClick = if (s.permissionsGranted) null else ({
+                                context.startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", context.packageName, null)))
+                            }),
                         )
-                    },
-                    onClick = { textDialog = "speed" },
-                    trailing = { InfoButton(stringResource(R.string.speed_server), stringResource(R.string.speed_server_p1), stringResource(R.string.speed_server_p2)) },
-                )
-                SettingRow(
-                    stringResource(R.string.gnb_bits), Icons.Outlined.Numbers,
-                    trailing = { InfoButton(stringResource(R.string.gnb_bits), stringResource(R.string.gnb_bits_p1), stringResource(R.string.gnb_bits_p2)) },
-                )
-                ChoiceChips(gnbChoices.map { it to "$it" }, gnbBits, { vm.setGnbBits(it) })
-            }
-        }
-
-        if (section == null || section == "display") item {
-            val context = LocalContext.current
-            Group(stringResource(R.string.group_display), Icons.Outlined.Palette, showTitle = section == null) {
-                val appearance by vm.appearance.collectAsStateWithLifecycle()
-                SettingHeading(stringResource(R.string.theme), Icons.Outlined.Palette)
-                BrightnessRow(appearance.mode) { vm.setThemeMode(it) }
-                AccentRow(appearance.seed, dark = isDarkFor(appearance.mode), onSelect = withSegmentHaptic { vm.setAccentSeed(it) })
-                TonalPreview()
-                SwitchRow(
-                    stringResource(R.string.pure_black), Icons.Outlined.DarkMode, appearance.pureBlack, { vm.setPureBlack(it) },
-                    subtitle = stringResource(R.string.pure_black_summary),
-                    enabled = appearance.mode != "light",
-                )
-                GroupDivider()
-                // Per-app locale (API 33+): setting it recreates the activity, so no state of our own.
-                val localeManager = context.getSystemService(LocaleManager::class.java)
-                val currentLang = localeManager.applicationLocales.let { if (it.isEmpty) "" else it[0].language }
-                SettingHeading(stringResource(R.string.language), Icons.Outlined.Translate)
-                ChoiceChips(
-                    listOf("" to stringResource(R.string.lang_system), "ja" to "日本語", "en" to "English"), currentLang,
-                    { localeManager.applicationLocales = if (it.isEmpty()) LocaleList.getEmptyLocaleList() else LocaleList.forLanguageTags(it) },
-                )
-                GroupDivider()
-                SettingHeading(stringResource(R.string.hud), Icons.Outlined.PictureInPictureAlt)
-                SwitchRow(
-                    stringResource(R.string.pip_auto), Icons.Outlined.Home, pipAuto && !overlayOn, { vm.setPipAuto(it) },
-                    subtitle = stringResource(R.string.pip_auto_summary), enabled = !overlayOn,
-                    info = { InfoButton(stringResource(R.string.pip_auto), stringResource(R.string.pip_auto_p1), stringResource(R.string.pip_auto_p2)) },
-                )
-                SwitchRow(
-                    stringResource(R.string.overlay), Icons.Outlined.Layers, overlayOn,
-                    { on ->
-                        if (on && !Settings.canDrawOverlays(context)) {
-                            vm.setOverlayEnabled(true)
-                            context.startActivity(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:${context.packageName}")))
-                        } else vm.setOverlayEnabled(on)
-                    },
-                    subtitle = stringResource(R.string.overlay_summary),
-                    info = { InfoButton(stringResource(R.string.overlay), stringResource(R.string.overlay_p1), stringResource(R.string.overlay_p2)) },
-                )
-                GroupDivider()
-                SettingHeading(stringResource(R.string.group_screen), Icons.Outlined.Smartphone)
-                SwitchRow(
-                    stringResource(R.string.keep_screen_on), Icons.Outlined.BrightnessHigh, keepScreenOn, { vm.setKeepScreenOn(it) },
-                    subtitle = stringResource(R.string.keep_screen_on_summary),
-                )
-            }
-        }
-
-        // ---- radio: RAT lock (priv-app) + connectivity toggles (root) ------------------------------
-        if (section == null || section == "radio") item {
-            val isPriv = s.privilege == PrivilegeLevel.PRIV_APP
-            val hasRoot = s.root.available == true
-            Group(stringResource(R.string.group_radio), Icons.Outlined.CellTower, showTitle = section == null) {
-                SettingHeading(stringResource(R.string.rat_lock), Icons.Outlined.CellTower) {
-                    InfoButton(stringResource(R.string.rat_lock), stringResource(R.string.rat_lock_p1), stringResource(R.string.rat_lock_p2))
-                }
-                val sub = when {
-                    !isPriv -> stringResource(R.string.rat_lock_needs_privapp)
-                    ratLockError != null -> ratLockError!!
-                    ratLock == null && ratLockRaw != null -> stringResource(R.string.rat_custom) + " · 0x" + java.lang.Long.toHexString(ratLockRaw!!)
-                    else -> null
-                }
-                sub?.let {
-                    Text(it, color = if (ratLockError != null) Palette.poor else Palette.textDim, style = MaterialTheme.typography.bodySmall,
-                        modifier = Modifier.padding(start = SettingTextStart, end = 16.dp, bottom = 6.dp))
-                }
-                ChoiceChips(ratModes.map { (mode, label) -> mode to stringResource(label) }, ratLock, { vm.setRatLock(it) }, enabled = isPriv)
-                GroupDivider()
-                SettingHeading(stringResource(R.string.connectivity), Icons.Outlined.SettingsEthernet)
-                val rootNote = if (!hasRoot) stringResource(R.string.needs_root) else null
-                SwitchRow(stringResource(R.string.wifi), Icons.Outlined.Wifi, wifiOn, { vm.setWifi(it) }, subtitle = rootNote, enabled = hasRoot)
-                SwitchRow(stringResource(R.string.airplane), Icons.Outlined.AirplanemodeActive, airplaneOn, { vm.setAirplane(it) }, enabled = hasRoot)
-                SettingRow(
-                    stringResource(R.string.reconnect), Icons.Outlined.Sync,
-                    trailing = {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            InfoButton(stringResource(R.string.reconnect), stringResource(R.string.reconnect_p1))
-                            if (reconnecting) LoadingIndicator(Modifier.height(32.dp))
-                            else FilledTonalButton(onClick = { vm.reconnect() }, shapes = ButtonDefaults.shapes(), contentPadding = ButtonDefaults.ExtraSmallContentPadding, enabled = hasRoot) { Text(stringResource(R.string.reconnect)) }
-                        }
-                    },
-                )
-            }
-        }
-
-        // ---- privilege ---------------------------------------------------------------------------
-        if (section == null || section == "privilege") item {
-            Group(stringResource(R.string.group_privilege), Icons.Outlined.AdminPanelSettings, showTitle = section == null) {
-                SwitchRow(
-                    stringResource(R.string.root_mode), Icons.Outlined.Terminal, s.root.enabled, { vm.setRootEnabled(it) },
-                    subtitle = stringResource(R.string.root_mode_summary), enabled = s.root.available == true,
-                    info = { InfoButton(stringResource(R.string.root_mode), stringResource(R.string.root_mode_p1), stringResource(R.string.root_mode_p2), stringResource(R.string.root_mode_p3)) },
-                )
-                SettingRow(
-                    stringResource(R.string.privapp_mode), Icons.Outlined.AdminPanelSettings,
-                    subtitle = {
-                        Column {
-                            Text(when (privApp) {
-                                PrivAppInstaller.State.ACTIVE -> stringResource(R.string.privapp_active)
-                                PrivAppInstaller.State.PENDING_REBOOT -> stringResource(R.string.privapp_pending_reboot)
-                                PrivAppInstaller.State.PENDING_REMOVAL -> stringResource(R.string.privapp_pending_removal)
-                                PrivAppInstaller.State.NOT_INSTALLED -> stringResource(R.string.privapp_inactive)
-                                null -> if (s.privilege == PrivilegeLevel.PRIV_APP) stringResource(R.string.privapp_active) else stringResource(R.string.privapp_inactive)
-                            }, color = if (privApp == PrivAppInstaller.State.ACTIVE) Palette.nr else Palette.textDim)
-                            privAppError?.let { Text(it, color = Palette.poor, fontFamily = Mono, fontSize = 11.sp) }
-                        }
-                    },
-                    trailing = { InfoButton(stringResource(R.string.privapp_mode), stringResource(R.string.privapp_mode_p1), stringResource(R.string.privapp_mode_p2), stringResource(R.string.privapp_mode_p3)) },
-                )
-                // Actions sit under the row rather than beside it: two buttons squeeze the status text
-                // into a column a few words wide.
-                if (privApp != null) UnderRow {
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        when (privApp) {
-                            PrivAppInstaller.State.NOT_INSTALLED ->
-                                FilledTonalButton(onClick = { confirm = "install" }, shapes = ButtonDefaults.shapes(), enabled = s.root.available == true) { Text(stringResource(R.string.privapp_enable)) }
-                            PrivAppInstaller.State.PENDING_REBOOT -> {
-                                FilledTonalButton(onClick = { confirm = "install" }, shapes = ButtonDefaults.shapes()) { Text(stringResource(R.string.privapp_regenerate)) }
-                                Button(onClick = { confirm = "reboot" }, shapes = ButtonDefaults.shapes()) { Text(stringResource(R.string.privapp_reboot)) }
-                            }
-                            PrivAppInstaller.State.PENDING_REMOVAL ->
-                                Button(onClick = { confirm = "reboot" }, shapes = ButtonDefaults.shapes()) { Text(stringResource(R.string.privapp_reboot)) }
-                            PrivAppInstaller.State.ACTIVE -> {
-                                FilledTonalButton(onClick = { confirm = "install" }, shapes = ButtonDefaults.shapes()) { Text(stringResource(R.string.privapp_regenerate)) }
-                                FilledTonalButton(onClick = { confirm = "remove" }, shapes = ButtonDefaults.shapes()) { Text(stringResource(R.string.privapp_remove)) }
-                            }
-                            null -> {}
-                        }
+                        Tag(when (s.root.available) { true -> "su"; false -> "su ✗"; null -> "su ?" }, if (s.root.available == true) Palette.nr else Palette.textDim)
                     }
                 }
-                SettingRow(stringResource(R.string.check_su), Icons.Outlined.Refresh, onClick = { vm.probeRoot() })
+                item {
+                    Column {
+                        SwitchRow(
+                            stringResource(R.string.root_mode), Icons.Outlined.Terminal, s.root.enabled, { vm.setRootEnabled(it) },
+                            subtitle = stringResource(R.string.root_mode_summary), enabled = s.root.available == true,
+                            info = { InfoButton(stringResource(R.string.root_mode), stringResource(R.string.root_mode_p1), stringResource(R.string.root_mode_p2), stringResource(R.string.root_mode_p3)) },
+                        )
+                        SettingRow(
+                            stringResource(R.string.privapp_mode), Icons.Outlined.AdminPanelSettings,
+                            subtitle = {
+                                Column {
+                                    Text(when (privApp) {
+                                        PrivAppInstaller.State.ACTIVE -> stringResource(R.string.privapp_active)
+                                        PrivAppInstaller.State.PENDING_REBOOT -> stringResource(R.string.privapp_pending_reboot)
+                                        PrivAppInstaller.State.PENDING_REMOVAL -> stringResource(R.string.privapp_pending_removal)
+                                        PrivAppInstaller.State.NOT_INSTALLED -> stringResource(R.string.privapp_inactive)
+                                        null -> if (s.privilege == PrivilegeLevel.PRIV_APP) stringResource(R.string.privapp_active) else stringResource(R.string.privapp_inactive)
+                                    }, color = if (privApp == PrivAppInstaller.State.ACTIVE) Palette.nr else Palette.textDim)
+                                    privAppError?.let { Text(it, color = Palette.poor, fontFamily = Mono, fontSize = 11.sp) }
+                                }
+                            },
+                            trailing = { InfoButton(stringResource(R.string.privapp_mode), stringResource(R.string.privapp_mode_p1), stringResource(R.string.privapp_mode_p2), stringResource(R.string.privapp_mode_p3)) },
+                        )
+                        // Actions sit under the row rather than beside it: two buttons squeeze the status text
+                        // into a column a few words wide.
+                        if (privApp != null) UnderRow {
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                when (privApp) {
+                                    PrivAppInstaller.State.NOT_INSTALLED ->
+                                        FilledTonalButton(onClick = { confirm = "install" }, shapes = ButtonDefaults.shapes(), enabled = s.root.available == true) { Text(stringResource(R.string.privapp_enable)) }
+                                    PrivAppInstaller.State.PENDING_REBOOT -> {
+                                        FilledTonalButton(onClick = { confirm = "install" }, shapes = ButtonDefaults.shapes()) { Text(stringResource(R.string.privapp_regenerate)) }
+                                        Button(onClick = { confirm = "reboot" }, shapes = ButtonDefaults.shapes()) { Text(stringResource(R.string.privapp_reboot)) }
+                                    }
+                                    PrivAppInstaller.State.PENDING_REMOVAL ->
+                                        Button(onClick = { confirm = "reboot" }, shapes = ButtonDefaults.shapes()) { Text(stringResource(R.string.privapp_reboot)) }
+                                    PrivAppInstaller.State.ACTIVE -> {
+                                        FilledTonalButton(onClick = { confirm = "install" }, shapes = ButtonDefaults.shapes()) { Text(stringResource(R.string.privapp_regenerate)) }
+                                        FilledTonalButton(onClick = { confirm = "remove" }, shapes = ButtonDefaults.shapes()) { Text(stringResource(R.string.privapp_remove)) }
+                                    }
+                                    null -> {}
+                                }
+                            }
+                        }
+                        SettingRow(stringResource(R.string.check_su), Icons.Outlined.Refresh, onClick = { vm.probeRoot() })
+                    }
+                }
             }
-        }
 
-        // ---- recording & storage -------------------------------------------------------------------
-        if (section == null || section == "record") item {
-            Group(stringResource(R.string.group_record), Icons.Outlined.Storage, showTitle = section == null) {
-                SettingHeading(stringResource(R.string.group_recording), Icons.Outlined.FiberManualRecord)
-                SwitchRow(
-                    stringResource(R.string.csv_log), Icons.Outlined.FiberManualRecord, recording, { vm.toggleRecording() },
-                    subtitle = if (recording) vm.logFile?.name ?: stringResource(R.string.csv_recording) else stringResource(R.string.csv_stopped),
-                    info = { InfoButton(stringResource(R.string.csv_log), stringResource(R.string.csv_log_p1), stringResource(R.string.csv_log_p2)) },
-                )
-                SettingRow(
-                    stringResource(R.string.gps), Icons.Outlined.MyLocation,
-                    subtitle = { Text(stringResource(R.string.gps_summary)) },
-                    trailing = { InfoButton(stringResource(R.string.gps), stringResource(R.string.gps_p1), stringResource(R.string.gps_p2)) },
-                )
-                ChoiceChips(
-                    listOf(true to stringResource(R.string.gps_always), false to stringResource(R.string.gps_off)),
-                    gpsEnabled,
-                    { vm.setGpsEnabled(it) },
-                )
-                GroupDivider()
-                SettingHeading(stringResource(R.string.more_snapshots), Icons.Outlined.PhotoLibrary)
-                SwitchRow(
-                    stringResource(R.string.snapshot_include_location), Icons.Outlined.Map, snapshotIncludeLocation, { vm.setSnapshotIncludeLocation(it) },
-                    subtitle = stringResource(R.string.snapshot_include_location_summary),
-                )
-                SwitchRow(
-                    stringResource(R.string.snapshot_save_gallery), Icons.Outlined.PhotoLibrary, snapshotSaveGallery, { vm.setSnapshotSaveGallery(it) },
-                    subtitle = stringResource(R.string.snapshot_save_gallery_summary),
-                )
-                GroupDivider()
-                SettingHeading(stringResource(R.string.group_storage), Icons.Outlined.Storage)
-                SettingRow(
-                    stringResource(R.string.clear_history), Icons.Outlined.DeleteSweep,
-                    subtitle = { Text("${s.history.size} samples · ${s.events.size} events", fontFamily = Mono) },
-                    trailing = { FilledTonalButton(onClick = { confirm = "clear" }, shapes = ButtonDefaults.shapes(), contentPadding = ButtonDefaults.ExtraSmallContentPadding) { Text(stringResource(R.string.clear)) } },
-                )
+            // ---- recording & storage -----------------------------------------------------------
+            "record" -> item {
+                Column {
+                    SettingHeading(stringResource(R.string.group_recording), Icons.Outlined.FiberManualRecord)
+                    SwitchRow(
+                        stringResource(R.string.csv_log), Icons.Outlined.FiberManualRecord, recording, { vm.toggleRecording() },
+                        subtitle = if (recording) vm.logFile?.name ?: stringResource(R.string.csv_recording) else stringResource(R.string.csv_stopped),
+                        info = { InfoButton(stringResource(R.string.csv_log), stringResource(R.string.csv_log_p1), stringResource(R.string.csv_log_p2)) },
+                    )
+                    SettingRow(
+                        stringResource(R.string.gps), Icons.Outlined.MyLocation,
+                        subtitle = { Text(stringResource(R.string.gps_summary)) },
+                        trailing = { InfoButton(stringResource(R.string.gps), stringResource(R.string.gps_p1), stringResource(R.string.gps_p2)) },
+                    )
+                    ChoiceChips(
+                        listOf(true to stringResource(R.string.gps_always), false to stringResource(R.string.gps_off)),
+                        gpsEnabled,
+                        { vm.setGpsEnabled(it) },
+                    )
+                    GroupDivider()
+                    SettingHeading(stringResource(R.string.more_snapshots), Icons.Outlined.PhotoLibrary)
+                    SwitchRow(
+                        stringResource(R.string.snapshot_include_location), Icons.Outlined.Map, snapshotIncludeLocation, { vm.setSnapshotIncludeLocation(it) },
+                        subtitle = stringResource(R.string.snapshot_include_location_summary),
+                    )
+                    SwitchRow(
+                        stringResource(R.string.snapshot_save_gallery), Icons.Outlined.PhotoLibrary, snapshotSaveGallery, { vm.setSnapshotSaveGallery(it) },
+                        subtitle = stringResource(R.string.snapshot_save_gallery_summary),
+                    )
+                    GroupDivider()
+                    SettingHeading(stringResource(R.string.group_storage), Icons.Outlined.Storage)
+                    SettingRow(
+                        stringResource(R.string.clear_history), Icons.Outlined.DeleteSweep,
+                        subtitle = { Text("${s.history.size} samples · ${s.events.size} events", fontFamily = Mono) },
+                        trailing = { FilledTonalButton(onClick = { confirm = "clear" }, shapes = ButtonDefaults.shapes(), contentPadding = ButtonDefaults.ExtraSmallContentPadding) { Text(stringResource(R.string.clear)) } },
+                    )
+                }
             }
         }
     }
@@ -577,14 +575,5 @@ private fun Swatch(selected: Boolean, fill: Color?, label: String, onClick: () -
             selected -> Icon(Icons.Rounded.Check, null, Modifier.size(20.dp), tint = if (fill != null) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onPrimaryContainer)
             fill == null -> Icon(Icons.Rounded.Wallpaper, null, Modifier.size(20.dp), tint = Palette.textDim)
         }
-    }
-}
-
-/** One settings group. On its own page the screen title names it; listed with others it gets a heading. */
-@Composable
-private fun Group(title: String, icon: ImageVector, showTitle: Boolean = true, content: @Composable () -> Unit) {
-    Column {
-        if (showTitle) SettingHeading(title, icon)
-        content()
     }
 }

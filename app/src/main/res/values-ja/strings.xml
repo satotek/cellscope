@@ -41,7 +41,6 @@
     <string name="speed_upload">上り</string>
     <string name="speed_share_csv">CSV で共有</string>
     <string name="speed_err_dns">DNS</string>
-    <string name="more_speed">速度測定</string>
 
     <string name="group_display">表示</string>
     <string name="pip_auto">ホームで PiP</string>
@@ -133,6 +132,7 @@
     <string name="tab_more">その他</string>
 
     <string name="more_setup">設定</string>
+    <string name="more_tools">ツール</string>
     <string name="more_raw">Raw</string>
     <string name="more_logs">ログ</string>
     <string name="more_snapshots">スナップショット</string>
