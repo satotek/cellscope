@@ -266,12 +266,42 @@ data class MarkRecord(
     val lon: Double? = null,
 )
 
-/** Snapshot of on-disk database usage and retention state for the storage settings screen. */
+/** One catalogued snapshot in `snapshots`; the PNG image remains on disk at [filePath]. */
+data class SnapshotRecord(
+    val id: Long = 0L,
+    val t: Long,
+    val filePath: String,
+    val lat: Double? = null,
+    val lon: Double? = null,
+    val subId: Int? = null,
+    val simLabel: String? = null,
+    val rat: String? = null,
+    val band: String? = null,
+    val pci: Int? = null,
+    val cellId: Long? = null,
+    val rsrp: Int? = null,
+    val sinr: Int? = null,
+    val servingSummary: String = "",
+    val sessionId: Long? = null,
+    val detailJson: String? = null,
+)
+
+/** Outcome of merging visited cells and sites into SQLite. */
+data class VisitMergeResult(
+    val cellsImported: Int = 0,
+    val cellsSkipped: Int = 0,
+    val sitesImported: Int = 0,
+    val sitesSkipped: Int = 0,
+)
+
+/** Snapshot of on-disk storage usage and retention state for the storage settings screen. */
 data class StorageUsage(
     val totalBytes: Long = 0L,
     val oldestSampleT: Long? = null,
     val sizeCapBytes: Long = RetentionPolicy.DEFAULT_SIZE_CAP_BYTES,
     val sessionsExceedCap: Boolean = false,
+    val dbBytes: Long = totalBytes,
+    val snapshotImagesBytes: Long = 0L,
 )
 
 internal fun escapeJson(s: String): String = buildString(s.length) {

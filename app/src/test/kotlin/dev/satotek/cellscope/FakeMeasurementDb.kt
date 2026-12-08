@@ -1,25 +1,39 @@
 package dev.satotek.cellscope
 
+import dev.satotek.cellscope.data.speed.SpeedResult
 import dev.satotek.cellscope.data.storage.EventRecord
 import dev.satotek.cellscope.data.storage.MeasurementDb
 import dev.satotek.cellscope.data.storage.RetentionPolicy
 import dev.satotek.cellscope.data.storage.SampleRecord
 import dev.satotek.cellscope.data.storage.SessionKind
 import dev.satotek.cellscope.data.storage.SessionRecord
+import dev.satotek.cellscope.data.storage.SnapshotRecord
+import dev.satotek.cellscope.data.storage.VisitMergeResult
+import dev.satotek.cellscope.data.visits.VisitedCell
+import dev.satotek.cellscope.data.visits.VisitedSite
 
 /** In-memory [MeasurementDb] matching [CellScopeDatabase] semantics for pure-JVM tests. */
 class FakeMeasurementDb(
     var bytesPerSample: Long = 256L,
+    var bytesPerStructuredRow: Long = 128L,
 ) : MeasurementDb {
     private var nextSampleId = 1L
     private var nextEventId = 1L
     private var nextSessionId = 1L
+    private var nextSnapshotId = 1L
 
     val samples = ArrayList<SampleRecord>()
     val events = ArrayList<EventRecord>()
     val sessions = ArrayList<SessionRecord>()
+    val speedTests = LinkedHashMap<Long, SpeedResult>()
+    val visitedCells = LinkedHashMap<String, VisitedCell>()
+    val visitedSites = LinkedHashMap<String, VisitedSite>()
+    val snapshots = LinkedHashMap<String, SnapshotRecord>()
+
     var batchInsertCount = 0; private set
     var reclaimSpaceCount = 0; private set
+    var visitUpsertCount = 0; private set
+    var noteUpdateCount = 0; private set
     var walOverheadBytes = 0L
 
     override fun insertBatch(samples: List<SampleRecord>, events: List<EventRecord>) {
@@ -101,6 +115,11 @@ class FakeMeasurementDb(
     override fun deleteSessions(ids: Collection<Long>) {
         val set = ids.toSet()
         sessions.removeAll { it.id in set }
+        for ((path, snap) in snapshots.entries.toList()) {
+            if (snap.sessionId != null && snap.sessionId in set) {
+                snapshots[path] = snap.copy(sessionId = null)
+            }
+        }
     }
 
     override fun pruneOlderThan(cutoffT: Long): Int {
@@ -119,7 +138,10 @@ class FakeMeasurementDb(
 
     override fun databaseSizeBytes(): Long = activeDataBytes() + walOverheadBytes
 
-    override fun activeDataBytes(): Long = samples.size * bytesPerSample
+    override fun activeDataBytes(): Long {
+        val structuredCount = speedTests.size + visitedCells.size + visitedSites.size + snapshots.size
+        return samples.size * bytesPerSample + structuredCount * bytesPerStructuredRow
+    }
 
     override fun oldestSampleTime(): Long? = samples.minOfOrNull { it.t }
 
@@ -159,6 +181,105 @@ class FakeMeasurementDb(
             consumer(unprotected.subList(idx, end))
             idx = end
         }
+    }
+
+    // ---- speed_tests ----------------------------------------------------------------------
+
+    override fun insertSpeedTest(result: SpeedResult): Boolean = insertSpeedTests(listOf(result)) > 0
+
+    override fun insertSpeedTests(results: List<SpeedResult>): Int {
+        var inserted = 0
+        for (r in results) {
+            if (!speedTests.containsKey(r.t)) {
+                speedTests[r.t] = r
+                inserted++
+            }
+        }
+        return inserted
+    }
+
+    override fun listSpeedTests(): List<SpeedResult> = speedTests.values.sortedByDescending { it.t }
+
+    override fun deleteSpeedTest(t: Long): Boolean = speedTests.remove(t) != null
+
+    // ---- visited_cells & visited_sites ----------------------------------------------------
+
+    override fun listVisitedCells(): List<VisitedCell> =
+        visitedCells.values.sortedByDescending { it.lastSeen }
+
+    override fun getVisitedCell(key: String): VisitedCell? = visitedCells[key]
+
+    override fun listVisitedSites(): List<VisitedSite> =
+        visitedSites.values.sortedByDescending { it.lastObservedAt }
+
+    override fun getVisitedSite(key: String): VisitedSite? = visitedSites[key]
+
+    override fun upsertVisitObservation(cell: VisitedCell, site: VisitedSite?) {
+        visitUpsertCount++
+        visitedCells[cell.key] = cell
+        if (site != null) visitedSites[site.key] = site
+    }
+
+    override fun updateVisitedCellNote(key: String, note: String, modifiedAt: Long): Boolean {
+        val existing = visitedCells[key] ?: return false
+        noteUpdateCount++
+        visitedCells[key] = existing.copy(note = note, modifiedAt = modifiedAt)
+        return true
+    }
+
+    override fun mergeVisitedData(cells: List<VisitedCell>, sites: List<VisitedSite>): VisitMergeResult {
+        var cellsImported = 0
+        var cellsSkipped = 0
+        var sitesImported = 0
+        var sitesSkipped = 0
+        for (incoming in cells) {
+            val existing = visitedCells[incoming.key]
+            if (existing == null) {
+                visitedCells[incoming.key] = incoming
+                cellsImported++
+            } else {
+                val merged = existing.merge(incoming)
+                if (merged == existing) cellsSkipped++ else {
+                    visitedCells[incoming.key] = merged
+                    cellsImported++
+                }
+            }
+        }
+        for (incoming in sites) {
+            val existing = visitedSites[incoming.key]
+            if (existing == null) {
+                visitedSites[incoming.key] = incoming
+                sitesImported++
+            } else {
+                val merged = existing.merge(incoming)
+                if (merged == existing) sitesSkipped++ else {
+                    visitedSites[incoming.key] = merged
+                    sitesImported++
+                }
+            }
+        }
+        return VisitMergeResult(cellsImported, cellsSkipped, sitesImported, sitesSkipped)
+    }
+
+    // ---- snapshots ------------------------------------------------------------------------
+
+    override fun insertSnapshotIfAbsent(snapshot: SnapshotRecord): Boolean {
+        if (snapshots.containsKey(snapshot.filePath)) return false
+        snapshots[snapshot.filePath] = snapshot.copy(id = nextSnapshotId++)
+        return true
+    }
+
+    override fun listSnapshots(): List<SnapshotRecord> =
+        snapshots.values.sortedWith(compareByDescending<SnapshotRecord> { it.t }.thenByDescending { it.id })
+
+    override fun getSnapshotByPath(filePath: String): SnapshotRecord? = snapshots[filePath]
+
+    override fun deleteSnapshotsByPaths(filePaths: Collection<String>): Int {
+        var removed = 0
+        for (path in filePaths) {
+            if (snapshots.remove(path) != null) removed++
+        }
+        return removed
     }
 
     private fun withCount(s: SessionRecord): SessionRecord {

@@ -1,8 +1,13 @@
 package dev.satotek.cellscope.data.storage
 
+import dev.satotek.cellscope.data.speed.SpeedResult
+import dev.satotek.cellscope.data.visits.VisitedCell
+import dev.satotek.cellscope.data.visits.VisitedSite
+
 /**
- * Storage contract behind [MeasurementRepository]. Kept Android-free so batching, retention,
- * session management, and replay loading can be unit-tested on the JVM without Robolectric.
+ * Storage contract behind [MeasurementRepository] and structured stores. Kept Android-free so
+ * batching, retention, session management, migration, backup, and replay loading can be
+ * unit-tested on the JVM without Robolectric.
  */
 interface MeasurementDb {
     /** Inserts [samples] (including their neighbours) and [events] atomically in one transaction. */
@@ -88,4 +93,61 @@ interface MeasurementDb {
      * so full-history backup export stays bounded in memory.
      */
     fun forEachUnprotectedSampleBatch(batchSize: Int = 500, consumer: (List<SampleRecord>) -> Unit)
+
+    // ---- speed_tests ----------------------------------------------------------------------
+
+    /** Inserts one speed-test result unless a row with the same timestamp [SpeedResult.t] exists. */
+    fun insertSpeedTest(result: SpeedResult): Boolean
+
+    /** Inserts multiple speed-test results atomically, ignoring duplicate timestamps. Returns inserted count. */
+    fun insertSpeedTests(results: List<SpeedResult>): Int
+
+    /** Lists all stored speed-test results ordered newest-first (`t DESC`). */
+    fun listSpeedTests(): List<SpeedResult>
+
+    /** Deletes the speed-test row at timestamp [t]. Returns true when a row was removed. */
+    fun deleteSpeedTest(t: Long): Boolean
+
+    // ---- visited_cells & visited_sites ----------------------------------------------------
+
+    /** Lists all visited cells ordered newest-first (`last_seen DESC`). */
+    fun listVisitedCells(): List<VisitedCell>
+
+    /** Returns a single visited cell by primary key, or null if absent. */
+    fun getVisitedCell(key: String): VisitedCell?
+
+    /** Lists all visited sites ordered newest-first (`last_observed_at DESC`). */
+    fun listVisitedSites(): List<VisitedSite>
+
+    /** Returns a single visited site by primary key, or null if absent. */
+    fun getVisitedSite(key: String): VisitedSite?
+
+    /**
+     * Atomically upserts one changed [cell] row and (when non-null) one changed [site] row
+     * without rewriting unaffected rows.
+     */
+    fun upsertVisitObservation(cell: VisitedCell, site: VisitedSite?)
+
+    /** Updates only the note and modification timestamp on a single visited cell row. */
+    fun updateVisitedCellNote(key: String, note: String, modifiedAt: Long): Boolean
+
+    /**
+     * Atomically merges incoming [cells] and [sites] into SQLite using [VisitedCell.merge] and
+     * [VisitedSite.merge], skipping rows that are already identical to the stored copy.
+     */
+    fun mergeVisitedData(cells: List<VisitedCell>, sites: List<VisitedSite>): VisitMergeResult
+
+    // ---- snapshots ------------------------------------------------------------------------
+
+    /** Inserts one snapshot catalogue entry unless [SnapshotRecord.filePath] already exists. */
+    fun insertSnapshotIfAbsent(snapshot: SnapshotRecord): Boolean
+
+    /** Lists all snapshot catalogue rows ordered newest-first (`t DESC, id DESC`). */
+    fun listSnapshots(): List<SnapshotRecord>
+
+    /** Returns a snapshot catalogue entry by its relative [filePath], or null if absent. */
+    fun getSnapshotByPath(filePath: String): SnapshotRecord?
+
+    /** Deletes snapshot catalogue entries matching [filePaths]. Returns removed row count. */
+    fun deleteSnapshotsByPaths(filePaths: Collection<String>): Int
 }

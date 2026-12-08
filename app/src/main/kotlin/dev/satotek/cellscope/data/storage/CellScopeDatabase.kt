@@ -7,12 +7,226 @@ import android.database.sqlite.SQLiteDatabase
 import android.database.sqlite.SQLiteOpenHelper
 import android.database.sqlite.SQLiteStatement
 import dev.satotek.cellscope.data.model.NbSample
+import dev.satotek.cellscope.data.speed.SpeedResult
+import dev.satotek.cellscope.data.visits.VisitedCell
+import dev.satotek.cellscope.data.visits.VisitedSite
 import java.io.File
 
 /**
+ * Pure-Kotlin DDL statements for [CellScopeDatabase], kept separate from [SQLiteOpenHelper] so
+ * schema creation and v1 -> v2 upgrade paths can be unit-tested on the JVM.
+ */
+object CellScopeSchema {
+    const val SCHEMA_VERSION = 2
+
+    val V1_STATEMENTS: List<String> = listOf(
+        """
+        CREATE TABLE samples (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            t INTEGER NOT NULL,
+            sub_id INTEGER,
+            slot INTEGER,
+            sim_label TEXT,
+            passive INTEGER NOT NULL DEFAULT 0,
+            rat TEXT NOT NULL,
+            override_type TEXT,
+            nr_state TEXT,
+            mcc TEXT,
+            mnc TEXT,
+            operator TEXT,
+            cell_id INTEGER,
+            site_id INTEGER,
+            sector_id INTEGER,
+            pci INTEGER,
+            tac INTEGER,
+            arfcn INTEGER,
+            band TEXT,
+            dl_mhz REAL,
+            bw_khz INTEGER,
+            rsrp INTEGER,
+            rsrq INTEGER,
+            sinr INTEGER,
+            cqi INTEGER,
+            ta INTEGER,
+            level INTEGER,
+            nr_rsrp INTEGER,
+            nr_rsrq INTEGER,
+            nr_sinr INTEGER,
+            nr_pci INTEGER,
+            cc_lte INTEGER NOT NULL DEFAULT 0,
+            cc_nr INTEGER NOT NULL DEFAULT 0,
+            rx_bps INTEGER,
+            tx_bps INTEGER,
+            rtt_ms REAL,
+            lat REAL,
+            lon REAL,
+            acc_m REAL
+        )
+        """.trimIndent(),
+        "CREATE INDEX idx_samples_t ON samples(t)",
+        "CREATE INDEX idx_samples_sub_t ON samples(sub_id, t)",
+        "CREATE INDEX idx_samples_site_id ON samples(site_id)",
+        """
+        CREATE TABLE neighbours (
+            sample_id INTEGER NOT NULL REFERENCES samples(id) ON DELETE CASCADE,
+            rat TEXT NOT NULL,
+            band TEXT,
+            pci INTEGER,
+            arfcn INTEGER,
+            rsrp INTEGER,
+            rsrq INTEGER,
+            sinr INTEGER
+        )
+        """.trimIndent(),
+        "CREATE INDEX idx_neighbours_sample_id ON neighbours(sample_id)",
+        """
+        CREATE TABLE events (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            t INTEGER NOT NULL,
+            sub_id INTEGER,
+            kind TEXT NOT NULL,
+            detail TEXT
+        )
+        """.trimIndent(),
+        "CREATE INDEX idx_events_t ON events(t)",
+        "CREATE INDEX idx_events_sub_t ON events(sub_id, t)",
+        """
+        CREATE TABLE sessions (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            start_t INTEGER NOT NULL,
+            end_t INTEGER,
+            kind TEXT NOT NULL,
+            name TEXT NOT NULL,
+            sub_id INTEGER
+        )
+        """.trimIndent(),
+        "CREATE INDEX idx_sessions_start_t ON sessions(start_t)",
+        """
+        CREATE TABLE marks (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            t INTEGER NOT NULL,
+            sub_id INTEGER,
+            label TEXT NOT NULL,
+            lat REAL,
+            lon REAL
+        )
+        """.trimIndent(),
+        "CREATE INDEX idx_marks_t ON marks(t)",
+    )
+
+    val V2_STATEMENTS: List<String> = listOf(
+        """
+        CREATE TABLE IF NOT EXISTS speed_tests (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            t INTEGER NOT NULL UNIQUE,
+            sub_id INTEGER,
+            sim_label TEXT,
+            dl_mbps REAL NOT NULL,
+            ul_mbps REAL NOT NULL,
+            min_rtt_ms REAL,
+            server TEXT NOT NULL,
+            via_cellular INTEGER NOT NULL DEFAULT 1,
+            rat TEXT NOT NULL,
+            band TEXT NOT NULL,
+            pci INTEGER,
+            cell_id INTEGER,
+            rsrp INTEGER,
+            sinr INTEGER,
+            lat REAL,
+            lon REAL
+        )
+        """.trimIndent(),
+        "CREATE INDEX IF NOT EXISTS idx_speed_tests_t ON speed_tests(t)",
+        """
+        CREATE TABLE IF NOT EXISTS visited_cells (
+            cell_key TEXT PRIMARY KEY,
+            plmn TEXT NOT NULL,
+            rat TEXT NOT NULL,
+            cell_id INTEGER NOT NULL,
+            band TEXT NOT NULL,
+            pci INTEGER,
+            arfcn INTEGER,
+            first_seen INTEGER NOT NULL,
+            last_seen INTEGER NOT NULL,
+            best_rsrp INTEGER,
+            visits INTEGER NOT NULL,
+            sim_labels TEXT NOT NULL,
+            note TEXT NOT NULL DEFAULT '',
+            modified_at INTEGER NOT NULL,
+            gnb_or_enb INTEGER,
+            sector_id INTEGER
+        )
+        """.trimIndent(),
+        "CREATE INDEX IF NOT EXISTS idx_visited_cells_last_seen ON visited_cells(last_seen)",
+        """
+        CREATE TABLE IF NOT EXISTS visited_sites (
+            site_key TEXT PRIMARY KEY,
+            plmn TEXT NOT NULL,
+            rat TEXT NOT NULL,
+            site_id INTEGER NOT NULL,
+            obs_count INTEGER NOT NULL,
+            sum_w REAL NOT NULL,
+            sum_w_lat REAL NOT NULL,
+            sum_w_lon REAL NOT NULL,
+            m2_lat REAL NOT NULL,
+            m2_lon REAL NOT NULL,
+            min_lat REAL NOT NULL,
+            max_lat REAL NOT NULL,
+            min_lon REAL NOT NULL,
+            max_lon REAL NOT NULL,
+            best_rsrp INTEGER NOT NULL,
+            best_rsrp_lat REAL NOT NULL,
+            best_rsrp_lon REAL NOT NULL,
+            first_observed_at INTEGER NOT NULL,
+            last_observed_at INTEGER NOT NULL,
+            last_obs_lat REAL NOT NULL,
+            last_obs_lon REAL NOT NULL,
+            ta_samples TEXT NOT NULL DEFAULT '[]'
+        )
+        """.trimIndent(),
+        "CREATE INDEX IF NOT EXISTS idx_visited_sites_last_observed ON visited_sites(last_observed_at)",
+        """
+        CREATE TABLE IF NOT EXISTS snapshots (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            t INTEGER NOT NULL,
+            file_path TEXT NOT NULL UNIQUE,
+            lat REAL,
+            lon REAL,
+            sub_id INTEGER,
+            sim_label TEXT,
+            rat TEXT,
+            band TEXT,
+            pci INTEGER,
+            cell_id INTEGER,
+            rsrp INTEGER,
+            sinr INTEGER,
+            serving_summary TEXT NOT NULL DEFAULT '',
+            session_id INTEGER REFERENCES sessions(id) ON DELETE SET NULL,
+            detail_json TEXT
+        )
+        """.trimIndent(),
+        "CREATE INDEX IF NOT EXISTS idx_snapshots_t ON snapshots(t)",
+        "CREATE INDEX IF NOT EXISTS idx_snapshots_session_id ON snapshots(session_id)",
+    )
+
+    fun createStatements(): List<String> = V1_STATEMENTS + V2_STATEMENTS
+
+    fun upgradeStatements(oldVersion: Int, newVersion: Int): List<String> {
+        val out = ArrayList<String>()
+        var v = oldVersion
+        if (v < 2 && newVersion >= 2) {
+            out.addAll(V2_STATEMENTS)
+            v = 2
+        }
+        return out
+    }
+}
+
+/**
  * Single SQLite database for all measurement history, neighbour observations, events, sessions,
- * and marks. Opened in WAL mode with foreign keys enabled so background writes do not block
- * UI queries and sample pruning cascades cleanly to `neighbours`.
+ * marks, speed tests, visited cells/sites, and snapshot metadata. Opened in WAL mode with foreign
+ * keys enabled so background writes do not block UI queries and sample pruning cascades cleanly to
+ * `neighbours`.
  */
 class CellScopeDatabase(context: Context, name: String = DB_NAME) :
     SQLiteOpenHelper(context.applicationContext, name, null, SCHEMA_VERSION), MeasurementDb {
@@ -28,120 +242,15 @@ class CellScopeDatabase(context: Context, name: String = DB_NAME) :
     }
 
     override fun onCreate(db: SQLiteDatabase) {
-        db.execSQL(
-            """
-            CREATE TABLE samples (
-                id INTEGER PRIMARY KEY AUTOINCREMENT,
-                t INTEGER NOT NULL,
-                sub_id INTEGER,
-                slot INTEGER,
-                sim_label TEXT,
-                passive INTEGER NOT NULL DEFAULT 0,
-                rat TEXT NOT NULL,
-                override_type TEXT,
-                nr_state TEXT,
-                mcc TEXT,
-                mnc TEXT,
-                operator TEXT,
-                cell_id INTEGER,
-                site_id INTEGER,
-                sector_id INTEGER,
-                pci INTEGER,
-                tac INTEGER,
-                arfcn INTEGER,
-                band TEXT,
-                dl_mhz REAL,
-                bw_khz INTEGER,
-                rsrp INTEGER,
-                rsrq INTEGER,
-                sinr INTEGER,
-                cqi INTEGER,
-                ta INTEGER,
-                level INTEGER,
-                nr_rsrp INTEGER,
-                nr_rsrq INTEGER,
-                nr_sinr INTEGER,
-                nr_pci INTEGER,
-                cc_lte INTEGER NOT NULL DEFAULT 0,
-                cc_nr INTEGER NOT NULL DEFAULT 0,
-                rx_bps INTEGER,
-                tx_bps INTEGER,
-                rtt_ms REAL,
-                lat REAL,
-                lon REAL,
-                acc_m REAL
-            )
-            """.trimIndent(),
-        )
-        db.execSQL("CREATE INDEX idx_samples_t ON samples(t)")
-        db.execSQL("CREATE INDEX idx_samples_sub_t ON samples(sub_id, t)")
-        db.execSQL("CREATE INDEX idx_samples_site_id ON samples(site_id)")
-
-        db.execSQL(
-            """
-            CREATE TABLE neighbours (
-                sample_id INTEGER NOT NULL REFERENCES samples(id) ON DELETE CASCADE,
-                rat TEXT NOT NULL,
-                band TEXT,
-                pci INTEGER,
-                arfcn INTEGER,
-                rsrp INTEGER,
-                rsrq INTEGER,
-                sinr INTEGER
-            )
-            """.trimIndent(),
-        )
-        db.execSQL("CREATE INDEX idx_neighbours_sample_id ON neighbours(sample_id)")
-
-        db.execSQL(
-            """
-            CREATE TABLE events (
-                id INTEGER PRIMARY KEY AUTOINCREMENT,
-                t INTEGER NOT NULL,
-                sub_id INTEGER,
-                kind TEXT NOT NULL,
-                detail TEXT
-            )
-            """.trimIndent(),
-        )
-        db.execSQL("CREATE INDEX idx_events_t ON events(t)")
-        db.execSQL("CREATE INDEX idx_events_sub_t ON events(sub_id, t)")
-
-        db.execSQL(
-            """
-            CREATE TABLE sessions (
-                id INTEGER PRIMARY KEY AUTOINCREMENT,
-                start_t INTEGER NOT NULL,
-                end_t INTEGER,
-                kind TEXT NOT NULL,
-                name TEXT NOT NULL,
-                sub_id INTEGER
-            )
-            """.trimIndent(),
-        )
-        db.execSQL("CREATE INDEX idx_sessions_start_t ON sessions(start_t)")
-
-        db.execSQL(
-            """
-            CREATE TABLE marks (
-                id INTEGER PRIMARY KEY AUTOINCREMENT,
-                t INTEGER NOT NULL,
-                sub_id INTEGER,
-                label TEXT NOT NULL,
-                lat REAL,
-                lon REAL
-            )
-            """.trimIndent(),
-        )
-        db.execSQL("CREATE INDEX idx_marks_t ON marks(t)")
+        for (sql in CellScopeSchema.createStatements()) {
+            db.execSQL(sql)
+        }
     }
 
     override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) {
-        // Sequential per-version migrations go here as the schema evolves.
-        @Suppress("UNUSED_VARIABLE")
-        var v = oldVersion
-        // Example for future version 2:
-        // if (v < 2) { ...; v = 2 }
+        for (sql in CellScopeSchema.upgradeStatements(oldVersion, newVersion)) {
+            db.execSQL(sql)
+        }
     }
 
     override fun insertBatch(samples: List<SampleRecord>, events: List<EventRecord>) {
@@ -663,6 +772,411 @@ class CellScopeDatabase(context: Context, name: String = DB_NAME) :
         }
     }
 
+    // ---- speed_tests ----------------------------------------------------------------------
+
+    override fun insertSpeedTest(result: SpeedResult): Boolean = insertSpeedTests(listOf(result)) > 0
+
+    override fun insertSpeedTests(results: List<SpeedResult>): Int {
+        if (results.isEmpty()) return 0
+        val db = writableDatabase
+        var inserted = 0
+        db.beginTransactionNonExclusive()
+        try {
+            for (r in results) {
+                val id = db.insertWithOnConflict("speed_tests", null, speedValues(r), SQLiteDatabase.CONFLICT_IGNORE)
+                if (id != -1L) inserted++
+            }
+            db.setTransactionSuccessful()
+            return inserted
+        } finally {
+            db.endTransaction()
+        }
+    }
+
+    override fun listSpeedTests(): List<SpeedResult> {
+        val out = ArrayList<SpeedResult>()
+        readableDatabase.rawQuery(
+            """
+            SELECT t, sub_id, sim_label, dl_mbps, ul_mbps, min_rtt_ms, server, via_cellular,
+                   rat, band, pci, cell_id, rsrp, sinr, lat, lon
+            FROM speed_tests
+            ORDER BY t DESC, id DESC
+            """.trimIndent(),
+            null,
+        ).use { c ->
+            while (c.moveToNext()) {
+                out.add(readSpeedRow(c))
+            }
+        }
+        return out
+    }
+
+    override fun deleteSpeedTest(t: Long): Boolean =
+        writableDatabase.delete("speed_tests", "t = ?", arrayOf(t.toString())) > 0
+
+    // ---- visited_cells & visited_sites ----------------------------------------------------
+
+    override fun listVisitedCells(): List<VisitedCell> = listVisitedCellsInternal(readableDatabase)
+
+    override fun getVisitedCell(key: String): VisitedCell? = getVisitedCellInternal(readableDatabase, key)
+
+    override fun listVisitedSites(): List<VisitedSite> = listVisitedSitesInternal(readableDatabase)
+
+    override fun getVisitedSite(key: String): VisitedSite? = getVisitedSiteInternal(readableDatabase, key)
+
+    override fun upsertVisitObservation(cell: VisitedCell, site: VisitedSite?) {
+        val db = writableDatabase
+        db.beginTransactionNonExclusive()
+        try {
+            db.insertWithOnConflict("visited_cells", null, visitedCellValues(cell), SQLiteDatabase.CONFLICT_REPLACE)
+            if (site != null) {
+                db.insertWithOnConflict("visited_sites", null, visitedSiteValues(site), SQLiteDatabase.CONFLICT_REPLACE)
+            }
+            db.setTransactionSuccessful()
+        } finally {
+            db.endTransaction()
+        }
+    }
+
+    override fun updateVisitedCellNote(key: String, note: String, modifiedAt: Long): Boolean {
+        val cv = ContentValues(2).apply {
+            put("note", note)
+            put("modified_at", modifiedAt)
+        }
+        return writableDatabase.update("visited_cells", cv, "cell_key = ?", arrayOf(key)) > 0
+    }
+
+    override fun mergeVisitedData(cells: List<VisitedCell>, sites: List<VisitedSite>): VisitMergeResult {
+        if (cells.isEmpty() && sites.isEmpty()) return VisitMergeResult()
+        val db = writableDatabase
+        var cellsImported = 0
+        var cellsSkipped = 0
+        var sitesImported = 0
+        var sitesSkipped = 0
+        db.beginTransactionNonExclusive()
+        try {
+            for (incoming in cells) {
+                val existing = getVisitedCellInternal(db, incoming.key)
+                if (existing == null) {
+                    db.insertWithOnConflict("visited_cells", null, visitedCellValues(incoming), SQLiteDatabase.CONFLICT_REPLACE)
+                    cellsImported++
+                } else {
+                    val merged = existing.merge(incoming)
+                    if (merged == existing) {
+                        cellsSkipped++
+                    } else {
+                        db.insertWithOnConflict("visited_cells", null, visitedCellValues(merged), SQLiteDatabase.CONFLICT_REPLACE)
+                        cellsImported++
+                    }
+                }
+            }
+            for (incoming in sites) {
+                val existing = getVisitedSiteInternal(db, incoming.key)
+                if (existing == null) {
+                    db.insertWithOnConflict("visited_sites", null, visitedSiteValues(incoming), SQLiteDatabase.CONFLICT_REPLACE)
+                    sitesImported++
+                } else {
+                    val merged = existing.merge(incoming)
+                    if (merged == existing) {
+                        sitesSkipped++
+                    } else {
+                        db.insertWithOnConflict("visited_sites", null, visitedSiteValues(merged), SQLiteDatabase.CONFLICT_REPLACE)
+                        sitesImported++
+                    }
+                }
+            }
+            db.setTransactionSuccessful()
+            return VisitMergeResult(
+                cellsImported = cellsImported,
+                cellsSkipped = cellsSkipped,
+                sitesImported = sitesImported,
+                sitesSkipped = sitesSkipped,
+            )
+        } finally {
+            db.endTransaction()
+        }
+    }
+
+    // ---- snapshots ------------------------------------------------------------------------
+
+    override fun insertSnapshotIfAbsent(snapshot: SnapshotRecord): Boolean {
+        val id = writableDatabase.insertWithOnConflict(
+            "snapshots",
+            null,
+            snapshotValues(snapshot),
+            SQLiteDatabase.CONFLICT_IGNORE,
+        )
+        return id != -1L
+    }
+
+    override fun listSnapshots(): List<SnapshotRecord> {
+        val out = ArrayList<SnapshotRecord>()
+        readableDatabase.rawQuery(
+            """
+            SELECT $SNAPSHOT_COLUMNS
+            FROM snapshots
+            ORDER BY t DESC, id DESC
+            """.trimIndent(),
+            null,
+        ).use { c ->
+            while (c.moveToNext()) {
+                out.add(readSnapshotRow(c))
+            }
+        }
+        return out
+    }
+
+    override fun getSnapshotByPath(filePath: String): SnapshotRecord? {
+        readableDatabase.rawQuery(
+            "SELECT $SNAPSHOT_COLUMNS FROM snapshots WHERE file_path = ? LIMIT 1",
+            arrayOf(filePath),
+        ).use { c ->
+            return if (c.moveToFirst()) readSnapshotRow(c) else null
+        }
+    }
+
+    override fun deleteSnapshotsByPaths(filePaths: Collection<String>): Int {
+        if (filePaths.isEmpty()) return 0
+        val db = writableDatabase
+        var removed = 0
+        db.beginTransactionNonExclusive()
+        try {
+            val stmt = db.compileStatement("DELETE FROM snapshots WHERE file_path = ?")
+            try {
+                for (path in filePaths) {
+                    stmt.clearBindings()
+                    stmt.bindString(1, path)
+                    removed += stmt.executeUpdateDelete()
+                }
+            } finally {
+                stmt.close()
+            }
+            db.setTransactionSuccessful()
+            return removed
+        } finally {
+            db.endTransaction()
+        }
+    }
+
+    private fun speedValues(r: SpeedResult): ContentValues = ContentValues(16).apply {
+        put("t", r.t)
+        putOptInt("sub_id", r.subId)
+        putOptString("sim_label", r.simLabel)
+        put("dl_mbps", r.dlMbps)
+        put("ul_mbps", r.ulMbps)
+        putOptDouble("min_rtt_ms", r.minRttMs)
+        put("server", r.server)
+        put("via_cellular", if (r.viaCellular) 1 else 0)
+        put("rat", r.rat)
+        put("band", r.band)
+        putOptInt("pci", r.pci)
+        putOptLong("cell_id", r.cellId)
+        putOptInt("rsrp", r.rsrp)
+        putOptInt("sinr", r.sinr)
+        putOptDouble("lat", r.lat)
+        putOptDouble("lon", r.lon)
+    }
+
+    private fun readSpeedRow(c: Cursor): SpeedResult = SpeedResult(
+        t = c.getLong(0),
+        subId = c.optInt(1),
+        simLabel = c.optString(2),
+        dlMbps = c.getDouble(3),
+        ulMbps = c.getDouble(4),
+        minRttMs = c.optDouble(5),
+        server = c.getString(6),
+        viaCellular = c.getInt(7) != 0,
+        rat = c.getString(8),
+        band = c.getString(9),
+        pci = c.optInt(10),
+        cellId = c.optLong(11),
+        rsrp = c.optInt(12),
+        sinr = c.optInt(13),
+        lat = c.optDouble(14),
+        lon = c.optDouble(15),
+    )
+
+    private fun visitedCellValues(e: VisitedCell): ContentValues = ContentValues(16).apply {
+        put("cell_key", e.key)
+        put("plmn", e.plmn)
+        put("rat", e.rat)
+        put("cell_id", e.cellId)
+        put("band", e.band)
+        putOptInt("pci", e.pci)
+        putOptInt("arfcn", e.arfcn)
+        put("first_seen", e.firstSeen)
+        put("last_seen", e.lastSeen)
+        putOptInt("best_rsrp", e.bestRsrp)
+        put("visits", e.visits)
+        put("sim_labels", StructuredDataCodecs.encodeStringSetJson(e.simLabels))
+        put("note", e.note)
+        put("modified_at", e.modifiedAt)
+        putOptLong("gnb_or_enb", e.gnbOrEnb)
+        putOptInt("sector_id", e.sectorId)
+    }
+
+    private fun listVisitedCellsInternal(db: SQLiteDatabase): List<VisitedCell> {
+        val out = ArrayList<VisitedCell>()
+        db.rawQuery(
+            "SELECT $VISITED_CELL_COLUMNS FROM visited_cells ORDER BY last_seen DESC",
+            null,
+        ).use { c ->
+            while (c.moveToNext()) out.add(readVisitedCellRow(c))
+        }
+        return out
+    }
+
+    private fun getVisitedCellInternal(db: SQLiteDatabase, key: String): VisitedCell? {
+        db.rawQuery(
+            "SELECT $VISITED_CELL_COLUMNS FROM visited_cells WHERE cell_key = ? LIMIT 1",
+            arrayOf(key),
+        ).use { c ->
+            return if (c.moveToFirst()) readVisitedCellRow(c) else null
+        }
+    }
+
+    private fun readVisitedCellRow(c: Cursor): VisitedCell = VisitedCell(
+        key = c.getString(0),
+        plmn = c.getString(1),
+        rat = c.getString(2),
+        cellId = c.getLong(3),
+        band = c.getString(4),
+        pci = c.optInt(5),
+        arfcn = c.optInt(6),
+        firstSeen = c.getLong(7),
+        lastSeen = c.getLong(8),
+        bestRsrp = c.optInt(9),
+        visits = c.getInt(10),
+        simLabels = StructuredDataCodecs.decodeStringSetJson(c.optString(11)),
+        note = c.optString(12) ?: "",
+        modifiedAt = c.getLong(13),
+        gnbOrEnb = c.optLong(14),
+        sectorId = c.optInt(15),
+    )
+
+    private fun visitedSiteValues(s: VisitedSite): ContentValues = ContentValues(22).apply {
+        put("site_key", s.key)
+        put("plmn", s.plmn)
+        put("rat", s.rat)
+        put("site_id", s.siteId)
+        put("obs_count", s.count)
+        put("sum_w", s.sumW)
+        put("sum_w_lat", s.sumWLat)
+        put("sum_w_lon", s.sumWLon)
+        put("m2_lat", s.m2Lat)
+        put("m2_lon", s.m2Lon)
+        put("min_lat", s.minLat)
+        put("max_lat", s.maxLat)
+        put("min_lon", s.minLon)
+        put("max_lon", s.maxLon)
+        put("best_rsrp", s.bestRsrp)
+        put("best_rsrp_lat", s.bestRsrpLat)
+        put("best_rsrp_lon", s.bestRsrpLon)
+        put("first_observed_at", s.firstObservedAt)
+        put("last_observed_at", s.lastObservedAt)
+        put("last_obs_lat", s.lastObsLat)
+        put("last_obs_lon", s.lastObsLon)
+        put("ta_samples", StructuredDataCodecs.encodeTaSamplesJson(s.taSamples))
+    }
+
+    private fun listVisitedSitesInternal(db: SQLiteDatabase): List<VisitedSite> {
+        val out = ArrayList<VisitedSite>()
+        db.rawQuery(
+            "SELECT $VISITED_SITE_COLUMNS FROM visited_sites ORDER BY last_observed_at DESC",
+            null,
+        ).use { c ->
+            while (c.moveToNext()) out.add(readVisitedSiteRow(c))
+        }
+        return out
+    }
+
+    private fun getVisitedSiteInternal(db: SQLiteDatabase, key: String): VisitedSite? {
+        db.rawQuery(
+            "SELECT $VISITED_SITE_COLUMNS FROM visited_sites WHERE site_key = ? LIMIT 1",
+            arrayOf(key),
+        ).use { c ->
+            return if (c.moveToFirst()) readVisitedSiteRow(c) else null
+        }
+    }
+
+    private fun readVisitedSiteRow(c: Cursor): VisitedSite = VisitedSite(
+        key = c.getString(0),
+        plmn = c.getString(1),
+        rat = c.getString(2),
+        siteId = c.getLong(3),
+        count = c.getInt(4),
+        sumW = c.getDouble(5),
+        sumWLat = c.getDouble(6),
+        sumWLon = c.getDouble(7),
+        m2Lat = c.getDouble(8),
+        m2Lon = c.getDouble(9),
+        minLat = c.getDouble(10),
+        maxLat = c.getDouble(11),
+        minLon = c.getDouble(12),
+        maxLon = c.getDouble(13),
+        bestRsrp = c.getInt(14),
+        bestRsrpLat = c.getDouble(15),
+        bestRsrpLon = c.getDouble(16),
+        firstObservedAt = c.getLong(17),
+        lastObservedAt = c.getLong(18),
+        lastObsLat = c.getDouble(19),
+        lastObsLon = c.getDouble(20),
+        taSamples = StructuredDataCodecs.decodeTaSamplesJson(c.optString(21)),
+    )
+
+    private fun snapshotValues(s: SnapshotRecord): ContentValues = ContentValues(15).apply {
+        put("t", s.t)
+        put("file_path", s.filePath)
+        putOptDouble("lat", s.lat)
+        putOptDouble("lon", s.lon)
+        putOptInt("sub_id", s.subId)
+        putOptString("sim_label", s.simLabel)
+        putOptString("rat", s.rat)
+        putOptString("band", s.band)
+        putOptInt("pci", s.pci)
+        putOptLong("cell_id", s.cellId)
+        putOptInt("rsrp", s.rsrp)
+        putOptInt("sinr", s.sinr)
+        put("serving_summary", s.servingSummary)
+        putOptLong("session_id", s.sessionId)
+        putOptString("detail_json", s.detailJson)
+    }
+
+    private fun readSnapshotRow(c: Cursor): SnapshotRecord = SnapshotRecord(
+        id = c.getLong(0),
+        t = c.getLong(1),
+        filePath = c.getString(2),
+        lat = c.optDouble(3),
+        lon = c.optDouble(4),
+        subId = c.optInt(5),
+        simLabel = c.optString(6),
+        rat = c.optString(7),
+        band = c.optString(8),
+        pci = c.optInt(9),
+        cellId = c.optLong(10),
+        rsrp = c.optInt(11),
+        sinr = c.optInt(12),
+        servingSummary = c.optString(13) ?: "",
+        sessionId = c.optLong(14),
+        detailJson = c.optString(15),
+    )
+
+    private fun ContentValues.putOptInt(key: String, v: Int?) {
+        if (v != null) put(key, v) else putNull(key)
+    }
+
+    private fun ContentValues.putOptLong(key: String, v: Long?) {
+        if (v != null) put(key, v) else putNull(key)
+    }
+
+    private fun ContentValues.putOptDouble(key: String, v: Double?) {
+        if (v != null && v.isFinite()) put(key, v) else putNull(key)
+    }
+
+    private fun ContentValues.putOptString(key: String, v: String?) {
+        if (v != null) put(key, v) else putNull(key)
+    }
+
     private fun loadNeighboursByIds(db: SQLiteDatabase, ids: List<Long>): Map<Long, List<NbSample>> {
         if (ids.isEmpty()) return emptyMap()
         val placeholders = ids.joinToString(",") { "?" }
@@ -789,7 +1303,20 @@ class CellScopeDatabase(context: Context, name: String = DB_NAME) :
 
     companion object {
         const val DB_NAME = "cellscope.db"
-        const val SCHEMA_VERSION = 1
+        const val SCHEMA_VERSION = CellScopeSchema.SCHEMA_VERSION
+
+        private const val VISITED_CELL_COLUMNS =
+            "cell_key, plmn, rat, cell_id, band, pci, arfcn, first_seen, last_seen, best_rsrp, " +
+                "visits, sim_labels, note, modified_at, gnb_or_enb, sector_id"
+
+        private const val VISITED_SITE_COLUMNS =
+            "site_key, plmn, rat, site_id, obs_count, sum_w, sum_w_lat, sum_w_lon, m2_lat, m2_lon, " +
+                "min_lat, max_lat, min_lon, max_lon, best_rsrp, best_rsrp_lat, best_rsrp_lon, " +
+                "first_observed_at, last_observed_at, last_obs_lat, last_obs_lon, ta_samples"
+
+        private const val SNAPSHOT_COLUMNS =
+            "id, t, file_path, lat, lon, sub_id, sim_label, rat, band, pci, cell_id, rsrp, sinr, " +
+                "serving_summary, session_id, detail_json"
 
         private const val SAMPLE_COLUMNS =
             "s.id, s.t, s.sub_id, s.slot, s.sim_label, s.passive, s.rat, s.override_type, s.nr_state, " +
