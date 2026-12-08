@@ -215,6 +215,11 @@
     <string name="delete_all">Delete all</string>
     <string name="deleted">Deleted</string>
     <string name="undo">Undo</string>
+    <string name="select_all">Select all</string>
+    <plurals name="selected_count">
+        <item quantity="one">%d selected</item>
+        <item quantity="other">%d selected</item>
+    </plurals>
 
     <string name="copy">Copy</string>
     <string name="theme">Theme</string>

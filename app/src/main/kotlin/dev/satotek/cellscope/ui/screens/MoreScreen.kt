@@ -46,6 +46,13 @@ import androidx.compose.material.icons.outlined.Backup
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
+import androidx.compose.ui.res.pluralStringResource
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.material.icons.outlined.Close
+import androidx.compose.material.icons.outlined.SelectAll
+import androidx.compose.material.icons.filled.CheckCircle
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -413,6 +420,8 @@ private fun LogsPane(onOpen: (File) -> Unit) {
         totalBytes = files.sumOf { it.length() + jsonlOf(it).length() },
         deletes = deletes,
         deleteAllTitle = stringResource(R.string.confirm_delete_log_title),
+        onOpen = onOpen,
+        onShare = { shareFiles(context, it, "text/csv") },
         headerAction = {
             TextButton(onClick = { importLauncher.launch(arrayOf("text/*", "application/json", "application/octet-stream")) }) {
                 Icon(Icons.Outlined.FileOpen, null, Modifier.size(18.dp))
@@ -420,7 +429,7 @@ private fun LogsPane(onOpen: (File) -> Unit) {
                 Text(stringResource(R.string.import_log))
             }
         },
-    ) { f ->
+    ) { f, selected, clickable ->
         val kind = if (jsonlOf(f).isFile) "jsonl" else csvOnly
         ListItem(
             headlineContent = { Text(f.name, fontFamily = Mono, fontSize = 13.sp) },
@@ -430,16 +439,14 @@ private fun LogsPane(onOpen: (File) -> Unit) {
                     fontFamily = Mono, style = MaterialTheme.typography.bodySmall, color = Palette.textDim,
                 )
             },
+            leadingContent = if (selected) ({ SelectedMark() }) else null,
             trailingContent = {
                 IconButton(onClick = { shareCsv(context, f) }) {
                     Icon(Icons.Outlined.Share, stringResource(R.string.share), tint = Palette.textDim)
                 }
             },
-            modifier = Modifier.combinedClickable(
-                onClick = { onOpen(f) },
-                onLongClick = { deletes.stage(f) },
-            ),
-            colors = ListItemDefaults.colors(containerColor = Palette.surface),
+            modifier = clickable,
+            colors = ListItemDefaults.colors(containerColor = rowColor(selected)),
         )
     }
 }
@@ -611,13 +618,22 @@ private fun SnapshotsPane() {
     val deletes = rememberPendingDeletes(delete = SnapshotWriter::delete, onDone = { gen++ })
     val files = all.filter { it.absolutePath !in deletes.hidden }
     val fmtT = remember { SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.US) }
+    val copy: (File) -> Unit = { f ->
+        val message = runCatching { SnapshotWriter.copyImage(context, f) }.fold(
+            { resources.getString(R.string.snapshot_copied) },
+            { resources.getString(R.string.snapshot_copy_failed) },
+        )
+        android.widget.Toast.makeText(context, message, android.widget.Toast.LENGTH_SHORT).show()
+    }
 
     FileListScaffold(
         files = files,
         totalBytes = files.sumOf { it.length() + SnapshotWriter.jsonFile(it).length() },
         deletes = deletes,
         deleteAllTitle = stringResource(R.string.confirm_delete_snapshot_title),
-    ) { f ->
+        onOpen = { f -> SnapshotWriter.share(context, f) },
+        onShare = { shareFiles(context, it, "image/png") },
+    ) { f, selected, clickable ->
         val meta = remember(f) { snapshotMeta(f, fmtT) }
         val thumb = remember(f) { decodeThumb(f) }
         ListItem(
@@ -626,24 +642,21 @@ private fun SnapshotsPane() {
                 Text(meta.summary, fontFamily = Mono, style = MaterialTheme.typography.bodySmall, color = Palette.textDim)
             },
             leadingContent = {
-                if (thumb != null) {
-                    Image(
-                        thumb.asImageBitmap(),
-                        null,
-                        Modifier.size(56.dp).clip(RoundedCornerShape(8.dp)),
-                        contentScale = ContentScale.Crop,
-                    )
+                Box(contentAlignment = Alignment.Center) {
+                    if (thumb != null) {
+                        Image(
+                            thumb.asImageBitmap(),
+                            null,
+                            Modifier.size(56.dp).clip(RoundedCornerShape(8.dp)),
+                            contentScale = ContentScale.Crop,
+                        )
+                    }
+                    if (selected) SelectedMark()
                 }
             },
             trailingContent = {
                 Row {
-                    IconButton(onClick = {
-                        val message = runCatching { SnapshotWriter.copyImage(context, f) }.fold(
-                            { resources.getString(R.string.snapshot_copied) },
-                            { resources.getString(R.string.snapshot_copy_failed) },
-                        )
-                        android.widget.Toast.makeText(context, message, android.widget.Toast.LENGTH_SHORT).show()
-                    }) {
+                    IconButton(onClick = { copy(f) }) {
                         Icon(Icons.Outlined.ContentCopy, stringResource(R.string.snapshot_copy_image), tint = Palette.textDim)
                     }
                     IconButton(onClick = { SnapshotWriter.shareJson(context, f) }) {
@@ -651,11 +664,8 @@ private fun SnapshotsPane() {
                     }
                 }
             },
-            modifier = Modifier.combinedClickable(
-                onClick = { SnapshotWriter.share(context, f) },
-                onLongClick = { deletes.stage(f) },
-            ),
-            colors = ListItemDefaults.colors(containerColor = Palette.surface),
+            modifier = clickable,
+            colors = ListItemDefaults.colors(containerColor = rowColor(selected)),
         )
     }
 }
@@ -684,6 +694,18 @@ private class PendingDeletes(
             } else if (f.absolutePath in hidden) {
                 commit(f)
             }
+        }
+    }
+
+    /** Several files behind one snackbar, so undo brings the whole selection back at once. */
+    fun stageAll(fs: List<File>) {
+        val paths = fs.map { it.absolutePath }.filter { it !in hidden }
+        if (paths.isEmpty()) return
+        hidden += paths
+        scope.launch {
+            val r = snackbar.showSnackbar(deletedMsg, undoLabel, duration = SnackbarDuration.Short)
+            if (r == SnackbarResult.ActionPerformed) hidden -= paths.toSet()
+            else paths.filter { it in hidden }.forEach { commit(File(it)) }
         }
     }
 
@@ -718,14 +740,39 @@ private fun FileListScaffold(
     totalBytes: Long,
     deletes: PendingDeletes,
     deleteAllTitle: String,
+    onOpen: (File) -> Unit,
+    onShare: (List<File>) -> Unit,
     headerAction: @Composable () -> Unit = {},
-    row: @Composable (File) -> Unit,
+    row: @Composable (file: File, selected: Boolean, clickable: Modifier) -> Unit,
 ) {
     var confirmAll by remember { mutableStateOf(false) }
+    // Long-press starts a selection, as in Photos or Files; a tap then adds or removes a row
+    // instead of opening it, and Back leaves the selection rather than the page.
+    val selection = remember { mutableStateListOf<String>() }
+    LaunchedEffect(files) { selection.retainAll(files.map { it.absolutePath }.toSet()) }
+    val selecting = selection.isNotEmpty()
+    val haptic = LocalHapticFeedback.current
+    fun toggle(f: File) { if (!selection.remove(f.absolutePath)) selection += f.absolutePath }
+    BackHandler(enabled = selecting) { selection.clear() }
     Box(Modifier.fillMaxSize()) {
         LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(16.dp)) {
             item {
-                Row(
+                if (selecting) Row(
+                    Modifier.fillMaxWidth().padding(bottom = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    val chosen = files.filter { it.absolutePath in selection }
+                    IconButton(onClick = { selection.clear() }) { Icon(Icons.Outlined.Close, stringResource(R.string.close)) }
+                    Text(pluralStringResource(R.plurals.selected_count, chosen.size, chosen.size), style = MaterialTheme.typography.titleSmall,
+                        color = Palette.text, modifier = Modifier.weight(1f))
+                    IconButton(onClick = { selection.clear(); selection += files.map { it.absolutePath } }) {
+                        Icon(Icons.Outlined.SelectAll, stringResource(R.string.select_all))
+                    }
+                    IconButton(onClick = { onShare(chosen) }) { Icon(Icons.Outlined.Share, stringResource(R.string.share)) }
+                    IconButton(onClick = { deletes.stageAll(chosen); selection.clear() }) {
+                        Icon(Icons.Outlined.Delete, stringResource(R.string.delete), tint = Palette.poor)
+                    }
+                } else Row(
                     Modifier.fillMaxWidth().padding(bottom = 8.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.SpaceBetween,
@@ -748,7 +795,12 @@ private fun FileListScaffold(
                     Panel(padding = 0.dp) {
                         files.forEachIndexed { i, f ->
                             key(f.absolutePath) {
-                                SwipeToDelete(onDelete = { deletes.stage(f) }) { row(f) }
+                                val selected = f.absolutePath in selection
+                                val clickable = Modifier.combinedClickable(
+                                    onClick = { if (selecting) toggle(f) else onOpen(f) },
+                                    onLongClick = { haptic.performHapticFeedback(HapticFeedbackType.LongPress); toggle(f) },
+                                )
+                                SwipeToDelete(onDelete = { deletes.stage(f) }) { row(f, selected, clickable) }
                                 if (i != files.lastIndex) HorizontalDivider(color = Palette.outline)
                             }
                         }
@@ -773,6 +825,27 @@ private fun FileListScaffold(
             dismissButton = { TextButton(onClick = { confirmAll = false }) { Text(stringResource(R.string.cancel)) } },
         )
     }
+}
+
+@Composable
+private fun rowColor(selected: Boolean) = if (selected) MaterialTheme.colorScheme.secondaryContainer else Palette.surface
+
+@Composable
+private fun SelectedMark() =
+    Icon(Icons.Filled.CheckCircle, null, Modifier.size(28.dp), tint = MaterialTheme.colorScheme.primary)
+
+/** Sends several files in one share sheet; one file still goes out as a plain single send. */
+private fun shareFiles(context: android.content.Context, files: List<File>, mime: String) {
+    if (files.isEmpty()) return
+    val uris = ArrayList(files.map { FileProvider.getUriForFile(context, FILE_AUTHORITY, it) })
+    val send = if (uris.size == 1) Intent(Intent.ACTION_SEND).putExtra(Intent.EXTRA_STREAM, uris[0])
+        else Intent(Intent.ACTION_SEND_MULTIPLE).putParcelableArrayListExtra(Intent.EXTRA_STREAM, uris)
+    send.type = mime
+    send.clipData = android.content.ClipData.newUri(context.contentResolver, files[0].name, uris[0]).apply {
+        uris.drop(1).forEach { addItem(android.content.ClipData.Item(it)) }
+    }
+    send.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+    context.startActivity(Intent.createChooser(send, context.getString(R.string.share)))
 }
 
 /** End-to-start swipe reveals a red bin; the row itself is opaque so it covers the background while at rest. */

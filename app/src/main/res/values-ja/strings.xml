@@ -199,6 +199,11 @@
     <string name="delete_all">すべて削除</string>
     <string name="deleted">削除しました</string>
     <string name="undo">元に戻す</string>
+    <string name="select_all">すべて選択</string>
+    <plurals name="selected_count">
+        <item quantity="one">%d 件選択</item>
+        <item quantity="other">%d 件選択</item>
+    </plurals>
 
     <string name="copy">コピー</string>
     <string name="theme">テーマ</string>
