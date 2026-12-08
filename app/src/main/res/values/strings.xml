@@ -287,6 +287,9 @@
     <string name="snapshot_copied">Image copied</string>
     <string name="snapshot_copy_failed">Could not copy image</string>
     <string name="tab_map">Map</string>
+    <string name="map_altitude">Altitude</string>
+    <string name="map_speed">Speed</string>
+    <string name="map_accuracy">Accuracy</string>
     <string name="map_sites">Sites (%1$d)</string>
     <string name="tab_communication">Traffic</string>
     <string name="communication_live">Live</string>

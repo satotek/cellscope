@@ -59,6 +59,9 @@ class MainViewModel(private val dependencies: AppDependencies) : ViewModel() {
     private val visitedStore = dependencies.visits
     val visitedCells = visitedStore.entries
     val visitedSites = visitedStore.sites
+
+    val placeName = dependencies.places.name
+    fun resolvePlace(lat: Double, lon: Double) = dependencies.places.update(lat, lon)
     val visitStoreFailed = visitedStore.failed
     private val visitSamples = Channel<Snapshot>(Channel.CONFLATED)
     fun reloadVisitedCells() = viewModelScope.launch { visitedStore.reload() }
@@ -336,7 +339,7 @@ class MainViewModel(private val dependencies: AppDependencies) : ViewModel() {
             _snapshotState.value = SnapshotState.Capturing
             val includeLocation = _snapshotIncludeLocation.value
             val saveToGallery = _snapshotSaveGallery.value
-            val snap = _state.value.let { if (includeLocation) it else it.copy(location = null, locationAccuracyM = null) }
+            val snap = _state.value.let { if (includeLocation) it else it.copy(location = null, locationAccuracyM = null, locationAltitudeM = null, locationSpeedMps = null) }
             val takenAt = System.currentTimeMillis()
             val map = if (includeLocation) {
                 withTimeoutOrNull(5_000) {
@@ -718,7 +721,7 @@ class MainViewModel(private val dependencies: AppDependencies) : ViewModel() {
             if (repo.hasPermissions()) startLocation()
         } else {
             locationSource.stop()
-            _state.update { it.copy(location = null, locationAccuracyM = null) }
+            _state.update { it.copy(location = null, locationAccuracyM = null, locationAltitudeM = null, locationSpeedMps = null) }
         }
     }
 
@@ -759,7 +762,8 @@ class MainViewModel(private val dependencies: AppDependencies) : ViewModel() {
 
     private fun startLocation() {
         locationSource.start { location ->
-            _state.update { it.copy(location = location.coordinates, locationAccuracyM = location.accuracyM) }
+            _state.update { it.copy(location = location.coordinates, locationAccuracyM = location.accuracyM,
+                locationAltitudeM = location.altitudeM, locationSpeedMps = location.speedMps) }
         }
     }
 

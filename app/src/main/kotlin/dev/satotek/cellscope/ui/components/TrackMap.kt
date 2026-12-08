@@ -72,6 +72,12 @@ import org.maplibre.android.maps.MapView
 import org.maplibre.android.maps.Style
 import org.maplibre.android.style.expressions.Expression
 import org.maplibre.android.style.layers.CircleLayer
+import org.maplibre.android.style.layers.FillLayer
+import org.maplibre.geojson.Feature
+import org.maplibre.geojson.FeatureCollection
+import org.maplibre.geojson.Point
+import org.maplibre.geojson.Polygon
+import dev.satotek.cellscope.data.visits.SiteLocationEstimator
 import org.maplibre.android.style.layers.LineLayer
 import org.maplibre.android.style.layers.Property
 import org.maplibre.android.style.layers.PropertyFactory
@@ -82,6 +88,9 @@ private const val SRC_TRACK = "cellscope-track-src"
 private const val SRC_EVENTS = "cellscope-events-src"
 private const val SRC_LIVE = "cellscope-live-src"
 private const val SRC_SELECTED = "cellscope-selected-src"
+private const val SRC_ACCURACY = "cellscope-accuracy-src"
+private const val LAYER_ACCURACY_FILL = "cellscope-accuracy-fill"
+private const val LAYER_ACCURACY_LINE = "cellscope-accuracy-line"
 
 private const val LAYER_TRACK_CASING = "cellscope-track-casing"
 private const val LAYER_TRACK_LINE = "cellscope-track-line"
@@ -115,6 +124,10 @@ fun TrackMap(
     panWithOneFinger: Boolean = false,
     /** Height of anything the caller floats over the map's top edge, so the map's own buttons clear it. */
     topInset: Dp = 0.dp,
+    /** Current fix and its accuracy in metres, drawn as a circle under the track. */
+    accuracy: Triple<Double, Double, Float>? = null,
+    /** Open centred on the newest point instead of the whole track: right for "where am I now" screens. */
+    startFollowing: Boolean = false,
     onExpand: (() -> Unit)? = null,
 ) {
     val context = LocalContext.current
@@ -137,13 +150,15 @@ fun TrackMap(
 
     val trackGeo = remember(points) { TrackGeoJson.trackLines(points) }
     val eventsGeo = remember(points, events) { TrackGeoJson.eventPoints(points, events) }
+    val accuracyGeo = remember(accuracy) { accuracyCircle(accuracy) }
+    val latestAccuracyGeo = rememberUpdatedState(accuracyGeo)
     val liveGeo = remember(points, live) { TrackGeoJson.singlePoint(if (live) points.lastOrNull() else null) }
     val selectedGeo = remember(points, selectedT) {
         val hit = selectedT?.takeIf { points.isNotEmpty() }?.let { points[TrackGeoJson.nearestIndex(points, it)] }
         TrackGeoJson.singlePoint(hit)
     }
 
-    var cameraMode by remember(resetKey) { mutableStateOf(CameraMode.FIT) }
+    var cameraMode by remember(resetKey) { mutableStateOf(if (startFollowing && live) CameraMode.FOLLOW else CameraMode.FIT) }
     LaunchedEffect(live) {
         if (!live && cameraMode == CameraMode.FOLLOW) cameraMode = CameraMode.FIT
     }
@@ -301,6 +316,7 @@ fun TrackMap(
             installOverlayLayers(
                 style = style,
                 trackGeo = latestTrackGeo.value,
+                accuracyGeo = latestAccuracyGeo.value,
                 eventsGeo = latestEventsGeo.value,
                 liveGeo = latestLiveGeo.value,
                 selectedGeo = latestSelectedGeo.value,
@@ -312,9 +328,10 @@ fun TrackMap(
     }
 
     // Update GeoJSON sources in place as live points, events, or selection change without reloading the style.
-    LaunchedEffect(loadedStyle, trackGeo, eventsGeo, liveGeo, selectedGeo) {
+    LaunchedEffect(loadedStyle, trackGeo, eventsGeo, liveGeo, selectedGeo, accuracyGeo) {
         val style = loadedStyle ?: return@LaunchedEffect
         if (!style.isFullyLoaded) return@LaunchedEffect
+        style.getSourceAs<GeoJsonSource>(SRC_ACCURACY)?.setGeoJson(accuracyGeo)
         style.getSourceAs<GeoJsonSource>(SRC_TRACK)?.setGeoJson(trackGeo)
         style.getSourceAs<GeoJsonSource>(SRC_EVENTS)?.setGeoJson(eventsGeo)
         style.getSourceAs<GeoJsonSource>(SRC_LIVE)?.setGeoJson(liveGeo)
@@ -329,13 +346,17 @@ fun TrackMap(
         style.getLayerAs<LineLayer>(LAYER_TRACK_CASING)?.setProperties(PropertyFactory.lineColor(colours.casing))
         style.getLayerAs<LineLayer>(LAYER_TRACK_LINE)?.setProperties(PropertyFactory.lineColor(trackColorExpression(thresholds, colours)))
         style.getLayerAs<CircleLayer>(LAYER_LIVE)?.setProperties(PropertyFactory.circleColor(colours.accent))
+        style.getLayerAs<FillLayer>(LAYER_ACCURACY_FILL)?.setProperties(PropertyFactory.fillColor(colours.accent))
+        style.getLayerAs<LineLayer>(LAYER_ACCURACY_LINE)?.setProperties(PropertyFactory.lineColor(colours.accent))
         style.getLayerAs<CircleLayer>(LAYER_SELECTED)?.setProperties(PropertyFactory.circleStrokeColor(colours.accent))
     }
 
     // Position the camera once the map has a real viewport size, and keep fitting or following until user gesture.
-    LaunchedEffect(mapRef, points, cameraMode, resetKey, viewSize) {
+    LaunchedEffect(mapRef, points, cameraMode, resetKey, viewSize, topInset) {
         val map = mapRef ?: return@LaunchedEffect
         if (viewSize.width <= 0 || viewSize.height <= 0 || points.isEmpty()) return@LaunchedEffect
+        // Centre and fit within the part of the map not covered by the caller's overlay.
+        map.moveCamera(CameraUpdateFactory.paddingTo(0.0, (topInset.value * density).toDouble(), 0.0, 0.0))
         when (cameraMode) {
             CameraMode.FIT -> fitCameraToTrack(map, points, (24 * density).toInt())
             CameraMode.FOLLOW -> {
@@ -442,17 +463,33 @@ private fun trackColorExpression(thresholds: SignalThresholds, colours: TrackCol
 private fun installOverlayLayers(
     style: Style,
     trackGeo: org.maplibre.geojson.FeatureCollection,
+    accuracyGeo: org.maplibre.geojson.FeatureCollection,
     eventsGeo: org.maplibre.geojson.FeatureCollection,
     liveGeo: org.maplibre.geojson.FeatureCollection,
     selectedGeo: org.maplibre.geojson.FeatureCollection,
     thresholds: SignalThresholds,
     colours: TrackColours,
 ) {
+    style.addSource(GeoJsonSource(SRC_ACCURACY, accuracyGeo))
     style.addSource(GeoJsonSource(SRC_TRACK, trackGeo))
     style.addSource(GeoJsonSource(SRC_EVENTS, eventsGeo))
     style.addSource(GeoJsonSource(SRC_LIVE, liveGeo))
     style.addSource(GeoJsonSource(SRC_SELECTED, selectedGeo))
 
+    // Under the track: the circle says how far off the dot may be, it is not the thing being read.
+    style.addLayer(
+        FillLayer(LAYER_ACCURACY_FILL, SRC_ACCURACY).withProperties(
+            PropertyFactory.fillColor(colours.accent),
+            PropertyFactory.fillOpacity(0.14f),
+        ),
+    )
+    style.addLayer(
+        LineLayer(LAYER_ACCURACY_LINE, SRC_ACCURACY).withProperties(
+            PropertyFactory.lineColor(colours.accent),
+            PropertyFactory.lineOpacity(0.55f),
+            PropertyFactory.lineWidth(1.2f),
+        ),
+    )
     style.addLayer(
         LineLayer(LAYER_TRACK_CASING, SRC_TRACK).withProperties(
             PropertyFactory.lineColor(colours.casing),
@@ -493,6 +530,13 @@ private fun installOverlayLayers(
             PropertyFactory.circleStrokeColor(colours.accent),
         ),
     )
+}
+
+private fun accuracyCircle(accuracy: Triple<Double, Double, Float>?): FeatureCollection {
+    val (lat, lon, radius) = accuracy ?: return FeatureCollection.fromFeatures(emptyList())
+    if (radius <= 0f) return FeatureCollection.fromFeatures(emptyList())
+    val ring = SiteLocationEstimator.circlePolygon(lat, lon, radius.toDouble()).map { (pLat, pLon) -> Point.fromLngLat(pLon, pLat) }
+    return FeatureCollection.fromFeature(Feature.fromGeometry(Polygon.fromLngLats(listOf(ring))))
 }
 
 private fun fitCameraToTrack(map: MapLibreMap, points: List<TrackPoint>, padPx: Int) {

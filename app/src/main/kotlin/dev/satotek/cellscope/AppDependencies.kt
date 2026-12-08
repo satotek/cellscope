@@ -9,6 +9,7 @@ import dev.satotek.cellscope.data.telephony.SimSummaryMonitor
 import dev.satotek.cellscope.data.telephony.TelephonyRepository
 import dev.satotek.cellscope.data.visits.VisitedCellsStore
 import dev.satotek.cellscope.data.location.LocationRepository
+import dev.satotek.cellscope.data.location.PlaceNameResolver
 import dev.satotek.cellscope.data.settings.SettingsStore
 import dev.satotek.cellscope.data.update.UpdateRepository
 
@@ -24,6 +25,7 @@ class AppDependencies(context: Context) {
 
     val settings = SettingsStore(app)
     val location = LocationRepository(app)
+    val places = PlaceNameResolver(app)
     val updates = UpdateRepository(app)
     val updateInstaller = dev.satotek.cellscope.data.update.UpdateInstaller(app)
 

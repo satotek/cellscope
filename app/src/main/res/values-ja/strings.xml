@@ -271,6 +271,9 @@
     <string name="snapshot_copied">画像をコピーしました</string>
     <string name="snapshot_copy_failed">画像をコピーできませんでした</string>
     <string name="tab_map">マップ</string>
+    <string name="map_altitude">高度</string>
+    <string name="map_speed">速度</string>
+    <string name="map_accuracy">精度</string>
     <string name="map_sites">基地局（%1$d）</string>
     <string name="tab_communication">通信</string>
     <string name="communication_live">現在の通信</string>

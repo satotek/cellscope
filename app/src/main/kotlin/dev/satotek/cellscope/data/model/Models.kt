@@ -169,6 +169,8 @@ data class Snapshot(
     val updateCount: Long = 0L,
     val location: Pair<Double, Double>? = null,
     val locationAccuracyM: Float? = null,
+    val locationAltitudeM: Double? = null,
+    val locationSpeedMps: Float? = null,
     /** Subscription currently being observed. Null until the active-SIM list has been read. */
     val sim: SimInfo? = null,
     val sims: List<SimInfo> = emptyList(),

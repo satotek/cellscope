@@ -20,6 +20,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -42,7 +43,7 @@ import dev.satotek.cellscope.data.replay.Track
 import dev.satotek.cellscope.data.visits.SiteSummaries
 import dev.satotek.cellscope.ui.components.Panel
 import dev.satotek.cellscope.ui.components.TrackMap
-import dev.satotek.cellscope.ui.snapshot.formatLocation
+import java.util.Locale
 import dev.satotek.cellscope.ui.theme.Mono
 import dev.satotek.cellscope.ui.theme.Palette
 
@@ -71,6 +72,9 @@ fun MapScreen(vm: MainViewModel, s: Snapshot) {
     val visited by vm.visitedCells.collectAsStateWithLifecycle()
     val rawSites by vm.visitedSites.collectAsStateWithLifecycle()
     val gnbBits by vm.gnbBits.collectAsStateWithLifecycle()
+    val placeName by vm.placeName.collectAsStateWithLifecycle()
+    // Only while this screen is composed, so the geocoder is never asked in the background.
+    LaunchedEffect(s.location) { s.location?.let { (lat, lon) -> vm.resolvePlace(lat, lon) } }
     val estimated = remember(visited, rawSites, gnbBits) { SiteSummaries.build(visited, rawSites, gnbBits).filter { it.estimate != null } }
 
     Box(Modifier.fillMaxSize()) {
@@ -81,9 +85,11 @@ fun MapScreen(vm: MainViewModel, s: Snapshot) {
             live = true,
             panWithOneFinger = true,
             topInset = overlayHeight,
+            startFollowing = true,
+            accuracy = s.location?.let { (lat, lon) -> s.locationAccuracyM?.let { Triple(lat, lon, it) } },
         )
         Column(Modifier.fillMaxWidth().padding(12.dp).onSizeChanged { overlayHeight = with(density) { it.height.toDp() } }) {
-            HeaderCard(s)
+            HeaderCard(s, placeName)
             Spacer(Modifier.height(8.dp))
             Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 MapWindows.forEach { m ->
@@ -117,23 +123,19 @@ private fun overlayChipColors() = androidx.compose.material3.FilterChipDefaults.
 )
 
 @Composable
-private fun HeaderCard(s: Snapshot) {
+private fun HeaderCard(s: Snapshot, placeName: String?) {
     val c = s.serving
     Panel(padding = 14.dp) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
+                placeName?.let {
+                    Text(it, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, color = Palette.text,
+                        maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
                 Text(
-                    listOfNotNull(
-                        s.network.operatorName.takeIf { it != "—" },
-                        c?.let { it.rat.name.replace("NR", "5G NR") },
-                        c?.bandLabel?.takeIf { it != "—" },
-                        c?.pci?.let { "PCI $it" },
-                    ).joinToString(" · ").ifEmpty { "—" },
-                    style = MaterialTheme.typography.titleSmall, color = Palette.text,
-                    maxLines = 1, overflow = TextOverflow.Ellipsis,
+                    s.location?.let { (lat, lon) -> String.format(Locale.US, "%.6f°, %.6f°", lat, lon) } ?: "—",
+                    fontFamily = Mono, style = MaterialTheme.typography.bodySmall, color = Palette.textDim,
                 )
-                Text(formatLocation(s.location, s.locationAccuracyM), fontFamily = Mono,
-                    style = MaterialTheme.typography.bodySmall, color = Palette.textDim)
             }
             Spacer(Modifier.width(12.dp))
             val rsrp = c?.rsrp
@@ -141,5 +143,32 @@ private fun HeaderCard(s: Snapshot) {
                 style = MaterialTheme.typography.headlineMedium, color = Palette.rsrp(rsrp))
             Text(" dBm", style = MaterialTheme.typography.bodySmall, color = Palette.textDim)
         }
+        val fix = listOfNotNull(
+            s.locationAltitudeM?.let { stringResource(R.string.map_altitude) to String.format(Locale.US, "%.0f m", it) },
+            s.locationSpeedMps?.let { stringResource(R.string.map_speed) to String.format(Locale.US, "%.0f km/h", it * 3.6f) },
+            s.locationAccuracyM?.let { stringResource(R.string.map_accuracy) to String.format(Locale.US, "±%.0f m", it) },
+        )
+        if (fix.isNotEmpty()) {
+            Spacer(Modifier.height(10.dp))
+            Row(Modifier.fillMaxWidth()) {
+                fix.forEach { (label, value) ->
+                    Column(Modifier.weight(1f)) {
+                        Text(label, style = MaterialTheme.typography.labelSmall, color = Palette.textDim)
+                        Text(value, fontFamily = Mono, style = MaterialTheme.typography.titleSmall, color = Palette.text)
+                    }
+                }
+            }
+        }
+        Spacer(Modifier.height(8.dp))
+        Text(
+            listOfNotNull(
+                s.network.operatorName.takeIf { it != "—" },
+                c?.let { it.rat.name.replace("NR", "5G NR") },
+                c?.bandLabel?.takeIf { it != "—" },
+                c?.pci?.let { "PCI $it" },
+            ).joinToString(" · ").ifEmpty { "—" },
+            style = MaterialTheme.typography.bodySmall, color = Palette.textDim,
+            maxLines = 1, overflow = TextOverflow.Ellipsis,
+        )
     }
 }

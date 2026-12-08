@@ -7,7 +7,12 @@ import android.location.Location
 import android.location.LocationListener
 import android.location.LocationManager
 
-data class LocationReading(val coordinates: Pair<Double, Double>, val accuracyM: Float?)
+data class LocationReading(
+    val coordinates: Pair<Double, Double>,
+    val accuracyM: Float?,
+    val altitudeM: Double? = null,
+    val speedMps: Float? = null,
+)
 
 class LocationRepository(context: Context) {
     private val app = context.applicationContext
@@ -20,6 +25,8 @@ class LocationRepository(context: Context) {
         fun deliver(location: Location) = onLocation(LocationReading(
             location.latitude to location.longitude,
             if (location.hasAccuracy()) location.accuracy else null,
+            if (location.hasAltitude()) location.altitude else null,
+            if (location.hasSpeed()) location.speed else null,
         ))
         val next = LocationListener { deliver(it) }
         listener = next
