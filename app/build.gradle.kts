@@ -137,4 +137,5 @@ dependencies {
     implementation(libs.androidx.compose.icons.extended)
     debugImplementation(libs.androidx.compose.ui.tooling)
     implementation(libs.okhttp)
+    implementation(libs.material.color.utilities)
 }
