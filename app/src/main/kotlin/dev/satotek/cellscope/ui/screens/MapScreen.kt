@@ -351,79 +351,49 @@ fun MapScreen(vm: MainViewModel, s: Snapshot) {
         ) {
             HeaderCard(s, placeName, servingSiteDistanceM)
             Spacer(Modifier.height(8.dp))
+            // The period chips get the full width; the map's own actions live in the right-hand stack.
             Row(
-                Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
+                Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                Row(
-                    Modifier
-                        .weight(1f)
-                        .horizontalScroll(rememberScrollState()),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    MapWindows.forEach { m ->
-                        val label = if (m == 60) {
-                            stringResource(R.string.map_period_1h)
-                        } else {
-                            stringResource(R.string.signal_minutes, m)
-                        }
-                        FilterChip(
-                            selected = periodKind == PERIOD_MIN && minutes == m,
-                            onClick = {
-                                periodKind = PERIOD_MIN
-                                minutes = m
-                                selectedT = null
-                            },
-                            label = { Text(label) },
-                            colors = overlayChipColors(),
-                        )
+                MapWindows.forEach { m ->
+                    val label = if (m == 60) {
+                        stringResource(R.string.map_period_1h)
+                    } else {
+                        stringResource(R.string.signal_minutes, m)
                     }
                     FilterChip(
-                        selected = periodKind == PERIOD_TODAY,
+                        selected = periodKind == PERIOD_MIN && minutes == m,
                         onClick = {
-                            periodKind = PERIOD_TODAY
+                            periodKind = PERIOD_MIN
+                            minutes = m
                             selectedT = null
                         },
-                        label = { Text(stringResource(R.string.map_period_today)) },
-                        colors = overlayChipColors(),
-                    )
-                    val sessionChipLabel = if (periodKind == PERIOD_SESSION && pickedSessionName.isNotBlank()) {
-                        pickedSessionName
-                    } else {
-                        stringResource(R.string.map_period_session)
-                    }
-                    FilterChip(
-                        selected = periodKind == PERIOD_SESSION,
-                        onClick = { showSessionSheet = true },
-                        leadingIcon = { Icon(Icons.Outlined.History, null, Modifier.size(16.dp)) },
-                        label = { Text(sessionChipLabel, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                        label = { Text(label) },
                         colors = overlayChipColors(),
                     )
                 }
-                FilledTonalIconButton(
-                    onClick = { showLayersSheet = true },
-                    modifier = Modifier.size(38.dp),
-                    colors = IconButtonDefaults.filledTonalIconButtonColors(
-                        containerColor = if (showSites || metric != TrackMetric.RSRP) {
-                            MaterialTheme.colorScheme.secondaryContainer
-                        } else {
-                            MaterialTheme.colorScheme.surfaceContainerHigh
-                        },
-                    ),
-                ) {
-                    Icon(Icons.Outlined.Layers, stringResource(R.string.map_layers), Modifier.size(20.dp))
+                FilterChip(
+                    selected = periodKind == PERIOD_TODAY,
+                    onClick = {
+                        periodKind = PERIOD_TODAY
+                        selectedT = null
+                    },
+                    label = { Text(stringResource(R.string.map_period_today)) },
+                    colors = overlayChipColors(),
+                )
+                val sessionChipLabel = if (periodKind == PERIOD_SESSION && pickedSessionName.isNotBlank()) {
+                    pickedSessionName
+                } else {
+                    stringResource(R.string.map_period_session)
                 }
-                FilledTonalIconButton(
-                    onClick = shareMap,
-                    enabled = !sharing,
-                    modifier = Modifier.size(38.dp),
-                    colors = IconButtonDefaults.filledTonalIconButtonColors(
-                        containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
-                    ),
-                ) {
-                    Icon(Icons.Outlined.Share, stringResource(R.string.map_share), Modifier.size(19.dp))
-                }
+                FilterChip(
+                    selected = periodKind == PERIOD_SESSION,
+                    onClick = { showSessionSheet = true },
+                    leadingIcon = { Icon(Icons.Outlined.History, null, Modifier.size(16.dp)) },
+                    label = { Text(sessionChipLabel, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                    colors = overlayChipColors(),
+                )
             }
             if (loadingRange) {
                 Spacer(Modifier.height(8.dp))
@@ -445,6 +415,39 @@ fun MapScreen(vm: MainViewModel, s: Snapshot) {
                         color = Palette.textDim,
                     )
                 }
+            }
+        }
+
+        // Under the map's follow button (TrackMap puts it at topInset + 6dp, 36dp tall), so the
+        // map actions read as one column down the right edge, the usual place in map apps.
+        Column(
+            Modifier
+                .align(Alignment.TopEnd)
+                .padding(top = overlayHeight + 50.dp, end = 6.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            FilledTonalIconButton(
+                onClick = { showLayersSheet = true },
+                modifier = Modifier.size(36.dp),
+                colors = IconButtonDefaults.filledTonalIconButtonColors(
+                    containerColor = if (showSites || metric != TrackMetric.RSRP) {
+                        MaterialTheme.colorScheme.secondaryContainer
+                    } else {
+                        MaterialTheme.colorScheme.surfaceContainerHigh
+                    },
+                ),
+            ) {
+                Icon(Icons.Outlined.Layers, stringResource(R.string.map_layers), Modifier.size(20.dp))
+            }
+            FilledTonalIconButton(
+                onClick = shareMap,
+                enabled = !sharing,
+                modifier = Modifier.size(36.dp),
+                colors = IconButtonDefaults.filledTonalIconButtonColors(
+                    containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                ),
+            ) {
+                Icon(Icons.Outlined.Share, stringResource(R.string.map_share), Modifier.size(19.dp))
             }
         }
 
