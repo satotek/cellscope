@@ -99,9 +99,8 @@
     <string name="session_recording_p1">計測データは常にデータベースへ保存されます。記録を開始するとセッション範囲に印が付き、保存期間や容量上限による自動削除から保護されます。</string>
     <string name="session_recording_p2">ログ画面から CSV / JSONL / GPX に書き出せます。</string>
     <string name="session_start_title">記録を開始</string>
-    <string name="session_retroactive_desc">直近の計測データをさかのぼってセッションに含めるか選べます。</string>
+    <string name="session_retroactive_desc">どこから記録するかを選べます。過去の時点を選ぶと、そこからの計測もセッションに入ります。</string>
     <string name="session_retroactive_now">今から</string>
-    <string name="session_retroactive_min">直近 %1$d 分を含める</string>
     <string name="session_start_confirm">開始</string>
     <string name="session_save_recent">直近を保存</string>
     <string name="session_save_recent_summary">直近 5〜60 分をセッションとして保存します。</string>

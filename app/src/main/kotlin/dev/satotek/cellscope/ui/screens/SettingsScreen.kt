@@ -527,10 +527,12 @@ fun SettingsScreen(vm: MainViewModel, s: Snapshot, section: String) {
                     )
                     if (showStartDialog) {
                         StartRecordingDialog(
+                            alwaysRecord = alwaysRecord,
+                            loadPreview = vm::previewFrom,
                             onDismiss = { showStartDialog = false },
-                            onStart = { retro ->
+                            onStart = { startAt ->
                                 showStartDialog = false
-                                runWithNotifPrompt { vm.startRecording(retro) }
+                                runWithNotifPrompt { vm.startRecordingFrom(startAt) }
                             },
                         )
                     }

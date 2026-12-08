@@ -145,11 +145,11 @@ fun CellScopeRoot(
     val haptics = LocalHapticFeedback.current
     var showStartRecordingDialog by remember { mutableStateOf(false) }
     var showSaveRecentDialog by remember { mutableStateOf(false) }
-    var pendingStartRetroMinutes by remember { mutableStateOf<Int?>(null) }
+    var pendingStartAt by remember { mutableStateOf<Long?>(null) }
     val notifPermLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { _ ->
-        pendingStartRetroMinutes?.let { retro ->
-            pendingStartRetroMinutes = null
-            vm.startRecording(retro)
+        pendingStartAt?.let { startAt ->
+            pendingStartAt = null
+            vm.startRecordingFrom(startAt)
         }
         vm.onNotificationPermissionChanged()
     }
@@ -315,16 +315,19 @@ fun CellScopeRoot(
                         }
                     }
                     if (showStartRecordingDialog) {
+                        val alwaysRecord by vm.alwaysRecord.collectAsStateWithLifecycle()
                         StartRecordingDialog(
+                            alwaysRecord = alwaysRecord,
+                            loadPreview = vm::previewFrom,
                             onDismiss = { showStartRecordingDialog = false },
-                            onStart = { retro ->
+                            onStart = { startAt ->
                                 showStartRecordingDialog = false
                                 haptics.performHapticFeedback(HapticFeedbackType.ToggleOn)
                                 if (context.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED) {
-                                    vm.startRecording(retro)
+                                    vm.startRecordingFrom(startAt)
                                 } else {
                                     // Start recording even if denied so background FGS still degrades gracefully.
-                                    pendingStartRetroMinutes = retro
+                                    pendingStartAt = startAt
                                     notifPermLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
                                 }
                             },

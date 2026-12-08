@@ -109,9 +109,8 @@
     <string name="session_recording_p1">Measurements are written to the database continuously. Recording marks a session range so it stays protected from automatic cleanup.</string>
     <string name="session_recording_p2">Export any session to CSV, JSONL, or GPX from Logs.</string>
     <string name="session_start_title">Start recording</string>
-    <string name="session_retroactive_desc">Choose whether to include recent measurements in this session.</string>
+    <string name="session_retroactive_desc">Choose where the session starts. Picking a past time includes what was already measured.</string>
     <string name="session_retroactive_now">From now</string>
-    <string name="session_retroactive_min">Last %1$d min</string>
     <string name="session_start_confirm">Start</string>
     <string name="session_save_recent">Save recent</string>
     <string name="session_save_recent_summary">Save the last 5–60 minutes as a session.</string>

@@ -891,15 +891,18 @@ class MainViewModel(private val dependencies: AppDependencies) : ViewModel() {
     private val _recordingStartedAtMs = MutableStateFlow<Long?>(null)
     val recordingStartedAtMs: StateFlow<Long?> = _recordingStartedAtMs
 
-    fun startRecording(retroactiveMinutes: Int = 0): Boolean {
+    fun startRecording(retroactiveMinutes: Int = 0): Boolean =
+        startRecordingFrom(System.currentTimeMillis() - retroactiveMinutes.coerceAtLeast(0) * 60_000L)
+
+    /** Starts a session whose range begins at [startAt]; a past time pulls earlier samples into it. */
+    fun startRecordingFrom(startAt: Long): Boolean {
         if (_recordingFlow.value) return true
         val now = System.currentTimeMillis()
-        val startAt = now - retroactiveMinutes.coerceAtLeast(0) * 60_000L
         _recordingFlow.value = true
         _recordingStartedAtMs.value = startAt
         // Open the write gate before draining in-memory history so subsequent ticks queue directly.
         storage.setRecordingPending(true)
-        val (backfillSamples, backfillEvents) = if (retroactiveMinutes > 0) {
+        val (backfillSamples, backfillEvents) = if (startAt < now) {
             HistoryStore.takeUnpersistedInRange(startAt, now)
         } else {
             emptyList<SampleRecord>() to emptyList()
@@ -907,8 +910,7 @@ class MainViewModel(private val dependencies: AppDependencies) : ViewModel() {
         reconcileForegroundService()
         viewModelScope.launch {
             storage.startRecording(
-                retroactiveMinutes = retroactiveMinutes,
-                startAtMs = startAt,
+                startAtMs = startAt.coerceAtMost(now),
                 backfillSamples = backfillSamples,
                 backfillEvents = backfillEvents,
             )
