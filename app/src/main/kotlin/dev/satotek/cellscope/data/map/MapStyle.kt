@@ -74,14 +74,17 @@ data class MapPalette(
                 isDark -> lerp(bg, scheme.outlineVariant, 0.55f)
                 else -> lerp(bg, scheme.outlineVariant, 0.60f)
             }
+            // Dark roads are tuned against outlineVariant/outline rather than the surface ramp: the
+            // surface tones sit within a few percent of the ground, so streets vanished on black.
+            // They stay greyer than the saturated drive track, which is what has to stand out.
             val roadPath = when {
-                isPureBlack -> lerp(Color.Black, scheme.surfaceContainerHigh, 0.55f)
-                isDark -> lerp(bg, scheme.surfaceContainerHigh, 0.60f)
+                isPureBlack -> lerp(Color.Black, scheme.outlineVariant, 0.60f)
+                isDark -> lerp(bg, scheme.outlineVariant, 0.65f)
                 else -> lerp(bg, scheme.outlineVariant, 0.55f)
             }
             val roadMinor = when {
-                isPureBlack -> lerp(Color.Black, scheme.surfaceContainerHigh, 0.82f)
-                isDark -> scheme.surfaceContainerHigh
+                isPureBlack -> lerp(Color.Black, scheme.outlineVariant, 0.85f)
+                isDark -> lerp(bg, scheme.outlineVariant, 0.90f)
                 else -> scheme.surface
             }
             val roadMinorCasing = when {
@@ -90,8 +93,7 @@ data class MapPalette(
                 else -> lerp(bg, scheme.outlineVariant, 0.70f)
             }
             val roadMajor = when {
-                isPureBlack -> scheme.surfaceContainerHigh
-                isDark -> scheme.surfaceContainerHighest
+                isDark -> lerp(scheme.outlineVariant, scheme.outline, 0.30f)
                 else -> scheme.surface
             }
             val roadMajorCasing = when {
@@ -100,8 +102,7 @@ data class MapPalette(
                 else -> lerp(scheme.outlineVariant, scheme.outline, 0.40f)
             }
             val roadMotorway = when {
-                isPureBlack -> lerp(scheme.surfaceContainerHigh, scheme.primaryContainer, 0.45f)
-                isDark -> lerp(scheme.surfaceContainerHighest, scheme.primaryContainer, 0.50f)
+                isDark -> lerp(lerp(scheme.outlineVariant, scheme.outline, 0.30f), scheme.primaryContainer, 0.45f)
                 else -> lerp(scheme.surface, scheme.primaryContainer, 0.60f)
             }
             val roadMotorwayCasing = when {

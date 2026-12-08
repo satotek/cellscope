@@ -36,6 +36,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.layout.onSizeChanged
@@ -398,12 +399,18 @@ fun TrackMap(
         // OpenFreeMap / OpenMapTiles / OpenStreetMap require visible attribution wherever tiles are shown.
         Text(
             stringResource(R.string.map_attribution),
-            fontSize = 9.sp,
+            fontSize = 8.sp,
+            lineHeight = 10.sp,
             color = scheme.onSurfaceVariant,
+            maxLines = 2,
+            textAlign = TextAlign.End,
             modifier = Modifier
                 .align(Alignment.BottomEnd)
-                .background(scheme.surface.copy(alpha = 0.78f))
-                .padding(horizontal = 5.dp, vertical = 1.dp),
+                // Clear of the expand button, which owns the bottom-start corner.
+                .padding(start = 48.dp, end = 4.dp, bottom = 4.dp)
+                .clip(RoundedCornerShape(6.dp))
+                .background(scheme.surface.copy(alpha = 0.6f))
+                .padding(horizontal = 6.dp, vertical = 1.dp),
         )
     }
 }
