@@ -92,7 +92,7 @@
     <string name="session_recording">セッションを記録</string>
     <string name="csv_recording">記録中</string>
     <string name="csv_stopped">停止中</string>
-    <string name="session_recording_p1">計測データは常にデータベースへ保存されます。記録を開始するとセッション範囲に印が付き、7日経過による自動削除から保護されます。</string>
+    <string name="session_recording_p1">計測データは常にデータベースへ保存されます。記録を開始するとセッション範囲に印が付き、保存期間や容量上限による自動削除から保護されます。</string>
     <string name="session_recording_p2">ログ画面から CSV / JSONL / GPX に書き出せます。</string>
     <string name="session_start_title">記録を開始</string>
     <string name="session_retroactive_desc">直近の計測データをさかのぼってセッションに含めるか選べます。</string>
@@ -121,6 +121,16 @@
     <string name="snapshot_include_device_summary">カード下部に端末の機種名を表示します。</string>
     <string name="snapshot_save_gallery">Pictures/CellScope にも保存</string>
     <string name="snapshot_save_gallery_summary">フォトアプリから見えるよう、共有の Pictures フォルダにもコピーします。</string>
+    <string name="storage_usage">データベース使用量</string>
+    <string name="storage_oldest_sample">最古: %1$s</string>
+    <string name="storage_no_samples">データなし</string>
+    <string name="storage_sessions_exceed_cap_title">保存済みセッションが容量上限を超えています</string>
+    <string name="storage_sessions_exceed_cap_summary">セッションは自動削除されません。ログ画面から不要なセッションを削除するか、容量上限を増やしてください。</string>
+    <string name="storage_retention_days">保存期間</string>
+    <string name="storage_retention_days_summary">セッション外の計測データを残す日数です。</string>
+    <string name="storage_days_option">%1$d日</string>
+    <string name="storage_size_cap">容量上限</string>
+    <string name="storage_size_cap_summary">上限を超えると、セッション外の古いデータから順に削除されます。</string>
     <string name="clear_history">履歴をクリア</string>
     <string name="clear">クリア</string>
 

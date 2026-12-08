@@ -149,4 +149,79 @@ class MeasurementRepositoryTest {
         assertEquals(listOf(1_000L), db.samples.map { it.t })
         scope.cancel()
     }
+
+    @Test fun sizeCapPrunesOldestUnprotectedSamplesAndReportsUsage() = runBlocking {
+        val db = FakeMeasurementDb(bytesPerSample = 100L)
+        val now = 10_000L
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
+        val repo = MeasurementRepository(
+            db = db,
+            ioDispatcher = Dispatchers.Unconfined,
+            scope = scope,
+            retentionMs = RetentionPolicy.retentionMsForDays(30),
+            clock = { now },
+            maxSizeBytes = 350L,
+            sizePruneBatch = 1,
+        )
+
+        // 5 samples = 500 bytes (> 350 cap); sample at 2_000 is protected by a session.
+        db.insertBatch(
+            listOf(sample(1_000L), sample(2_000L), sample(3_000L), sample(4_000L), sample(5_000L)),
+            emptyList(),
+        )
+        db.insertSession(1_500L, 2_500L, SessionKind.SAVED, "keep", null)
+
+        val deleted = repo.pruneNow()
+        assertEquals(2, deleted)
+        // Oldest unprotected (1_000, 3_000) removed; protected 2_000 and newest 4_000, 5_000 kept.
+        assertEquals(listOf(2_000L, 4_000L, 5_000L), db.samples.map { it.t })
+        assertEquals(1, db.reclaimSpaceCount)
+
+        val usage = repo.storageUsage.value
+        assertEquals(300L, usage.totalBytes)
+        assertEquals(2_000L, usage.oldestSampleT)
+        assertEquals(350L, usage.sizeCapBytes)
+        assertFalse(usage.sessionsExceedCap)
+        scope.cancel()
+    }
+
+    @Test fun sessionsExceedingSizeCapAreNotDeletedAndFlagWarning() = runBlocking {
+        val db = FakeMeasurementDb(bytesPerSample = 100L)
+        val now = 10_000L
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
+        val repo = MeasurementRepository(
+            db = db,
+            ioDispatcher = Dispatchers.Unconfined,
+            scope = scope,
+            retentionMs = RetentionPolicy.retentionMsForDays(7),
+            clock = { now },
+            maxSizeBytes = 250L,
+            sizePruneBatch = 1,
+        )
+
+        // 3 session samples (300 bytes > 250 cap) + 1 unprotected sample (400 bytes total).
+        db.insertBatch(
+            listOf(sample(1_000L), sample(2_000L), sample(3_000L), sample(4_000L)),
+            emptyList(),
+        )
+        val sid = db.insertSession(1_000L, 3_000L, SessionKind.RECORD, "big", null)
+
+        val deleted = repo.pruneNow()
+        assertEquals(1, deleted)
+        assertEquals(listOf(1_000L, 2_000L, 3_000L), db.samples.map { it.t })
+        assertTrue(repo.storageUsage.value.sessionsExceedCap)
+        assertEquals(300L, repo.storageUsage.value.totalBytes)
+
+        // Raising the cap clears the warning without deleting anything.
+        repo.updateRetentionPolicy(RetentionPolicy.retentionMsForDays(7), maxSizeBytes = 500L)
+        assertFalse(repo.storageUsage.value.sessionsExceedCap)
+
+        // Lowering it back flags the warning, and deleting the session frees space immediately.
+        repo.updateRetentionPolicy(RetentionPolicy.retentionMsForDays(7), maxSizeBytes = 250L)
+        assertTrue(repo.storageUsage.value.sessionsExceedCap)
+        repo.deleteSessions(listOf(sid))
+        assertFalse(repo.storageUsage.value.sessionsExceedCap)
+        assertTrue(db.samples.size * 100L <= 250L)
+        scope.cancel()
+    }
 }

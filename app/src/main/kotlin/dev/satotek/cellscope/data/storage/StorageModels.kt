@@ -266,6 +266,14 @@ data class MarkRecord(
     val lon: Double? = null,
 )
 
+/** Snapshot of on-disk database usage and retention state for the storage settings screen. */
+data class StorageUsage(
+    val totalBytes: Long = 0L,
+    val oldestSampleT: Long? = null,
+    val sizeCapBytes: Long = RetentionPolicy.DEFAULT_SIZE_CAP_BYTES,
+    val sessionsExceedCap: Boolean = false,
+)
+
 internal fun escapeJson(s: String): String = buildString(s.length) {
     for (ch in s) {
         when (ch) {

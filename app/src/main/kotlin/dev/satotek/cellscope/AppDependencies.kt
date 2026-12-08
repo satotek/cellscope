@@ -5,6 +5,7 @@ import android.content.Context
 import dev.satotek.cellscope.data.DeviceRepository
 import dev.satotek.cellscope.data.storage.CellScopeDatabase
 import dev.satotek.cellscope.data.storage.MeasurementRepository
+import dev.satotek.cellscope.data.storage.RetentionPolicy
 import dev.satotek.cellscope.data.telephony.SimRepository
 import dev.satotek.cellscope.data.telephony.SimSummaryMonitor
 import dev.satotek.cellscope.data.telephony.TelephonyRepository
@@ -17,15 +18,19 @@ import dev.satotek.cellscope.data.update.UpdateRepository
 /** Owns shared data sources independently of Compose and activity recreation. */
 class AppDependencies(context: Context) {
     private val app = context.applicationContext
+    val settings = SettingsStore(app)
     val device = DeviceRepository(app)
     val sims = SimRepository(app)
     val simSummaries = SimSummaryMonitor(app)
     val database = CellScopeDatabase(app)
-    val storage = MeasurementRepository(database)
+    val storage = MeasurementRepository(
+        db = database,
+        retentionMs = RetentionPolicy.retentionMsForDays(settings.retentionDays),
+        maxSizeBytes = RetentionPolicy.sizeCapBytesForMb(settings.sizeCapMb),
+    )
     val visits = VisitedCellsStore(app)
     fun telephony(subId: Int) = TelephonyRepository(app, subId)
 
-    val settings = SettingsStore(app)
     val location = LocationRepository(app)
     val places = PlaceNameResolver(app)
     val updates = UpdateRepository(app)

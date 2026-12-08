@@ -10,10 +10,12 @@ import dev.satotek.cellscope.data.HistoryStore
 import dev.satotek.cellscope.data.Pinger
 import dev.satotek.cellscope.data.map.TrackMetric
 import dev.satotek.cellscope.data.storage.ExportFormat
+import dev.satotek.cellscope.data.storage.RetentionPolicy
 import dev.satotek.cellscope.data.storage.SampleRecord
 import dev.satotek.cellscope.data.storage.SessionExporter
 import dev.satotek.cellscope.data.storage.SessionRecord
 import dev.satotek.cellscope.data.storage.TrackRangeResult
+import dev.satotek.cellscope.data.storage.StorageUsage
 import dev.satotek.cellscope.data.model.NbSample
 import dev.satotek.cellscope.data.model.NetworkState
 import dev.satotek.cellscope.data.model.ccSplit
@@ -61,6 +63,7 @@ class MainViewModel(private val dependencies: AppDependencies) : ViewModel() {
     val storageLastWriteMs: StateFlow<Long> = storage.lastWriteMs
     val sessions: StateFlow<List<SessionRecord>> = storage.sessions
     val activeSession: StateFlow<SessionRecord?> = storage.activeSession
+    val storageUsage: StateFlow<StorageUsage> = storage.storageUsage
     private val locationSource = dependencies.location
 
     private val _state = MutableStateFlow(Snapshot())
@@ -305,6 +308,31 @@ class MainViewModel(private val dependencies: AppDependencies) : ViewModel() {
         _mapShowEvents.value = on
         settings.mapShowEvents = on
     }
+    private val _retentionDays = MutableStateFlow(settings.retentionDays)
+    val retentionDays: StateFlow<Int> = _retentionDays
+    fun setRetentionDays(days: Int) {
+        val normalized = RetentionPolicy.normalizeRetentionDays(days)
+        _retentionDays.value = normalized
+        settings.retentionDays = normalized
+        applyRetentionPolicy()
+    }
+
+    private val _sizeCapMb = MutableStateFlow(settings.sizeCapMb)
+    val sizeCapMb: StateFlow<Int> = _sizeCapMb
+    fun setSizeCapMb(mb: Int) {
+        val normalized = RetentionPolicy.normalizeSizeCapMb(mb)
+        _sizeCapMb.value = normalized
+        settings.sizeCapMb = normalized
+        applyRetentionPolicy()
+    }
+
+    private fun applyRetentionPolicy() {
+        val retentionMs = RetentionPolicy.retentionMsForDays(_retentionDays.value)
+        val capBytes = RetentionPolicy.sizeCapBytesForMb(_sizeCapMb.value)
+        viewModelScope.launch { storage.updateRetentionPolicy(retentionMs, capBytes) }
+    }
+
+    fun refreshStorageUsage() = viewModelScope.launch { storage.refreshStorageUsage() }
 
     /**
      * Keeps the single foreground service running whenever CSV recording, background monitoring,
@@ -457,6 +485,8 @@ class MainViewModel(private val dependencies: AppDependencies) : ViewModel() {
         setMapTrackMetric(settings.mapTrackMetric)
         setMapShowSites(settings.mapShowSites)
         setMapShowEvents(settings.mapShowEvents)
+        setRetentionDays(settings.retentionDays)
+        setSizeCapMb(settings.sizeCapMb)
         setGnbBits(settings.gnbBits)
         setUpdateAuto(settings.updateAuto)
         if (_state.value.root.available == true) applyRootEnabled(settings.rootEnabled != false)

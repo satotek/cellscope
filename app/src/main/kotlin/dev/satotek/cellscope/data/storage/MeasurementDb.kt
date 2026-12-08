@@ -55,4 +55,28 @@ interface MeasurementDb {
 
     /** Deletes all samples and events not covered by any session. Returns deleted sample count. */
     fun clearUnprotected(): Int
+
+    /** Total on-disk bytes occupied by the database including WAL and SHM companion files. */
+    fun databaseSizeBytes(): Long
+
+    /**
+     * Bytes currently holding live data (excluding free pages awaiting vacuum), used while
+     * iteratively pruning oldest unprotected rows toward a size cap before compacting once.
+     */
+    fun activeDataBytes(): Long
+
+    /** Timestamp of the oldest row in `samples`, or null when the table is empty. */
+    fun oldestSampleTime(): Long?
+
+    /** Number of sample rows currently outside every session. */
+    fun unprotectedSampleCount(): Int
+
+    /**
+     * Deletes up to [limit] oldest samples outside any session (and unprotected events up to the
+     * newest deleted sample timestamp). Returns the number of deleted sample rows.
+     */
+    fun deleteOldestUnprotected(limit: Int): Int
+
+    /** Compacts free pages and truncates the WAL so on-disk file size reflects earlier deletes. */
+    fun reclaimSpace()
 }

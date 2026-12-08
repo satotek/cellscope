@@ -29,14 +29,19 @@ class MeasurementRepository(
     private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
     private val scope: CoroutineScope = CoroutineScope(SupervisorJob() + ioDispatcher),
     private val flushIntervalMs: Long = DEFAULT_FLUSH_INTERVAL_MS,
-    private val retentionMs: Long = RetentionPolicy.DEFAULT_RETENTION_MS,
+    retentionMs: Long = RetentionPolicy.DEFAULT_RETENTION_MS,
     private val pruneIntervalMs: Long = RetentionPolicy.PRUNE_INTERVAL_MS,
     private val clock: () -> Long = System::currentTimeMillis,
+    maxSizeBytes: Long = RetentionPolicy.DEFAULT_SIZE_CAP_BYTES,
+    private val sizePruneBatch: Int = DEFAULT_SIZE_PRUNE_BATCH,
 ) {
     private val queueLock = Any()
     private val pendingSamples = ArrayList<SampleRecord>()
     private val pendingEvents = ArrayList<EventRecord>()
     private val dbMutex = Mutex()
+    @Volatile private var retentionHorizonMs: Long = retentionMs
+    @Volatile private var sizeCapBytes: Long = maxSizeBytes
+    private var lastPruneSessionsExceedCap = false
 
     private val _lastWriteMs = MutableStateFlow(0L)
     /** Epoch ms of the most recent committed batch; readers observe this to reload ranges. */
@@ -47,6 +52,9 @@ class MeasurementRepository(
 
     private val _activeSession = MutableStateFlow<SessionRecord?>(null)
     val activeSession: StateFlow<SessionRecord?> = _activeSession
+
+    private val _storageUsage = MutableStateFlow(StorageUsage(sizeCapBytes = maxSizeBytes))
+    val storageUsage: StateFlow<StorageUsage> = _storageUsage
 
     private var flushJob: Job? = null
     private var pruneJob: Job? = null
@@ -64,8 +72,7 @@ class MeasurementRepository(
             runCatching {
                 dbMutex.withLock {
                     db.closeOrphanedSessions()
-                    db.pruneOlderThan(clock() - retentionMs)
-                    _sessions.value = db.listSessions()
+                    pruneLocked()
                 }
             }
             onStartupReady?.invoke()
@@ -105,13 +112,23 @@ class MeasurementRepository(
         dbMutex.withLock { flushLocked() }
     }
 
-    /** Runs 7-day retention pruning for rows outside all sessions. */
+    /** Runs age- and size-cap retention pruning for rows outside all sessions. */
     suspend fun pruneNow(): Int = withContext(ioDispatcher) {
+        dbMutex.withLock { pruneLocked() }
+    }
+
+    /** Updates retention horizon and size cap, then prunes immediately under the new limits. */
+    suspend fun updateRetentionPolicy(retentionMs: Long, maxSizeBytes: Long): Int {
+        retentionHorizonMs = retentionMs.coerceAtLeast(60_000L)
+        sizeCapBytes = maxSizeBytes.coerceAtLeast(1L)
+        return pruneNow()
+    }
+
+    /** Refreshes on-disk database size, oldest sample time, and cap-overflow status on [ioDispatcher]. */
+    suspend fun refreshStorageUsage(): StorageUsage = withContext(ioDispatcher) {
         dbMutex.withLock {
             flushLocked()
-            val deleted = db.pruneOlderThan(clock() - retentionMs)
-            _sessions.value = db.listSessions()
-            deleted
+            refreshUsageLocked()
         }
     }
 
@@ -205,6 +222,7 @@ class MeasurementRepository(
             if (stoppedActive) _activeSession.value = null
             db.deleteSessions(ids)
             _sessions.value = db.listSessions()
+            if (lastPruneSessionsExceedCap) pruneLocked() else refreshUsageLocked()
             stoppedActive
         }
     }
@@ -281,9 +299,11 @@ class MeasurementRepository(
                     pendingEvents.clear()
                 }
             }
-            db.clearUnprotected()
+            val deleted = db.clearUnprotected()
+            if (deleted > 0) db.reclaimSpace()
             _lastWriteMs.value = clock()
             _sessions.value = db.listSessions()
+            refreshUsageLocked()
         }
     }
 
@@ -312,6 +332,55 @@ class MeasurementRepository(
         }
     }
 
+    private fun pruneLocked(): Int {
+        flushLocked()
+        var deleted = db.pruneOlderThan(clock() - retentionHorizonMs)
+        val cap = sizeCapBytes
+        var sizeDeleted = 0
+        if (db.databaseSizeBytes() > cap) {
+            // Check active data bytes while deleting so we only run the expensive VACUUM once.
+            while (db.activeDataBytes() > cap) {
+                val removed = db.deleteOldestUnprotected(sizePruneBatch)
+                if (removed <= 0) break
+                sizeDeleted += removed
+            }
+            if (sizeDeleted > 0 || (db.databaseSizeBytes() > cap && db.activeDataBytes() <= cap)) {
+                db.reclaimSpace()
+            }
+        }
+        deleted += sizeDeleted
+        val totalBytes = db.databaseSizeBytes()
+        val unprotected = db.unprotectedSampleCount()
+        lastPruneSessionsExceedCap = totalBytes > cap && unprotected == 0
+        _sessions.value = db.listSessions()
+        _storageUsage.value = StorageUsage(
+            totalBytes = totalBytes,
+            oldestSampleT = db.oldestSampleTime(),
+            sizeCapBytes = cap,
+            sessionsExceedCap = lastPruneSessionsExceedCap,
+        )
+        return deleted
+    }
+
+    private fun refreshUsageLocked(): StorageUsage {
+        val totalBytes = db.databaseSizeBytes()
+        val cap = sizeCapBytes
+        val unprotected = db.unprotectedSampleCount()
+        lastPruneSessionsExceedCap = when {
+            totalBytes <= cap -> false
+            unprotected == 0 -> true
+            else -> lastPruneSessionsExceedCap
+        }
+        val usage = StorageUsage(
+            totalBytes = totalBytes,
+            oldestSampleT = db.oldestSampleTime(),
+            sizeCapBytes = cap,
+            sessionsExceedCap = lastPruneSessionsExceedCap,
+        )
+        _storageUsage.value = usage
+        return usage
+    }
+
     private fun flushLocked(): Boolean {
         val samples: List<SampleRecord>
         val events: List<EventRecord>
@@ -330,6 +399,7 @@ class MeasurementRepository(
     companion object {
         const val DEFAULT_FLUSH_INTERVAL_MS = 3_000L
         private const val MAX_BUFFERED_SAMPLES = 200
+        const val DEFAULT_SIZE_PRUNE_BATCH = 2_000
     }
 }
 

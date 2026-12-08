@@ -8,7 +8,9 @@ import dev.satotek.cellscope.data.storage.SessionKind
 import dev.satotek.cellscope.data.storage.SessionRecord
 
 /** In-memory [MeasurementDb] matching [CellScopeDatabase] semantics for pure-JVM tests. */
-class FakeMeasurementDb : MeasurementDb {
+class FakeMeasurementDb(
+    var bytesPerSample: Long = 256L,
+) : MeasurementDb {
     private var nextSampleId = 1L
     private var nextEventId = 1L
     private var nextSessionId = 1L
@@ -17,6 +19,8 @@ class FakeMeasurementDb : MeasurementDb {
     val events = ArrayList<EventRecord>()
     val sessions = ArrayList<SessionRecord>()
     var batchInsertCount = 0; private set
+    var reclaimSpaceCount = 0; private set
+    var walOverheadBytes = 0L
 
     override fun insertBatch(samples: List<SampleRecord>, events: List<EventRecord>) {
         if (samples.isEmpty() && events.isEmpty()) return
@@ -106,6 +110,34 @@ class FakeMeasurementDb : MeasurementDb {
         samples.removeAll { !RetentionPolicy.isProtected(it.t, it.subId, sessions) }
         events.removeAll { !RetentionPolicy.isProtected(it.t, it.subId, sessions) }
         return before - samples.size
+    }
+
+    override fun databaseSizeBytes(): Long = activeDataBytes() + walOverheadBytes
+
+    override fun activeDataBytes(): Long = samples.size * bytesPerSample
+
+    override fun oldestSampleTime(): Long? = samples.minOfOrNull { it.t }
+
+    override fun unprotectedSampleCount(): Int =
+        samples.count { !RetentionPolicy.isProtected(it.t, it.subId, sessions) }
+
+    override fun deleteOldestUnprotected(limit: Int): Int {
+        if (limit <= 0) return 0
+        val victims = samples
+            .filter { !RetentionPolicy.isProtected(it.t, it.subId, sessions) }
+            .sortedWith(compareBy<SampleRecord> { it.t }.thenBy { it.id })
+            .take(limit)
+        if (victims.isEmpty()) return 0
+        val victimIds = victims.map { it.id }.toSet()
+        val maxT = victims.maxOf { it.t }
+        samples.removeAll { it.id in victimIds }
+        events.removeAll { it.t <= maxT && !RetentionPolicy.isProtected(it.t, it.subId, sessions) }
+        return victims.size
+    }
+
+    override fun reclaimSpace() {
+        reclaimSpaceCount++
+        walOverheadBytes = 0L
     }
 
     private fun withCount(s: SessionRecord): SessionRecord {

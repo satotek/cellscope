@@ -52,7 +52,10 @@ import androidx.compose.material.icons.outlined.Sync
 import androidx.compose.material.icons.outlined.Terminal
 import androidx.compose.material.icons.outlined.Timer
 import androidx.compose.material.icons.outlined.Translate
+import androidx.compose.material.icons.outlined.WarningAmber
 import androidx.compose.material.icons.outlined.Wifi
+import androidx.compose.material.icons.outlined.CalendarToday
+import androidx.compose.material.icons.outlined.DataUsage
 import dev.satotek.cellscope.ui.components.ChoiceChips
 import dev.satotek.cellscope.ui.components.GroupDivider
 import dev.satotek.cellscope.ui.components.MultiChoiceChips
@@ -115,7 +118,11 @@ import dev.satotek.cellscope.MainViewModel
 import dev.satotek.cellscope.data.model.PrivilegeLevel
 import dev.satotek.cellscope.data.model.SignalThresholds
 import dev.satotek.cellscope.data.model.Snapshot
+import dev.satotek.cellscope.data.storage.RetentionPolicy
 import dev.satotek.cellscope.overlay.HudSize
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 import dev.satotek.cellscope.ui.components.InfoButton
 import dev.satotek.cellscope.ui.components.SaveRecentDialog
 import dev.satotek.cellscope.ui.components.StartRecordingDialog
@@ -182,6 +189,9 @@ fun SettingsScreen(vm: MainViewModel, s: Snapshot, section: String) {
     val activeSession by vm.activeSession.collectAsStateWithLifecycle()
     val backgroundMonitoring by vm.backgroundMonitoring.collectAsStateWithLifecycle()
     val statusBarMetric by vm.statusBarMetric.collectAsStateWithLifecycle()
+    val retentionDays by vm.retentionDays.collectAsStateWithLifecycle()
+    val sizeCapMb by vm.sizeCapMb.collectAsStateWithLifecycle()
+    val storageUsage by vm.storageUsage.collectAsStateWithLifecycle()
     val privApp by vm.privApp.collectAsStateWithLifecycle()
     val privAppError by vm.privAppError.collectAsStateWithLifecycle()
     var confirm by remember { mutableStateOf<String?>(null) }   // "install" | "remove" | "reboot"
@@ -454,6 +464,8 @@ fun SettingsScreen(vm: MainViewModel, s: Snapshot, section: String) {
                 val context = LocalContext.current
                 val resources = androidx.compose.ui.platform.LocalResources.current
                 val scope = androidx.compose.runtime.rememberCoroutineScope()
+                val oldestFmt = remember { SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.US) }
+                LaunchedEffect(Unit) { vm.refreshStorageUsage() }
                 var showStartDialog by remember { mutableStateOf(false) }
                 var showSaveRecentDialog by remember { mutableStateOf(false) }
                 var notifGranted by remember {
@@ -589,6 +601,53 @@ fun SettingsScreen(vm: MainViewModel, s: Snapshot, section: String) {
                     )
                     GroupDivider()
                     SettingHeading(stringResource(R.string.group_storage), Icons.Outlined.Storage)
+                    val usageText = "${formatStorageSize(storageUsage.totalBytes)} / ${formatSizeCap(storageUsage.sizeCapBytes)}"
+                    val oldestText = storageUsage.oldestSampleT?.let {
+                        stringResource(R.string.storage_oldest_sample, oldestFmt.format(Date(it)))
+                    } ?: stringResource(R.string.storage_no_samples)
+                    SettingRow(
+                        stringResource(R.string.storage_usage), Icons.Outlined.Storage,
+                        subtitle = {
+                            Column {
+                                Text(usageText, fontFamily = Mono)
+                                Text(oldestText, fontFamily = Mono, style = MaterialTheme.typography.bodySmall, color = Palette.textDim)
+                            }
+                        },
+                    )
+                    if (storageUsage.sessionsExceedCap) {
+                        SettingRow(
+                            stringResource(R.string.storage_sessions_exceed_cap_title),
+                            Icons.Outlined.WarningAmber,
+                            subtitle = {
+                                Text(
+                                    stringResource(R.string.storage_sessions_exceed_cap_summary),
+                                    color = Palette.poor,
+                                )
+                            },
+                        )
+                    }
+                    SettingRow(
+                        stringResource(R.string.storage_retention_days), Icons.Outlined.CalendarToday,
+                        subtitle = { Text(stringResource(R.string.storage_retention_days_summary)) },
+                    )
+                    ChoiceChips(
+                        RetentionPolicy.RETENTION_DAY_OPTIONS.map { d ->
+                            d to stringResource(R.string.storage_days_option, d)
+                        },
+                        retentionDays,
+                        { vm.setRetentionDays(it) },
+                    )
+                    SettingRow(
+                        stringResource(R.string.storage_size_cap), Icons.Outlined.DataUsage,
+                        subtitle = { Text(stringResource(R.string.storage_size_cap_summary)) },
+                    )
+                    ChoiceChips(
+                        RetentionPolicy.SIZE_CAP_MB_OPTIONS.map { mb ->
+                            mb to if (mb >= 1024) "${mb / 1024} GB" else "$mb MB"
+                        },
+                        sizeCapMb,
+                        { vm.setSizeCapMb(it) },
+                    )
                     SettingRow(
                         stringResource(R.string.clear_history), Icons.Outlined.DeleteSweep,
                         subtitle = { Text("${s.history.size} samples · ${s.events.size} events", fontFamily = Mono) },
@@ -788,4 +847,21 @@ private fun openPromotionSettings(context: Context) {
         if (runCatching { context.startActivity(intent) }.isSuccess) return
     }
     openNotificationSettings(context)
+}
+
+private fun formatStorageSize(bytes: Long): String {
+    val kb = 1024.0
+    val mb = kb * 1024.0
+    val gb = mb * 1024.0
+    return when {
+        bytes < 1024L -> "$bytes B"
+        bytes < 1024L * 1024L -> String.format(Locale.US, "%.1f KB", bytes / kb)
+        bytes < 1024L * 1024L * 1024L -> String.format(Locale.US, "%.1f MB", bytes / mb)
+        else -> String.format(Locale.US, "%.2f GB", bytes / gb)
+    }
+}
+
+private fun formatSizeCap(bytes: Long): String {
+    val mb = bytes / RetentionPolicy.BYTES_PER_MB
+    return if (mb >= 1024L && mb % 1024L == 0L) "${mb / 1024L} GB" else "$mb MB"
 }

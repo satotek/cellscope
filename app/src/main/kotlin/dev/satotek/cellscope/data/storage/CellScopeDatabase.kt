@@ -7,6 +7,7 @@ import android.database.sqlite.SQLiteDatabase
 import android.database.sqlite.SQLiteOpenHelper
 import android.database.sqlite.SQLiteStatement
 import dev.satotek.cellscope.data.model.NbSample
+import java.io.File
 
 /**
  * Single SQLite database for all measurement history, neighbour observations, events, sessions,
@@ -15,6 +16,8 @@ import dev.satotek.cellscope.data.model.NbSample
  */
 class CellScopeDatabase(context: Context, name: String = DB_NAME) :
     SQLiteOpenHelper(context.applicationContext, name, null, SCHEMA_VERSION), MeasurementDb {
+
+    private val dbFile: File = context.applicationContext.getDatabasePath(name)
 
     override fun onConfigure(db: SQLiteDatabase) {
         super.onConfigure(db)
@@ -481,6 +484,104 @@ class CellScopeDatabase(context: Context, name: String = DB_NAME) :
             return deletedSamples
         } finally {
             db.endTransaction()
+        }
+    }
+
+    override fun databaseSizeBytes(): Long {
+        val wal = File(dbFile.path + "-wal")
+        val shm = File(dbFile.path + "-shm")
+        var total = 0L
+        if (dbFile.isFile) total += dbFile.length()
+        if (wal.isFile) total += wal.length()
+        if (shm.isFile) total += shm.length()
+        return total
+    }
+
+    override fun activeDataBytes(): Long {
+        return runCatching {
+            val db = readableDatabase
+            val pageSize = pragmaLong(db, "page_size")
+            val pageCount = pragmaLong(db, "page_count")
+            val freelist = pragmaLong(db, "freelist_count")
+            if (pageSize > 0L) (pageCount - freelist).coerceAtLeast(0L) * pageSize else databaseSizeBytes()
+        }.getOrElse { databaseSizeBytes() }
+    }
+
+    override fun oldestSampleTime(): Long? {
+        readableDatabase.rawQuery("SELECT MIN(t) FROM samples", null).use { c ->
+            return if (c.moveToFirst() && !c.isNull(0)) c.getLong(0) else null
+        }
+    }
+
+    override fun unprotectedSampleCount(): Int {
+        readableDatabase.rawQuery(
+            "SELECT COUNT(*) FROM samples WHERE NOT EXISTS ($SESSION_PROTECTS_SAMPLE)",
+            null,
+        ).use { c ->
+            return if (c.moveToFirst()) c.getInt(0) else 0
+        }
+    }
+
+    override fun deleteOldestUnprotected(limit: Int): Int {
+        if (limit <= 0) return 0
+        val db = writableDatabase
+        db.beginTransactionNonExclusive()
+        try {
+            val ids = ArrayList<Long>(limit)
+            var maxT = Long.MIN_VALUE
+            db.rawQuery(
+                """
+                SELECT id, t FROM samples
+                WHERE NOT EXISTS ($SESSION_PROTECTS_SAMPLE)
+                ORDER BY t ASC, id ASC
+                LIMIT ?
+                """.trimIndent(),
+                arrayOf(limit.toString()),
+            ).use { c ->
+                while (c.moveToNext()) {
+                    ids.add(c.getLong(0))
+                    val t = c.getLong(1)
+                    if (t > maxT) maxT = t
+                }
+            }
+            if (ids.isEmpty()) {
+                db.setTransactionSuccessful()
+                return 0
+            }
+            val delStmt = db.compileStatement("DELETE FROM samples WHERE id = ?")
+            try {
+                for (id in ids) {
+                    delStmt.clearBindings()
+                    delStmt.bindLong(1, id)
+                    delStmt.executeUpdateDelete()
+                }
+            } finally {
+                delStmt.close()
+            }
+            if (maxT != Long.MIN_VALUE) {
+                db.delete(
+                    "events",
+                    "t <= ? AND NOT EXISTS ($SESSION_PROTECTS_EVENT)",
+                    arrayOf(maxT.toString()),
+                )
+            }
+            db.setTransactionSuccessful()
+            return ids.size
+        } finally {
+            db.endTransaction()
+        }
+    }
+
+    override fun reclaimSpace() {
+        val db = writableDatabase
+        // VACUUM rewrites the main DB without free pages; truncating WAL then shrinks disk usage.
+        runCatching { db.execSQL("VACUUM") }
+        runCatching { db.rawQuery("PRAGMA wal_checkpoint(TRUNCATE)", null).close() }
+    }
+
+    private fun pragmaLong(db: SQLiteDatabase, name: String): Long {
+        db.rawQuery("PRAGMA $name", null).use { c ->
+            return if (c.moveToFirst() && !c.isNull(0)) c.getLong(0) else 0L
         }
     }
 

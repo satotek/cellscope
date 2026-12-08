@@ -5,6 +5,7 @@ import dev.satotek.cellscope.data.map.TrackMetric
 import dev.satotek.cellscope.data.model.SignalThresholds
 import dev.satotek.cellscope.data.speed.SpeedResult
 import dev.satotek.cellscope.data.speed.SpeedResultStore
+import dev.satotek.cellscope.data.storage.RetentionPolicy
 import dev.satotek.cellscope.data.telephony.RatLock
 import dev.satotek.cellscope.monitor.StatusBarMetric
 import dev.satotek.cellscope.overlay.HudSize
@@ -148,6 +149,13 @@ class SettingsStore(context: Context) : SpeedResultStore {
     var mapShowEvents: Boolean
         get() = prefs.getBoolean("map_show_events", true)
         set(value) { prefs.edit().putBoolean("map_show_events", value).apply() }
+    var retentionDays: Int
+        get() = RetentionPolicy.normalizeRetentionDays(prefs.getInt("storage_retention_days", RetentionPolicy.DEFAULT_RETENTION_DAYS))
+        set(value) { prefs.edit().putInt("storage_retention_days", RetentionPolicy.normalizeRetentionDays(value)).apply() }
+
+    var sizeCapMb: Int
+        get() = RetentionPolicy.normalizeSizeCapMb(prefs.getInt("storage_size_cap_mb", RetentionPolicy.DEFAULT_SIZE_CAP_MB))
+        set(value) { prefs.edit().putInt("storage_size_cap_mb", RetentionPolicy.normalizeSizeCapMb(value)).apply() }
 
     override fun load(): List<SpeedResult> {
         val raw = prefs.getString("speed_results", null) ?: return emptyList()
