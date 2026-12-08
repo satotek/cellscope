@@ -22,12 +22,14 @@
     <string name="poll_interval_p1">この間隔で requestCellInfoUpdate() を呼び、サンプルを1件記録します。</string>
     <string name="poll_interval_p2">短いほど追従は速くなりますが、モデムの負荷と電池消費が増えます。目安は 1000 ms です。</string>
     <string name="ping">Ping</string>
+    <string name="ping_host">Ping ホスト</string>
     <string name="ping_p1">/system/bin/ping で ICMP を1回ずつ送ります。使えない場合は TCP:443 への接続時間で代用します。</string>
-    <string name="ping_p2">Signal タブに RTT の推移と min / avg / max / jitter / loss を表示します。</string>
+    <string name="ping_p2">通信タブに RTT の推移と min / avg / max / jitter / loss を表示します。</string>
     <string name="gnb_bits">gNB ID 長</string>
     <string name="gnb_bits_p1">NR の NCI (36 bit) は gNB ID + セル ID で、gNB ID の長さは事業者ごとに 22〜32 bit です。</string>
     <string name="gnb_bits_p2">日本・欧州の多くは 24、米国では 22 が一般的です。合っていないと gNB / セルの表示だけがずれます（NCI 自体は変わりません）。</string>
     <string name="speed_server">速度測定サーバ</string>
+    <string name="speed_server_auto">最寄りの M-Lab</string>
     <string name="speed_server_hint">wss://…/ndt/v7</string>
     <string name="speed_server_p1">空欄なら最寄りの M-Lab NDT7 サーバを使います。指定する場合は ndt7 のベース URL（…/ndt/v7）です。</string>
     <string name="speed_server_p2">M-Lab の測定結果（サーバ・時刻・スループット）は公開データになります。このアプリの他の情報は送りません。</string>
@@ -88,6 +90,7 @@
     <string name="confirm_reboot_body">端末を再起動します。</string>
     <string name="exit_app">終了</string>
     <string name="exit_body">計測・記録・オーバーレイを止めてアプリを閉じます。</string>
+    <string name="ok">OK</string>
     <string name="cancel">キャンセル</string>
 
     <string name="group_radio">無線</string>

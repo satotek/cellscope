@@ -42,6 +42,12 @@ import dev.satotek.cellscope.ui.theme.Palette
 val SettingTextStart = 56.dp
 
 private val rowColors @Composable get() = ListItemDefaults.colors(containerColor = Color.Transparent)
+private val disabledRowColors @Composable get() = ListItemDefaults.colors(
+    containerColor = Color.Transparent,
+    headlineColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.38f),
+    supportingColor = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.38f),
+    leadingIconColor = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.38f),
+)
 
 /** A group title in the accent, its icon in the row icons' column and its text in theirs. */
 @Composable
@@ -83,7 +89,7 @@ fun SwitchRow(
                 Switch(checked = checked, onCheckedChange = null, enabled = enabled)
             }
         },
-        colors = rowColors,
+        colors = if (enabled) rowColors else disabledRowColors,
     )
 }
 
@@ -94,15 +100,16 @@ fun SettingRow(
     icon: ImageVector,
     subtitle: (@Composable () -> Unit)? = null,
     onClick: (() -> Unit)? = null,
+    enabled: Boolean = true,
     trailing: (@Composable () -> Unit)? = null,
 ) {
     ListItem(
-        modifier = if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier,
+        modifier = if (onClick != null) Modifier.clickable(enabled = enabled, onClick = onClick) else Modifier,
         leadingContent = { Icon(icon, null) },
         headlineContent = { Text(title) },
         supportingContent = subtitle,
         trailingContent = trailing,
-        colors = rowColors,
+        colors = if (enabled) rowColors else disabledRowColors,
     )
 }
 

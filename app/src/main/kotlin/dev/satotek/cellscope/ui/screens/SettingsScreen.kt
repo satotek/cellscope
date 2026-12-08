@@ -25,6 +25,7 @@ import androidx.compose.material.icons.outlined.BrightnessAuto
 import androidx.compose.material.icons.outlined.CellTower
 import androidx.compose.material.icons.outlined.DarkMode
 import androidx.compose.material.icons.outlined.DeleteSweep
+import androidx.compose.material.icons.outlined.Dns
 import androidx.compose.material.icons.outlined.FiberManualRecord
 import androidx.compose.material.icons.outlined.Home
 import androidx.compose.material.icons.outlined.Layers
@@ -63,9 +64,16 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Text
-import androidx.compose.runtime.Composable import androidx.compose.runtime.getValue import androidx.compose.runtime.setValue
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.text.input.ImeAction
+import kotlin.math.roundToLong
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -137,6 +145,7 @@ fun SettingsScreen(vm: MainViewModel, s: Snapshot, showTitle: Boolean = true, se
     val privApp by vm.privApp.collectAsStateWithLifecycle()
     val privAppError by vm.privAppError.collectAsStateWithLifecycle()
     var confirm by remember { mutableStateOf<String?>(null) }   // "install" | "remove" | "reboot"
+    var textDialog by remember { mutableStateOf<String?>(null) } // "ping" | "speed"
 
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(vertical = 8.dp)) {
         if (showTitle) item { Text(stringResource(R.string.more_setup), style = MaterialTheme.typography.headlineMedium, color = Palette.text, modifier = Modifier.padding(16.dp)) }
@@ -153,37 +162,51 @@ fun SettingsScreen(vm: MainViewModel, s: Snapshot, showTitle: Boolean = true, se
 
         // ---- measurement ---------------------------------------------------------------------
         if (section == null || section == "measure") item {
+            var draftInterval by remember(interval) { mutableFloatStateOf(interval.toFloat()) }
             Group(stringResource(R.string.group_measure), Icons.Outlined.Tune, showTitle = section == null) {
                 SettingRow(
                     stringResource(R.string.poll_interval), Icons.Outlined.Timer,
                     trailing = {
                         Row(verticalAlignment = Alignment.CenterVertically) {
-                            Text("${interval} ms", fontFamily = Mono, style = MaterialTheme.typography.bodyLarge, color = Palette.text)
+                            Text("${draftInterval.roundToLong()} ms", fontFamily = Mono, style = MaterialTheme.typography.bodyLarge, color = Palette.text)
                             InfoButton(stringResource(R.string.poll_interval), stringResource(R.string.poll_interval_p1), stringResource(R.string.poll_interval_p2))
                         }
                     },
                 )
-                UnderRow { Slider(value = interval.toFloat(), onValueChange = { vm.setPollInterval(it.toLong()) }, valueRange = 500f..5000f, steps = 8) }
+                UnderRow {
+                    Slider(
+                        value = draftInterval,
+                        onValueChange = { draftInterval = it },
+                        onValueChangeFinished = {
+                            val next = draftInterval.roundToLong()
+                            if (next != interval) vm.setPollInterval(next)
+                        },
+                        valueRange = 500f..5000f,
+                        steps = 8,
+                    )
+                }
                 SwitchRow(
                     stringResource(R.string.ping), Icons.Outlined.NetworkPing, pingOn, { vm.setPingEnabled(it) },
                     subtitle = stringResource(R.string.ping_summary),
                     info = { InfoButton(stringResource(R.string.ping), stringResource(R.string.ping_p1), stringResource(R.string.ping_p2)) },
                 )
-                UnderRow {
-                    OutlinedTextField(value = host, onValueChange = { vm.setPingHost(it) }, singleLine = true, enabled = pingOn,
-                        textStyle = MaterialTheme.typography.bodyMedium.copy(fontFamily = FontFamily.Monospace), modifier = Modifier.fillMaxWidth())
-                }
+                SettingRow(
+                    stringResource(R.string.ping_host), Icons.Outlined.Dns,
+                    subtitle = { Text(host, fontFamily = Mono) },
+                    onClick = { textDialog = "ping" },
+                    enabled = pingOn,
+                )
                 SettingRow(
                     stringResource(R.string.speed_server), Icons.Outlined.Speed,
+                    subtitle = {
+                        Text(
+                            speedServer.ifEmpty { stringResource(R.string.speed_server_auto) },
+                            fontFamily = if (speedServer.isEmpty()) null else Mono,
+                        )
+                    },
+                    onClick = { textDialog = "speed" },
                     trailing = { InfoButton(stringResource(R.string.speed_server), stringResource(R.string.speed_server_p1), stringResource(R.string.speed_server_p2)) },
                 )
-                UnderRow {
-                    OutlinedTextField(
-                        value = speedServer, onValueChange = { vm.setSpeedServer(it) }, singleLine = true,
-                        placeholder = { Text(stringResource(R.string.speed_server_hint), fontFamily = Mono, fontSize = 13.sp, color = Palette.textDim) },
-                        textStyle = MaterialTheme.typography.bodyMedium.copy(fontFamily = FontFamily.Monospace), modifier = Modifier.fillMaxWidth(),
-                    )
-                }
                 SettingRow(
                     stringResource(R.string.gnb_bits), Icons.Outlined.Numbers,
                     trailing = { InfoButton(stringResource(R.string.gnb_bits), stringResource(R.string.gnb_bits_p1), stringResource(R.string.gnb_bits_p2)) },
@@ -341,6 +364,62 @@ fun SettingsScreen(vm: MainViewModel, s: Snapshot, showTitle: Boolean = true, se
             when (k) { "install" -> vm.installPrivApp(); "remove" -> vm.uninstallPrivApp(); "clear" -> vm.clearHistory(); else -> vm.rebootDevice() }
         }
     }
+    when (textDialog) {
+        "ping" -> TextSettingDialog(
+            title = stringResource(R.string.ping_host),
+            initial = host,
+            placeholder = "1.1.1.1",
+            allowEmpty = false,
+            onDismiss = { textDialog = null },
+            onConfirm = { vm.setPingHost(it) },
+        )
+        "speed" -> TextSettingDialog(
+            title = stringResource(R.string.speed_server),
+            initial = speedServer,
+            placeholder = stringResource(R.string.speed_server_hint),
+            allowEmpty = true,
+            onDismiss = { textDialog = null },
+            onConfirm = { vm.setSpeedServer(it) },
+        )
+    }
+}
+
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+private fun TextSettingDialog(
+    title: String,
+    initial: String,
+    placeholder: String,
+    allowEmpty: Boolean,
+    onDismiss: () -> Unit,
+    onConfirm: (String) -> Unit,
+) {
+    var draft by remember(initial) { mutableStateOf(initial) }
+    val trimmed = draft.trim()
+    val valid = allowEmpty || trimmed.isNotEmpty()
+    val submit = { if (valid) { onConfirm(trimmed); onDismiss() } }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(title) },
+        text = {
+            OutlinedTextField(
+                value = draft,
+                onValueChange = { draft = it },
+                singleLine = true,
+                placeholder = { Text(placeholder, fontFamily = Mono, fontSize = 13.sp, color = Palette.textDim) },
+                textStyle = MaterialTheme.typography.bodyMedium.copy(fontFamily = FontFamily.Monospace),
+                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+                keyboardActions = KeyboardActions(onDone = { submit() }),
+                modifier = Modifier.fillMaxWidth(),
+            )
+        },
+        confirmButton = {
+            Button(onClick = submit, enabled = valid, shapes = ButtonDefaults.shapes()) {
+                Text(stringResource(R.string.ok))
+            }
+        },
+        dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.cancel)) } },
+    )
 }
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)

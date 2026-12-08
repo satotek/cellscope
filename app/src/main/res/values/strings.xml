@@ -29,12 +29,14 @@
     <string name="poll_interval_p1">Calls requestCellInfoUpdate() at this interval and records one sample each time.</string>
     <string name="poll_interval_p2">Shorter tracks changes faster but costs modem load and battery. 1000 ms is a good default.</string>
     <string name="ping">Ping</string>
+    <string name="ping_host">Ping host</string>
     <string name="ping_p1">Sends one ICMP echo per interval via /system/bin/ping. Falls back to TCP connect time to port 443 when ICMP is unavailable.</string>
-    <string name="ping_p2">The Signal tab shows the RTT trend with min / avg / max / jitter / loss.</string>
+    <string name="ping_p2">The Traffic tab shows the RTT trend with min / avg / max / jitter / loss.</string>
     <string name="gnb_bits">gNB ID length</string>
     <string name="gnb_bits_p1">The NR NCI (36 bit) is gNB ID + cell ID; operators choose a gNB ID length between 22 and 32 bits.</string>
     <string name="gnb_bits_p2">24 is common in Japan and Europe, 22 in the US. A wrong value only shifts the gNB / cell split; the NCI itself is unaffected.</string>
     <string name="speed_server">Speed-test server</string>
+    <string name="speed_server_auto">Nearest M-Lab</string>
     <string name="speed_server_hint">wss://…/ndt/v7</string>
     <string name="speed_server_p1">Leave empty to use the nearest M-Lab NDT7 server. A custom URL should be an ndt7 base (…/ndt/v7).</string>
     <string name="speed_server_p2">M-Lab publishes measurement results as open data (server, time, throughput). Nothing else from this app is sent.</string>
@@ -99,6 +101,7 @@
     <string name="confirm_reboot_body">Reboots the device.</string>
     <string name="exit_app">Exit</string>
     <string name="exit_body">Stops measuring, recording and the overlay, and closes the app.</string>
+    <string name="ok">OK</string>
     <string name="cancel">Cancel</string>
 
     <!-- settings: radio -->
