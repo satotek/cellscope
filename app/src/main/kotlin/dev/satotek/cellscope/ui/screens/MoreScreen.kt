@@ -1153,6 +1153,7 @@ private val ossNotices = listOf(
     Notice("Jetpack Compose · Material 3", "The Android Open Source Project", "Apache-2.0", "https://developer.android.com/jetpack/compose"),
     Notice("Material Symbols", "Google LLC", "Apache-2.0", "https://github.com/google/material-design-icons"),
     Notice("OkHttp / Okio", "Square, Inc.", "Apache-2.0", "https://github.com/square/okhttp"),
+    Notice("MapLibre Native", "MapLibre contributors", "BSD-2-Clause", "https://github.com/maplibre/maplibre-native"),
 )
 
 @Composable
@@ -1165,6 +1166,22 @@ private fun OssPane() {
                 Text(stringResource(R.string.oss_map), style = MaterialTheme.typography.labelLarge, color = Palette.accent, modifier = Modifier.padding(start = 16.dp, bottom = 6.dp))
                 Panel(padding = 0.dp) {
                     ListItem(
+                        headlineContent = { Text("OpenFreeMap") },
+                        supportingContent = { Text("openfreemap.org · MIT", fontFamily = Mono, style = MaterialTheme.typography.bodySmall, color = Palette.textDim) },
+                        trailingContent = { Icon(Icons.AutoMirrored.Outlined.OpenInNew, null, tint = Palette.textDim) },
+                        modifier = Modifier.clickable { open("https://openfreemap.org") },
+                        colors = ListItemDefaults.colors(containerColor = Color.Transparent),
+                    )
+                    HorizontalDivider(color = Palette.outline)
+                    ListItem(
+                        headlineContent = { Text("OpenMapTiles") },
+                        supportingContent = { Text("© OpenMapTiles · openmaptiles.org", fontFamily = Mono, style = MaterialTheme.typography.bodySmall, color = Palette.textDim) },
+                        trailingContent = { Icon(Icons.AutoMirrored.Outlined.OpenInNew, null, tint = Palette.textDim) },
+                        modifier = Modifier.clickable { open("https://www.openmaptiles.org/") },
+                        colors = ListItemDefaults.colors(containerColor = Color.Transparent),
+                    )
+                    HorizontalDivider(color = Palette.outline)
+                    ListItem(
                         headlineContent = { Text("OpenStreetMap") },
                         supportingContent = { Text("© OpenStreetMap contributors · ODbL 1.0", fontFamily = Mono, style = MaterialTheme.typography.bodySmall, color = Palette.textDim) },
                         trailingContent = { Icon(Icons.AutoMirrored.Outlined.OpenInNew, null, tint = Palette.textDim) },
@@ -1174,9 +1191,9 @@ private fun OssPane() {
                     HorizontalDivider(color = Palette.outline)
                     ListItem(
                         headlineContent = { Text(stringResource(R.string.oss_tile_policy)) },
-                        supportingContent = { Text("operations.osmfoundation.org/policies/tiles", fontFamily = Mono, style = MaterialTheme.typography.bodySmall, color = Palette.textDim) },
+                        supportingContent = { Text("openfreemap.org/tos", fontFamily = Mono, style = MaterialTheme.typography.bodySmall, color = Palette.textDim) },
                         trailingContent = { Icon(Icons.AutoMirrored.Outlined.OpenInNew, null, tint = Palette.textDim) },
-                        modifier = Modifier.clickable { open("https://operations.osmfoundation.org/policies/tiles/") },
+                        modifier = Modifier.clickable { open("https://openfreemap.org/tos/") },
                         colors = ListItemDefaults.colors(containerColor = Color.Transparent),
                     )
                 }

@@ -1,11 +1,12 @@
 CellScope uses the following third-party software and data.
 
 ## Map tiles
-OpenStreetMap
-  © OpenStreetMap contributors
+OpenFreeMap / OpenMapTiles / OpenStreetMap
+  OpenFreeMap · © OpenMapTiles · © OpenStreetMap contributors
+  Vector tiles: OpenFreeMap public instance (MIT) — https://openfreemap.org
+  Terms of Service: https://openfreemap.org/tos/
+  Schema: OpenMapTiles — https://www.openmaptiles.org/
   Data: Open Database License (ODbL) 1.0 — https://www.openstreetmap.org/copyright
-  Tiles: OpenStreetMap Standard tile layer, used under the OSMF Tile Usage Policy
-  https://operations.osmfoundation.org/policies/tiles/
 
 ## Libraries (Apache License 2.0)
 Kotlin — JetBrains s.r.o.
@@ -17,6 +18,10 @@ Material Symbols / Material Icons — Google LLC
   https://github.com/google/material-design-icons
 OkHttp / Okio — Square, Inc.
   https://github.com/square/okhttp
+
+## Libraries (BSD 2-Clause License)
+MapLibre Native — MapLibre contributors
+  https://github.com/maplibre/maplibre-native
 
 ## Speed test
 NDT7 protocol and default servers — Measurement Lab (M-Lab)
