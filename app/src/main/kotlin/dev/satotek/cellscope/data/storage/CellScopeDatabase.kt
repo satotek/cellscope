@@ -1,0 +1,616 @@
+package dev.satotek.cellscope.data.storage
+
+import android.content.ContentValues
+import android.content.Context
+import android.database.Cursor
+import android.database.sqlite.SQLiteDatabase
+import android.database.sqlite.SQLiteOpenHelper
+import android.database.sqlite.SQLiteStatement
+import dev.satotek.cellscope.data.model.NbSample
+
+/**
+ * Single SQLite database for all measurement history, neighbour observations, events, sessions,
+ * and marks. Opened in WAL mode with foreign keys enabled so background writes do not block
+ * UI queries and sample pruning cascades cleanly to `neighbours`.
+ */
+class CellScopeDatabase(context: Context, name: String = DB_NAME) :
+    SQLiteOpenHelper(context.applicationContext, name, null, SCHEMA_VERSION), MeasurementDb {
+
+    override fun onConfigure(db: SQLiteDatabase) {
+        super.onConfigure(db)
+        db.setForeignKeyConstraintsEnabled(true)
+        db.enableWriteAheadLogging()
+        // WAL + NORMAL avoids an fsync per batch while remaining crash-safe at the OS level.
+        db.rawQuery("PRAGMA synchronous = NORMAL", null).close()
+    }
+
+    override fun onCreate(db: SQLiteDatabase) {
+        db.execSQL(
+            """
+            CREATE TABLE samples (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                t INTEGER NOT NULL,
+                sub_id INTEGER,
+                slot INTEGER,
+                sim_label TEXT,
+                passive INTEGER NOT NULL DEFAULT 0,
+                rat TEXT NOT NULL,
+                override_type TEXT,
+                nr_state TEXT,
+                mcc TEXT,
+                mnc TEXT,
+                operator TEXT,
+                cell_id INTEGER,
+                site_id INTEGER,
+                sector_id INTEGER,
+                pci INTEGER,
+                tac INTEGER,
+                arfcn INTEGER,
+                band TEXT,
+                dl_mhz REAL,
+                bw_khz INTEGER,
+                rsrp INTEGER,
+                rsrq INTEGER,
+                sinr INTEGER,
+                cqi INTEGER,
+                ta INTEGER,
+                level INTEGER,
+                nr_rsrp INTEGER,
+                nr_rsrq INTEGER,
+                nr_sinr INTEGER,
+                nr_pci INTEGER,
+                cc_lte INTEGER NOT NULL DEFAULT 0,
+                cc_nr INTEGER NOT NULL DEFAULT 0,
+                rx_bps INTEGER,
+                tx_bps INTEGER,
+                rtt_ms REAL,
+                lat REAL,
+                lon REAL,
+                acc_m REAL
+            )
+            """.trimIndent(),
+        )
+        db.execSQL("CREATE INDEX idx_samples_t ON samples(t)")
+        db.execSQL("CREATE INDEX idx_samples_sub_t ON samples(sub_id, t)")
+        db.execSQL("CREATE INDEX idx_samples_site_id ON samples(site_id)")
+
+        db.execSQL(
+            """
+            CREATE TABLE neighbours (
+                sample_id INTEGER NOT NULL REFERENCES samples(id) ON DELETE CASCADE,
+                rat TEXT NOT NULL,
+                band TEXT,
+                pci INTEGER,
+                arfcn INTEGER,
+                rsrp INTEGER,
+                rsrq INTEGER,
+                sinr INTEGER
+            )
+            """.trimIndent(),
+        )
+        db.execSQL("CREATE INDEX idx_neighbours_sample_id ON neighbours(sample_id)")
+
+        db.execSQL(
+            """
+            CREATE TABLE events (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                t INTEGER NOT NULL,
+                sub_id INTEGER,
+                kind TEXT NOT NULL,
+                detail TEXT
+            )
+            """.trimIndent(),
+        )
+        db.execSQL("CREATE INDEX idx_events_t ON events(t)")
+        db.execSQL("CREATE INDEX idx_events_sub_t ON events(sub_id, t)")
+
+        db.execSQL(
+            """
+            CREATE TABLE sessions (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                start_t INTEGER NOT NULL,
+                end_t INTEGER,
+                kind TEXT NOT NULL,
+                name TEXT NOT NULL,
+                sub_id INTEGER
+            )
+            """.trimIndent(),
+        )
+        db.execSQL("CREATE INDEX idx_sessions_start_t ON sessions(start_t)")
+
+        db.execSQL(
+            """
+            CREATE TABLE marks (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                t INTEGER NOT NULL,
+                sub_id INTEGER,
+                label TEXT NOT NULL,
+                lat REAL,
+                lon REAL
+            )
+            """.trimIndent(),
+        )
+        db.execSQL("CREATE INDEX idx_marks_t ON marks(t)")
+    }
+
+    override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) {
+        // Sequential per-version migrations go here as the schema evolves.
+        @Suppress("UNUSED_VARIABLE")
+        var v = oldVersion
+        // Example for future version 2:
+        // if (v < 2) { ...; v = 2 }
+    }
+
+    override fun insertBatch(samples: List<SampleRecord>, events: List<EventRecord>) {
+        if (samples.isEmpty() && events.isEmpty()) return
+        val db = writableDatabase
+        // Non-exclusive transaction lets UI readers query WAL snapshots concurrently.
+        db.beginTransactionNonExclusive()
+        try {
+            if (samples.isNotEmpty()) {
+                val sampleStmt = db.compileStatement(INSERT_SAMPLE_SQL)
+                val nbStmt = db.compileStatement(INSERT_NEIGHBOUR_SQL)
+                try {
+                    for (s in samples) {
+                        sampleStmt.clearBindings()
+                        sampleStmt.bindLong(1, s.t)
+                        sampleStmt.bindOptInt(2, s.subId)
+                        sampleStmt.bindOptInt(3, s.slot)
+                        sampleStmt.bindOptString(4, s.simLabel)
+                        sampleStmt.bindLong(5, if (s.passive) 1L else 0L)
+                        sampleStmt.bindString(6, s.rat.name)
+                        sampleStmt.bindOptString(7, s.overrideType)
+                        sampleStmt.bindOptString(8, s.nrState)
+                        sampleStmt.bindOptString(9, s.mcc)
+                        sampleStmt.bindOptString(10, s.mnc)
+                        sampleStmt.bindOptString(11, s.operator)
+                        sampleStmt.bindOptLong(12, s.cellId)
+                        sampleStmt.bindOptLong(13, s.siteId)
+                        sampleStmt.bindOptInt(14, s.sectorId)
+                        sampleStmt.bindOptInt(15, s.pci)
+                        sampleStmt.bindOptInt(16, s.tac)
+                        sampleStmt.bindOptInt(17, s.arfcn)
+                        sampleStmt.bindString(18, s.band)
+                        sampleStmt.bindOptDouble(19, s.dlMhz)
+                        sampleStmt.bindOptInt(20, s.bwKhz)
+                        sampleStmt.bindOptInt(21, s.rsrp)
+                        sampleStmt.bindOptInt(22, s.rsrq)
+                        sampleStmt.bindOptInt(23, s.sinr)
+                        sampleStmt.bindOptInt(24, s.cqi)
+                        sampleStmt.bindOptInt(25, s.ta)
+                        sampleStmt.bindOptInt(26, s.level)
+                        sampleStmt.bindOptInt(27, s.nrRsrp)
+                        sampleStmt.bindOptInt(28, s.nrRsrq)
+                        sampleStmt.bindOptInt(29, s.nrSinr)
+                        sampleStmt.bindOptInt(30, s.nrPci)
+                        sampleStmt.bindLong(31, s.ccLte.toLong())
+                        sampleStmt.bindLong(32, s.ccNr.toLong())
+                        sampleStmt.bindOptLong(33, s.rxBps)
+                        sampleStmt.bindOptLong(34, s.txBps)
+                        sampleStmt.bindOptDouble(35, s.rttMs)
+                        sampleStmt.bindOptDouble(36, s.lat)
+                        sampleStmt.bindOptDouble(37, s.lon)
+                        sampleStmt.bindOptDouble(38, s.accM?.toDouble())
+                        val sampleId = sampleStmt.executeInsert()
+                        if (sampleId > 0L && s.neighbours.isNotEmpty()) {
+                            for (nb in s.neighbours) {
+                                nbStmt.clearBindings()
+                                nbStmt.bindLong(1, sampleId)
+                                nbStmt.bindString(2, nb.rat.name)
+                                nbStmt.bindString(3, nb.band)
+                                nbStmt.bindOptInt(4, nb.pci)
+                                nbStmt.bindOptInt(5, nb.arfcn)
+                                nbStmt.bindOptInt(6, nb.rsrp)
+                                nbStmt.bindOptInt(7, nb.rsrq)
+                                nbStmt.bindOptInt(8, nb.sinr)
+                                nbStmt.executeInsert()
+                            }
+                        }
+                    }
+                } finally {
+                    nbStmt.close()
+                    sampleStmt.close()
+                }
+            }
+            if (events.isNotEmpty()) {
+                val eventStmt = db.compileStatement(INSERT_EVENT_SQL)
+                try {
+                    for (e in events) {
+                        eventStmt.clearBindings()
+                        eventStmt.bindLong(1, e.t)
+                        eventStmt.bindOptInt(2, e.subId)
+                        eventStmt.bindString(3, e.kind)
+                        eventStmt.bindOptString(4, e.detail)
+                        eventStmt.executeInsert()
+                    }
+                } finally {
+                    eventStmt.close()
+                }
+            }
+            db.setTransactionSuccessful()
+        } finally {
+            db.endTransaction()
+        }
+    }
+
+    override fun querySamples(
+        fromT: Long,
+        toT: Long,
+        subId: Int?,
+        includePassive: Boolean,
+    ): List<SampleRecord> {
+        val db = readableDatabase
+        val where = StringBuilder("s.t >= ? AND s.t <= ?")
+        val args = ArrayList<String>(4).apply {
+            add(fromT.toString())
+            add(toT.toString())
+            if (subId != null) {
+                where.append(" AND s.sub_id = ?")
+                add(subId.toString())
+            }
+            if (!includePassive) {
+                where.append(" AND s.passive = 0")
+            }
+        }
+        val argArray = args.toTypedArray()
+
+        // Load neighbours in a single joined query instead of one query per sample.
+        val nbBySample = HashMap<Long, MutableList<NbSample>>()
+        db.rawQuery(
+            """
+            SELECT n.sample_id, n.rat, n.band, n.pci, n.arfcn, n.rsrp, n.rsrq, n.sinr
+            FROM neighbours n
+            INNER JOIN samples s ON n.sample_id = s.id
+            WHERE $where
+            ORDER BY n.sample_id ASC
+            """.trimIndent(),
+            argArray,
+        ).use { c ->
+            while (c.moveToNext()) {
+                val sid = c.getLong(0)
+                val nb = NbSample(
+                    rat = parseRat(c.optString(1)),
+                    band = c.optString(2) ?: "—",
+                    pci = c.optInt(3),
+                    arfcn = c.optInt(4),
+                    rsrp = c.optInt(5),
+                    rsrq = c.optInt(6),
+                    sinr = c.optInt(7),
+                )
+                nbBySample.getOrPut(sid) { ArrayList() }.add(nb)
+            }
+        }
+
+        val out = ArrayList<SampleRecord>()
+        db.rawQuery(
+            """
+            SELECT $SAMPLE_COLUMNS
+            FROM samples s
+            WHERE $where
+            ORDER BY s.t ASC, s.id ASC
+            """.trimIndent(),
+            argArray,
+        ).use { c ->
+            while (c.moveToNext()) {
+                val id = c.getLong(0)
+                out.add(readSampleRow(c, id, nbBySample[id].orEmpty()))
+            }
+        }
+        return out
+    }
+
+    override fun querySessionSamples(session: SessionRecord): List<SampleRecord> {
+        val end = session.endT ?: Long.MAX_VALUE
+        if (session.subId != null) {
+            return querySamples(session.startT, end, subId = session.subId, includePassive = true)
+        }
+        val active = querySamples(session.startT, end, subId = null, includePassive = false)
+        return active.ifEmpty { querySamples(session.startT, end, subId = null, includePassive = true) }
+    }
+
+    override fun queryEvents(fromT: Long, toT: Long, subId: Int?): List<EventRecord> {
+        val db = readableDatabase
+        val where = StringBuilder("t >= ? AND t <= ?")
+        val args = ArrayList<String>(3).apply {
+            add(fromT.toString())
+            add(toT.toString())
+            if (subId != null) {
+                where.append(" AND sub_id = ?")
+                add(subId.toString())
+            }
+        }
+        val out = ArrayList<EventRecord>()
+        db.rawQuery(
+            "SELECT id, t, sub_id, kind, detail FROM events WHERE $where ORDER BY t ASC, id ASC",
+            args.toTypedArray(),
+        ).use { c ->
+            while (c.moveToNext()) {
+                out.add(
+                    EventRecord(
+                        id = c.getLong(0),
+                        t = c.getLong(1),
+                        subId = c.optInt(2),
+                        kind = c.getString(3),
+                        detail = c.optString(4),
+                    ),
+                )
+            }
+        }
+        return out
+    }
+
+    override fun insertSession(
+        startT: Long,
+        endT: Long?,
+        kind: SessionKind,
+        name: String,
+        subId: Int?,
+    ): Long {
+        val cv = ContentValues(5).apply {
+            put("start_t", startT)
+            if (endT != null) put("end_t", endT) else putNull("end_t")
+            put("kind", kind.dbValue)
+            put("name", name)
+            if (subId != null) put("sub_id", subId) else putNull("sub_id")
+        }
+        return writableDatabase.insertOrThrow("sessions", null, cv)
+    }
+
+    override fun closeSession(id: Long, endT: Long) {
+        val cv = ContentValues(1).apply { put("end_t", endT) }
+        writableDatabase.update("sessions", cv, "id = ?", arrayOf(id.toString()))
+    }
+
+    override fun closeOrphanedSessions(): Int {
+        val db = writableDatabase
+        db.beginTransactionNonExclusive()
+        try {
+            val openIds = ArrayList<Pair<Long, Long>>()
+            db.rawQuery("SELECT id, start_t, sub_id FROM sessions WHERE end_t IS NULL", null).use { c ->
+                while (c.moveToNext()) {
+                    val id = c.getLong(0)
+                    val startT = c.getLong(1)
+                    val subId = c.optInt(2)
+                    val maxT = latestSampleInRange(db, startT, subId) ?: startT
+                    openIds.add(id to maxT)
+                }
+            }
+            for ((id, endT) in openIds) {
+                val cv = ContentValues(1).apply { put("end_t", endT) }
+                db.update("sessions", cv, "id = ?", arrayOf(id.toString()))
+            }
+            db.setTransactionSuccessful()
+            return openIds.size
+        } finally {
+            db.endTransaction()
+        }
+    }
+
+    override fun listSessions(): List<SessionRecord> {
+        val out = ArrayList<SessionRecord>()
+        readableDatabase.rawQuery(
+            """
+            SELECT
+                s.id, s.start_t, s.end_t, s.kind, s.name, s.sub_id,
+                (SELECT COUNT(*) FROM samples m
+                 WHERE m.t >= s.start_t
+                   AND (s.end_t IS NULL OR m.t <= s.end_t)
+                   AND ((s.sub_id IS NOT NULL AND m.sub_id = s.sub_id)
+                        OR (s.sub_id IS NULL AND m.passive = 0))) AS cnt
+            FROM sessions s
+            ORDER BY s.start_t DESC, s.id DESC
+            """.trimIndent(),
+            null,
+        ).use { c ->
+            while (c.moveToNext()) {
+                out.add(readSessionRow(c))
+            }
+        }
+        return out
+    }
+
+    override fun getSession(id: Long): SessionRecord? {
+        readableDatabase.rawQuery(
+            """
+            SELECT
+                s.id, s.start_t, s.end_t, s.kind, s.name, s.sub_id,
+                (SELECT COUNT(*) FROM samples m
+                 WHERE m.t >= s.start_t
+                   AND (s.end_t IS NULL OR m.t <= s.end_t)
+                   AND ((s.sub_id IS NOT NULL AND m.sub_id = s.sub_id)
+                        OR (s.sub_id IS NULL AND m.passive = 0))) AS cnt
+            FROM sessions s
+            WHERE s.id = ?
+            """.trimIndent(),
+            arrayOf(id.toString()),
+        ).use { c ->
+            return if (c.moveToFirst()) readSessionRow(c) else null
+        }
+    }
+
+    override fun deleteSessions(ids: Collection<Long>) {
+        if (ids.isEmpty()) return
+        val db = writableDatabase
+        db.beginTransactionNonExclusive()
+        try {
+            val stmt = db.compileStatement("DELETE FROM sessions WHERE id = ?")
+            try {
+                for (id in ids) {
+                    stmt.clearBindings()
+                    stmt.bindLong(1, id)
+                    stmt.executeUpdateDelete()
+                }
+            } finally {
+                stmt.close()
+            }
+            db.setTransactionSuccessful()
+        } finally {
+            db.endTransaction()
+        }
+    }
+
+    override fun pruneOlderThan(cutoffT: Long): Int {
+        val db = writableDatabase
+        db.beginTransactionNonExclusive()
+        try {
+            val arg = arrayOf(cutoffT.toString())
+            val deletedSamples = db.delete(
+                "samples",
+                "t < ? AND NOT EXISTS ($SESSION_PROTECTS_SAMPLE)",
+                arg,
+            )
+            db.delete(
+                "events",
+                "t < ? AND NOT EXISTS ($SESSION_PROTECTS_EVENT)",
+                arg,
+            )
+            db.setTransactionSuccessful()
+            return deletedSamples
+        } finally {
+            db.endTransaction()
+        }
+    }
+
+    override fun clearUnprotected(): Int {
+        val db = writableDatabase
+        db.beginTransactionNonExclusive()
+        try {
+            val deletedSamples = db.delete("samples", "NOT EXISTS ($SESSION_PROTECTS_SAMPLE)", null)
+            db.delete("events", "NOT EXISTS ($SESSION_PROTECTS_EVENT)", null)
+            db.setTransactionSuccessful()
+            return deletedSamples
+        } finally {
+            db.endTransaction()
+        }
+    }
+
+    private fun latestSampleInRange(db: SQLiteDatabase, startT: Long, subId: Int?): Long? {
+        val sql = if (subId != null) {
+            "SELECT MAX(t) FROM samples WHERE t >= ? AND sub_id = ?"
+        } else {
+            "SELECT MAX(t) FROM samples WHERE t >= ?"
+        }
+        val args = if (subId != null) arrayOf(startT.toString(), subId.toString()) else arrayOf(startT.toString())
+        db.rawQuery(sql, args).use { c ->
+            return if (c.moveToFirst() && !c.isNull(0)) c.getLong(0) else null
+        }
+    }
+
+    private fun readSampleRow(c: Cursor, id: Long, neighbours: List<NbSample>): SampleRecord = SampleRecord(
+        id = id,
+        t = c.getLong(1),
+        subId = c.optInt(2),
+        slot = c.optInt(3),
+        simLabel = c.optString(4),
+        passive = c.getInt(5) != 0,
+        rat = parseRat(c.optString(6)),
+        overrideType = c.optString(7),
+        nrState = c.optString(8),
+        mcc = c.optString(9),
+        mnc = c.optString(10),
+        operator = c.optString(11),
+        cellId = c.optLong(12),
+        siteId = c.optLong(13),
+        sectorId = c.optInt(14),
+        pci = c.optInt(15),
+        tac = c.optInt(16),
+        arfcn = c.optInt(17),
+        band = c.optString(18) ?: "—",
+        dlMhz = c.optDouble(19),
+        bwKhz = c.optInt(20),
+        rsrp = c.optInt(21),
+        rsrq = c.optInt(22),
+        sinr = c.optInt(23),
+        cqi = c.optInt(24),
+        ta = c.optInt(25),
+        level = c.optInt(26),
+        nrRsrp = c.optInt(27),
+        nrRsrq = c.optInt(28),
+        nrSinr = c.optInt(29),
+        nrPci = c.optInt(30),
+        ccLte = c.getInt(31),
+        ccNr = c.getInt(32),
+        rxBps = c.optLong(33),
+        txBps = c.optLong(34),
+        rttMs = c.optDouble(35),
+        lat = c.optDouble(36),
+        lon = c.optDouble(37),
+        accM = c.optFloat(38),
+        neighbours = neighbours,
+    )
+
+    private fun readSessionRow(c: Cursor): SessionRecord = SessionRecord(
+        id = c.getLong(0),
+        startT = c.getLong(1),
+        endT = c.optLong(2),
+        kind = SessionKind.fromDb(c.optString(3)),
+        name = c.getString(4),
+        subId = c.optInt(5),
+        sampleCount = c.getInt(6),
+    )
+
+    private fun SQLiteStatement.bindOptInt(idx: Int, v: Int?) {
+        if (v != null) bindLong(idx, v.toLong()) else bindNull(idx)
+    }
+
+    private fun SQLiteStatement.bindOptLong(idx: Int, v: Long?) {
+        if (v != null) bindLong(idx, v) else bindNull(idx)
+    }
+
+    private fun SQLiteStatement.bindOptDouble(idx: Int, v: Double?) {
+        if (v != null && v.isFinite()) bindDouble(idx, v) else bindNull(idx)
+    }
+
+    private fun SQLiteStatement.bindOptString(idx: Int, v: String?) {
+        if (v != null) bindString(idx, v) else bindNull(idx)
+    }
+
+    private fun Cursor.optInt(idx: Int): Int? = if (isNull(idx)) null else getInt(idx)
+    private fun Cursor.optLong(idx: Int): Long? = if (isNull(idx)) null else getLong(idx)
+    private fun Cursor.optDouble(idx: Int): Double? = if (isNull(idx)) null else getDouble(idx)
+    private fun Cursor.optFloat(idx: Int): Float? = if (isNull(idx)) null else getFloat(idx)
+    private fun Cursor.optString(idx: Int): String? = if (isNull(idx)) null else getString(idx)
+
+    companion object {
+        const val DB_NAME = "cellscope.db"
+        const val SCHEMA_VERSION = 1
+
+        private const val SAMPLE_COLUMNS =
+            "s.id, s.t, s.sub_id, s.slot, s.sim_label, s.passive, s.rat, s.override_type, s.nr_state, " +
+                "s.mcc, s.mnc, s.operator, s.cell_id, s.site_id, s.sector_id, s.pci, s.tac, s.arfcn, " +
+                "s.band, s.dl_mhz, s.bw_khz, s.rsrp, s.rsrq, s.sinr, s.cqi, s.ta, s.level, " +
+                "s.nr_rsrp, s.nr_rsrq, s.nr_sinr, s.nr_pci, s.cc_lte, s.cc_nr, s.rx_bps, s.tx_bps, " +
+                "s.rtt_ms, s.lat, s.lon, s.acc_m"
+
+        private const val INSERT_SAMPLE_SQL =
+            "INSERT INTO samples (" +
+                "t, sub_id, slot, sim_label, passive, rat, override_type, nr_state, " +
+                "mcc, mnc, operator, cell_id, site_id, sector_id, pci, tac, arfcn, " +
+                "band, dl_mhz, bw_khz, rsrp, rsrq, sinr, cqi, ta, level, " +
+                "nr_rsrp, nr_rsrq, nr_sinr, nr_pci, cc_lte, cc_nr, rx_bps, tx_bps, " +
+                "rtt_ms, lat, lon, acc_m" +
+                ") VALUES (" +
+                "?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, " +
+                "?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?" +
+                ")"
+
+        private const val INSERT_NEIGHBOUR_SQL =
+            "INSERT INTO neighbours (sample_id, rat, band, pci, arfcn, rsrp, rsrq, sinr) " +
+                "VALUES (?, ?, ?, ?, ?, ?, ?, ?)"
+
+        private const val INSERT_EVENT_SQL =
+            "INSERT INTO events (t, sub_id, kind, detail) VALUES (?, ?, ?, ?)"
+
+        private const val SESSION_PROTECTS_SAMPLE =
+            "SELECT 1 FROM sessions sess " +
+                "WHERE samples.t >= sess.start_t " +
+                "AND (sess.end_t IS NULL OR samples.t <= sess.end_t) " +
+                "AND (sess.sub_id IS NULL OR samples.sub_id = sess.sub_id)"
+
+        private const val SESSION_PROTECTS_EVENT =
+            "SELECT 1 FROM sessions sess " +
+                "WHERE events.t >= sess.start_t " +
+                "AND (sess.end_t IS NULL OR events.t <= sess.end_t) " +
+                "AND (sess.sub_id IS NULL OR events.sub_id = sess.sub_id)"
+    }
+}

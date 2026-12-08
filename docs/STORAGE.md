@@ -55,7 +55,7 @@
 | `mcc`, `mnc`, `operator` | 事業者 |
 | `cell_id`, `site_id`, `sector_id` | ECI / NCI、eNB / gNB、セクター |
 | `pci`, `tac`, `arfcn`, `band`, `dl_mhz`, `bw_khz` | セルの識別と周波数 |
-| `rsrp`, `rsrq`, `sinr`, `cqi`, `ta` | 在圏セルの電波 |
+| `rsrp`, `rsrq`, `sinr`, `cqi`, `ta`, `level` | 在圏セルの電波（`level` は 0..4 の強度段階） |
 | `nr_rsrp`, `nr_rsrq`, `nr_sinr`, `nr_pci` | NSA のときの NR 側 |
 | `cc_lte`, `cc_nr` | キャリアアグリゲーションの数 |
 | `rx_bps`, `tx_bps`, `rtt_ms` | 通信量と RTT（`rtt_ms` が -1 は無応答） |
@@ -70,6 +70,8 @@
 | `sample_id` | `samples.id` への参照（親が消えたら一緒に消える） |
 | `rat`, `band`, `pci`, `arfcn`, `rsrp`, `rsrq`, `sinr` | 近隣セル |
 
+索引：`(sample_id)`。
+
 ### events
 
 | 列 | 内容 |
@@ -77,6 +79,8 @@
 | `id`, `t`, `sub_id` | |
 | `kind` | `cell_change`, `rat_change`, `no_service`, `stall`（パケ止まり）など |
 | `detail` | 変化前後などの JSON |
+
+索引：`(t)`、`(sub_id, t)`。
 
 ### sessions
 
@@ -86,7 +90,9 @@
 | `start_t`, `end_t` | 範囲。記録中は `end_t` が `NULL` |
 | `kind` | `record`（手動の記録）、`saved`（あとから保存）、`auto`（イベントの前後） |
 | `name` | 一覧に出す名前。既定は開始日時 |
-| `sub_id` | 対象の SIM。`NULL` なら全 SIM |
+| `sub_id` | 対象の SIM。`NULL` なら全 SIM（リプレイ・書き出しでは重複時刻を避けるため能動計測 `passive = 0` を優先） |
+
+索引：`(start_t)`。
 
 ### marks
 
@@ -95,6 +101,8 @@
 | `id`, `t`, `sub_id` | |
 | `label` | 任意の文字列 |
 | `lat`, `lon` | その時点の位置 |
+
+索引：`(t)`。
 
 ## 保存期間
 

@@ -1,0 +1,58 @@
+package dev.satotek.cellscope.data.storage
+
+/**
+ * Storage contract behind [MeasurementRepository]. Kept Android-free so batching, retention,
+ * session management, and replay loading can be unit-tested on the JVM without Robolectric.
+ */
+interface MeasurementDb {
+    /** Inserts [samples] (including their neighbours) and [events] atomically in one transaction. */
+    fun insertBatch(samples: List<SampleRecord>, events: List<EventRecord>)
+
+    /**
+     * Loads samples in [[fromT], [toT]] (inclusive), ordered by `(t ASC, id ASC)`.
+     * When [subId] is non-null, restricts to that subscription; when [includePassive] is false,
+     * omits standby-SIM passive rows.
+     */
+    fun querySamples(
+        fromT: Long,
+        toT: Long,
+        subId: Int? = null,
+        includePassive: Boolean = true,
+    ): List<SampleRecord>
+
+    /** Loads samples belonging to [session] for replay or export, ordered by `(t ASC, id ASC)`. */
+    fun querySessionSamples(session: SessionRecord): List<SampleRecord>
+
+    /** Loads events in [[fromT], [toT]] (inclusive), optionally restricted to [subId]. */
+    fun queryEvents(fromT: Long, toT: Long, subId: Int? = null): List<EventRecord>
+
+    /** Inserts a new session row and returns its generated id. */
+    fun insertSession(startT: Long, endT: Long?, kind: SessionKind, name: String, subId: Int?): Long
+
+    /** Closes an open session by setting its `end_t`. */
+    fun closeSession(id: Long, endT: Long)
+
+    /**
+     * Closes any sessions left open (`end_t IS NULL`) by an earlier process termination,
+     * snapping each `end_t` to the latest sample in that session (or `start_t` if none).
+     */
+    fun closeOrphanedSessions(): Int
+
+    /** Lists all sessions ordered newest-first (`start_t DESC, id DESC`), with sample counts. */
+    fun listSessions(): List<SessionRecord>
+
+    /** Returns a single session by [id] with its sample count, or null if absent. */
+    fun getSession(id: Long): SessionRecord?
+
+    /** Deletes session rows without touching underlying samples (retention prunes them later). */
+    fun deleteSessions(ids: Collection<Long>)
+
+    /**
+     * Deletes samples (cascading to neighbours) and events older than [cutoffT] that do not fall
+     * inside any session's range. Returns the number of deleted sample rows.
+     */
+    fun pruneOlderThan(cutoffT: Long): Int
+
+    /** Deletes all samples and events not covered by any session. Returns deleted sample count. */
+    fun clearUnprotected(): Int
+}
