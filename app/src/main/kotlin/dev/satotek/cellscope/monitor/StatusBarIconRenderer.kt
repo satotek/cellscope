@@ -76,6 +76,7 @@ class StatusBarIconRenderer(private val context: Context) {
     companion object {
         private const val ICON_SIZE_DP = 24f
         private const val BADGE_SIZE_DP = 48f
+        private const val TRACKER_SIZE_DP = 20f
         private const val MIN_SIZE_PX = 48
         private const val MAX_SIZE_PX = 128
     }
@@ -97,6 +98,26 @@ class StatusBarIconRenderer(private val context: Context) {
         }
         drawFitted(canvas, paint, spec.rat, r, topY = 0f, bandHeight = sizePx.toFloat(), initialSize = sizePx * 0.42f, maxWidth = sizePx * 0.7f)
         return bitmap
+    }
+
+    private var trackerCache: Pair<Int, IconCompat>? = null
+
+    /**
+     * The needle on the RSRP meter. Without a tracker icon ProgressStyle draws no marker at all, so
+     * the bands show but not where the reading sits. A light rim keeps it visible on its own band.
+     */
+    fun renderTracker(quality: SignalQuality?): IconCompat {
+        val colour = QualityColors.of(quality)
+        trackerCache?.takeIf { it.first == colour }?.let { return it.second }
+        val sizePx = (TRACKER_SIZE_DP * context.resources.displayMetrics.density).roundToInt()
+        val bitmap = Bitmap.createBitmap(sizePx, sizePx, Bitmap.Config.ARGB_8888)
+        val canvas = Canvas(bitmap)
+        val r = sizePx / 2f
+        val paint = Paint(Paint.ANTI_ALIAS_FLAG)
+        canvas.drawCircle(r, r, r, paint.apply { color = Color.WHITE })
+        canvas.drawCircle(r, r, r * 0.78f, paint.apply { color = QualityColors.ON_BADGE })
+        canvas.drawCircle(r, r, r * 0.56f, paint.apply { color = colour })
+        return IconCompat.createWithBitmap(bitmap).also { trackerCache = colour to it }
     }
 }
 

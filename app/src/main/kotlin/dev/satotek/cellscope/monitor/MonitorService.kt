@@ -441,6 +441,7 @@ class MonitorService : Service() {
                 NotificationCompat.ProgressStyle.Segment(MeterSpec.MAX_DBM - t.rsrpGood).setColor(QualityColors.GOOD),
             ))
             .setProgress(m.rsrp - min)
+            .setProgressTrackerIcon(iconRenderer.renderTracker(t.rsrpQuality(m.rsrp)))
     }
 
     private fun hasLocationPermission(): Boolean =
