@@ -535,8 +535,8 @@
     <string name="bg_monitoring_p1">位置情報のフォアグラウンドサービスを動かし、アプリを閉じてもセルスキャンや GPS 測位が制限されないようにします。CSV 記録中はこの設定がオフでも自動で有効になります。</string>
     <string name="bg_monitoring_p2">HUD オーバーレイと同時に使う場合も通知は1つにまとまります。通知権限が拒否されていても計測自体は継続し、ステータスバー表示のみ省略されます。</string>
     <string name="status_bar_metric">ステータスバー表示</string>
-    <string name="status_bar_metric_summary">監視中や記録中にステータスバーへ出す項目です。</string>
-    <string name="status_bar_metric_p1">Android 16 以降ではライブアップデートのチップとして表示を要求します。Android 14–15 やライブアップデート無効時は、数値をステータスバーのアイコンとして描画します。</string>
+    <string name="status_bar_metric_summary">監視中や記録中のステータスバーの表示のしかたと、出す内容です。</string>
+    <string name="status_bar_metric_p1">チップ：Android 16 以降で、ライブアップデートのチップとして大きな文字で出します。黒い背景はシステムが描くため色は変えられません。左の棒の数で電波の強さを示します。アイコン：ステータスバーの小さなアイコンに数値を描きます。壁紙に合わせてシステムが色を変えるので、なじみます。Android 14–15 やライブアップデートがオフのときは、常にアイコンになります。</string>
     <string name="status_bar_metric_p2">電池消費を抑えるため、通知は表示内容が変わったときだけ更新します。</string>
     <string name="status_bar_rat_rsrp">RAT + RSRP</string>
     <string name="status_bar_rsrp">RSRP</string>
@@ -563,4 +563,12 @@
     <string name="save_range_memory_only">常時記録がオフのため、保存できるのは直近 60 分までです。</string>
     <string name="save_range_confirm">保存</string>
     <string name="session_saved_range_toast">%1$s〜%2$s を保存しました（%3$d サンプル）</string>
+    <string name="status_bar_style_chip">チップ</string>
+    <string name="status_bar_style_icon">アイコン</string>
+    <string name="status_bar_band_rsrp">バンド + RSRP</string>
+    <string name="status_bar_sinr">SINR</string>
+    <string name="status_bar_downlink">下り速度</string>
+    <string name="status_bar_pci">PCI</string>
+    <string name="notif_channel_monitor_icon">ステータスバーのアイコン</string>
+    <string name="notif_channel_monitor_icon_desc">監視中の数値をステータスバーのアイコンとして出します。音や振動はありません。</string>
 </resources>

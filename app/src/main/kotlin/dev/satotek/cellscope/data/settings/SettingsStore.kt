@@ -6,6 +6,7 @@ import dev.satotek.cellscope.data.model.SignalThresholds
 import dev.satotek.cellscope.data.storage.RetentionPolicy
 import dev.satotek.cellscope.data.telephony.RatLock
 import dev.satotek.cellscope.monitor.StatusBarMetric
+import dev.satotek.cellscope.monitor.StatusBarStyle
 import dev.satotek.cellscope.overlay.HudSize
 
 /** Retains the existing keys so upgrades and backup restoration share the same format. */
@@ -134,6 +135,10 @@ class SettingsStore(context: Context) {
     var statusBarMetric: StatusBarMetric
         get() = StatusBarMetric.fromKey(prefs.getString("status_bar_metric", StatusBarMetric.RAT_RSRP.key))
         set(value) { prefs.edit().putString("status_bar_metric", value.key).apply() }
+
+    var statusBarStyle: StatusBarStyle
+        get() = StatusBarStyle.fromKey(prefs.getString("status_bar_style", StatusBarStyle.CHIP.key))
+        set(value) { prefs.edit().putString("status_bar_style", value.key).apply() }
 
     var mapTrackMetric: TrackMetric
         get() = TrackMetric.fromKey(prefs.getString("map_track_metric", TrackMetric.RSRP.key))

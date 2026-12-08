@@ -61,6 +61,8 @@ data class MonitorNotificationContent(
     val meter: MeterSpec?,
     val shortCriticalText: String?,
     val iconSpec: StatusBarIconSpec?,
+    /** 1–4 bars for the chip's icon, 0 without a reading; the chip text itself cannot be coloured. */
+    val signalLevel: Int,
     val recordingStartedAtMs: Long?,
     val stopAction: StopAction,
     val requestLiveUpdate: Boolean,
@@ -84,8 +86,9 @@ object MonitorFormatter {
         val quality = cell?.rsrp?.let(thresholds::rsrpQuality)
         val title = formatTitle(cell, snapshot.network.operatorName, quality, labels)
         val text = formatBody(cell, snapshot.history.lastOrNull()?.rxBps, recording, monitoring, labels)
-        val shortCriticalText = if (sessionActive) formatShortCriticalText(cell, metric) else null
-        val iconSpec = if (sessionActive) formatIconSpec(cell, metric) else null
+        val rxBps = snapshot.history.lastOrNull()?.rxBps
+        val shortCriticalText = if (sessionActive) formatShortCriticalText(cell, metric, rxBps) else null
+        val iconSpec = if (sessionActive) formatIconSpec(cell, metric, rxBps) else null
         val stopAction = when {
             recording -> StopAction.STOP_RECORDING
             monitoring -> StopAction.STOP_MONITORING
@@ -103,6 +106,7 @@ object MonitorFormatter {
             meter = cell?.rsrp?.let { MeterSpec(it.coerceIn(MeterSpec.MIN_DBM, MeterSpec.MAX_DBM), thresholds) },
             shortCriticalText = shortCriticalText,
             iconSpec = iconSpec,
+            signalLevel = signalLevel(cell?.rsrp, thresholds),
             recordingStartedAtMs = if (recording) recordingStartedAtMs else null,
             stopAction = stopAction,
             requestLiveUpdate = sessionActive,
@@ -157,7 +161,16 @@ object MonitorFormatter {
         ).joinToString(" · ")
     }
 
-    internal fun formatShortCriticalText(cell: CellEntry?, metric: StatusBarMetric): String? {
+    /** Splits the fair band in half so four bars carry more than the three quality colours do. */
+    internal fun signalLevel(rsrp: Int?, thresholds: SignalThresholds): Int = when {
+        rsrp == null -> 0
+        rsrp >= thresholds.rsrpGood -> 4
+        rsrp >= (thresholds.rsrpGood + thresholds.rsrpFair) / 2 -> 3
+        rsrp >= thresholds.rsrpFair -> 2
+        else -> 1
+    }
+
+    internal fun formatShortCriticalText(cell: CellEntry?, metric: StatusBarMetric, rxBps: Long? = null): String? {
         if (cell == null) return null
         val raw = when (metric) {
             StatusBarMetric.RAT_RSRP -> {
@@ -167,11 +180,23 @@ object MonitorFormatter {
             }
             StatusBarMetric.RSRP -> cell.rsrp?.let(::fmtSigned) ?: compactRat(cell.rat)
             StatusBarMetric.BAND -> compactBand(cell, MAX_CRITICAL_TEXT_LEN) ?: compactRat(cell.rat)
+            StatusBarMetric.BAND_RSRP -> {
+                val band = primaryBand(cell)
+                val rsrp = cell.rsrp?.let(::fmtSigned)
+                when {
+                    band == null -> rsrp ?: compactRat(cell.rat)
+                    rsrp == null -> band
+                    else -> fitPair(band, rsrp) ?: band
+                }
+            }
+            StatusBarMetric.SINR -> cell.sinr?.let { fitPair("SINR", fmtSigned(it)) } ?: compactRat(cell.rat)
+            StatusBarMetric.DOWNLINK -> "↓" + compactRate(rxBps)
+            StatusBarMetric.PCI -> cell.pci?.let { fitPair("PCI", "$it") } ?: compactRat(cell.rat)
         }
         return raw.take(MAX_CRITICAL_TEXT_LEN)
     }
 
-    internal fun formatIconSpec(cell: CellEntry?, metric: StatusBarMetric): StatusBarIconSpec? {
+    internal fun formatIconSpec(cell: CellEntry?, metric: StatusBarMetric, rxBps: Long? = null): StatusBarIconSpec? {
         if (cell == null) return null
         return when (metric) {
             StatusBarMetric.RAT_RSRP -> {
@@ -184,9 +209,35 @@ object MonitorFormatter {
             }
             StatusBarMetric.BAND -> {
                 // Multi-band labels like "B1/B3" shrink too much in 24 dp; render the primary band.
-                val band = cell.bandLabel.takeIf { it != "—" }?.substringBefore("/")
-                StatusBarIconSpec(top = band ?: compactRat(cell.rat))
+                StatusBarIconSpec(top = primaryBand(cell) ?: compactRat(cell.rat))
             }
+            StatusBarMetric.BAND_RSRP -> StatusBarIconSpec(
+                top = primaryBand(cell) ?: compactRat(cell.rat),
+                bottom = cell.rsrp?.let(::fmtSigned),
+            )
+            StatusBarMetric.SINR -> StatusBarIconSpec(top = "SNR", bottom = cell.sinr?.let(::fmtSigned))
+            StatusBarMetric.DOWNLINK -> StatusBarIconSpec(top = "↓", bottom = compactRate(rxBps))
+            StatusBarMetric.PCI -> StatusBarIconSpec(top = "PCI", bottom = cell.pci?.toString())
+        }
+    }
+
+    private fun primaryBand(cell: CellEntry): String? = cell.bandLabel.takeIf { it != "—" }?.substringBefore("/")
+
+    /** "label value" when it fits the chip, else without the space, else null. */
+    private fun fitPair(label: String, value: String): String? = when {
+        label.length + 1 + value.length <= MAX_CRITICAL_TEXT_LEN -> "$label $value"
+        label.length + value.length <= MAX_CRITICAL_TEXT_LEN -> "$label$value"
+        else -> null
+    }
+
+    /** "850k", "1.2M", "12.3M", "123M": three significant figures at most, to stay inside the chip. */
+    internal fun compactRate(bps: Long?): String {
+        val b = bps?.takeIf { it > 0 } ?: return "0"
+        val mbps = b / 1_000_000.0
+        return when {
+            b < 1_000_000 -> "${b / 1_000}k"
+            mbps < 100 -> String.format(java.util.Locale.US, "%.1fM", mbps)
+            else -> "${mbps.toInt()}M"
         }
     }
 

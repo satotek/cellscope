@@ -111,6 +111,7 @@ import androidx.compose.material.icons.outlined.Sensors
 import androidx.core.app.NotificationManagerCompat
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import dev.satotek.cellscope.monitor.StatusBarMetric
+import dev.satotek.cellscope.monitor.StatusBarStyle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -191,6 +192,7 @@ fun SettingsScreen(vm: MainViewModel, s: Snapshot, section: String) {
     val activeSession by vm.activeSession.collectAsStateWithLifecycle()
     val backgroundMonitoring by vm.backgroundMonitoring.collectAsStateWithLifecycle()
     val statusBarMetric by vm.statusBarMetric.collectAsStateWithLifecycle()
+    val statusBarStyle by vm.statusBarStyle.collectAsStateWithLifecycle()
     val retentionDays by vm.retentionDays.collectAsStateWithLifecycle()
     val sizeCapMb by vm.sizeCapMb.collectAsStateWithLifecycle()
     val alwaysRecord by vm.alwaysRecord.collectAsStateWithLifecycle()
@@ -579,9 +581,21 @@ fun SettingsScreen(vm: MainViewModel, s: Snapshot, section: String) {
                     )
                     ChoiceChips(
                         listOf(
+                            StatusBarStyle.CHIP to stringResource(R.string.status_bar_style_chip),
+                            StatusBarStyle.ICON to stringResource(R.string.status_bar_style_icon),
+                        ),
+                        statusBarStyle,
+                        { vm.setStatusBarStyle(it) },
+                    )
+                    ChoiceChips(
+                        listOf(
                             StatusBarMetric.RAT_RSRP to stringResource(R.string.status_bar_rat_rsrp),
                             StatusBarMetric.RSRP to stringResource(R.string.status_bar_rsrp),
                             StatusBarMetric.BAND to stringResource(R.string.status_bar_band),
+                            StatusBarMetric.BAND_RSRP to stringResource(R.string.status_bar_band_rsrp),
+                            StatusBarMetric.SINR to stringResource(R.string.status_bar_sinr),
+                            StatusBarMetric.DOWNLINK to stringResource(R.string.status_bar_downlink),
+                            StatusBarMetric.PCI to stringResource(R.string.status_bar_pci),
                         ),
                         statusBarMetric,
                         { vm.setStatusBarMetric(it) },

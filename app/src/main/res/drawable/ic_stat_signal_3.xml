@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Status-bar silhouette. Unlit bars are left out (only a baseline stub remains): the Live Update
+     chip flattens alpha and renders the icon too small for outlines, so either would read as lit. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="24"
+    android:viewportHeight="24">
+    <path
+        android:fillColor="#FFFFFFFF"
+        android:pathData="M2,17h4v4h-4zM8,13h4v8h-4zM14,9h4v12h-4zM20,20h3v1h-3z"/>
+</vector>

@@ -41,6 +41,7 @@ import dev.satotek.cellscope.data.telephony.CellMapper
 import dev.satotek.cellscope.data.telephony.RatLock
 import dev.satotek.cellscope.data.telephony.SimInfo
 import dev.satotek.cellscope.monitor.StatusBarMetric
+import dev.satotek.cellscope.monitor.StatusBarStyle
 import dev.satotek.cellscope.overlay.HudSize
 import dev.satotek.cellscope.ui.theme.Appearance
 import kotlinx.coroutines.Dispatchers
@@ -304,6 +305,13 @@ class MainViewModel(private val dependencies: AppDependencies) : ViewModel() {
         settings.statusBarMetric = metric
     }
 
+    private val _statusBarStyle = MutableStateFlow(settings.statusBarStyle)
+    val statusBarStyle: StateFlow<StatusBarStyle> = _statusBarStyle
+    fun setStatusBarStyle(style: StatusBarStyle) {
+        _statusBarStyle.value = style
+        settings.statusBarStyle = style
+    }
+
     private val _mapTrackMetric = MutableStateFlow(settings.mapTrackMetric)
     val mapTrackMetric: StateFlow<TrackMetric> = _mapTrackMetric
     fun setMapTrackMetric(metric: TrackMetric) {
@@ -532,6 +540,7 @@ class MainViewModel(private val dependencies: AppDependencies) : ViewModel() {
         setRatTileCycle(settings.ratTileCycle)
         setBackgroundMonitoring(settings.backgroundMonitoring)
         setStatusBarMetric(settings.statusBarMetric)
+        setStatusBarStyle(settings.statusBarStyle)
         setMapTrackMetric(settings.mapTrackMetric)
         setMapShowSites(settings.mapShowSites)
         setMapShowEvents(settings.mapShowEvents)

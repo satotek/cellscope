@@ -71,6 +71,7 @@ class MonitorService : Service() {
         val overlayEnabled: Boolean,
         val metric: StatusBarMetric,
         val thresholds: SignalThresholds,
+        val style: StatusBarStyle,
     )
 
     private data class PostedKey(
@@ -116,6 +117,7 @@ class MonitorService : Service() {
                 vm.overlayEnabled,
                 vm.statusBarMetric,
                 vm.appearance,
+                vm.statusBarStyle,
             ) { values ->
                 ServiceInputs(
                     snapshot = values[0] as Snapshot,
@@ -125,6 +127,7 @@ class MonitorService : Service() {
                     overlayEnabled = values[4] as Boolean,
                     metric = values[5] as StatusBarMetric,
                     thresholds = (values[6] as dev.satotek.cellscope.ui.theme.Appearance).thresholds,
+                    style = values[7] as StatusBarStyle,
                 )
             }.collect { inputs ->
                 applyInputs(inputs, forceStartForeground = false)
@@ -186,6 +189,21 @@ class MonitorService : Service() {
             setShowBadge(false)
         }
         nm.createNotificationChannel(channel)
+        // Pixel hides silent (IMPORTANCE_LOW) icons from the status bar, which left the drawn-value
+        // icon invisible. A default-importance channel with no sound or vibration shows the icon
+        // without alerting; importance cannot be raised on an existing channel, hence a second one.
+        nm.createNotificationChannel(
+            NotificationChannel(
+                ICON_CHANNEL_ID,
+                getString(R.string.notif_channel_monitor_icon),
+                NotificationManager.IMPORTANCE_DEFAULT,
+            ).apply {
+                description = getString(R.string.notif_channel_monitor_icon_desc)
+                setSound(null, null)
+                enableVibration(false)
+                setShowBadge(false)
+            },
+        )
         // Clean up the legacy OverlayService channel so App Notification Settings has only one entry.
         runCatching { nm.deleteNotificationChannel(LEGACY_HUD_CHANNEL_ID) }
     }
@@ -198,6 +216,7 @@ class MonitorService : Service() {
         overlayEnabled = vm.overlayEnabled.value,
         metric = vm.statusBarMetric.value,
         thresholds = vm.appearance.value.thresholds,
+        style = vm.statusBarStyle.value,
     )
 
     /** Returns true while the service remains active; false when it has stopped itself. */
@@ -237,7 +256,8 @@ class MonitorService : Service() {
 
         val canPromote = Build.VERSION.SDK_INT >= Build.VERSION_CODES.BAKLAVA &&
             nmCompat.canPostPromotedNotifications()
-        val requestPromoted = content.requestLiveUpdate && canPromote && !demotedInSession && !dismissedInSession
+        val requestPromoted = content.requestLiveUpdate && inputs.style == StatusBarStyle.CHIP &&
+            canPromote && !demotedInSession && !dismissedInSession
         val useDynamicIcon = !requestPromoted && content.iconSpec != null && !demotedInSession
         val key = PostedKey(content, requestPromoted, useDynamicIcon)
 
@@ -386,7 +406,8 @@ class MonitorService : Service() {
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
         )
 
-        val builder = NotificationCompat.Builder(this, CHANNEL_ID)
+        val channelId = if (useDynamicIcon && content.iconSpec != null) ICON_CHANNEL_ID else CHANNEL_ID
+        val builder = NotificationCompat.Builder(this, channelId)
             .setContentTitle(content.title)
             .setContentText(content.text)
             .setSubText(content.subText)
@@ -418,8 +439,8 @@ class MonitorService : Service() {
         }
 
         if (requestPromoted) {
-            // Promoted status chips pair smallIcon with shortCriticalText; keep the icon clean.
-            builder.setSmallIcon(R.drawable.ic_stat_hud)
+            // The chip's text cannot be coloured, so its icon carries strength as lit bars.
+            builder.setSmallIcon(signalIcon(content.signalLevel))
             content.shortCriticalText?.let { builder.setShortCriticalText(it) }
         } else if (useDynamicIcon && content.iconSpec != null) {
             builder.setSmallIcon(iconRenderer.render(content.iconSpec))
@@ -455,6 +476,7 @@ class MonitorService : Service() {
     companion object {
         private const val TAG = "CellScope/Monitor"
         private const val CHANNEL_ID = "monitor"
+        private const val ICON_CHANNEL_ID = "monitor_icon"
         private const val LEGACY_HUD_CHANNEL_ID = "hud"
         private const val NOTIF_ID = 7
 
@@ -492,5 +514,13 @@ class MonitorService : Service() {
             val intent = Intent(ctx, MonitorService::class.java).setAction(ACTION_REFRESH_NOTIFICATION)
             runCatching { ctx.startService(intent) }
         }
+    }
+
+    private fun signalIcon(level: Int): Int = when (level) {
+        1 -> R.drawable.ic_stat_signal_1
+        2 -> R.drawable.ic_stat_signal_2
+        3 -> R.drawable.ic_stat_signal_3
+        4 -> R.drawable.ic_stat_signal_4
+        else -> R.drawable.ic_stat_hud
     }
 }

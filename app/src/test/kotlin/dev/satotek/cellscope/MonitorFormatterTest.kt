@@ -229,4 +229,32 @@ class MonitorFormatterTest {
         assertEquals("PCI 7 · SINR 18 dB · ↓ 45.2 Mbps", out.text)
         assertEquals(MeterSpec(-85, SignalThresholds.STRICT), out.meter)
     }
+
+    @Test
+    fun newChipMetricsFitSevenCharacters() {
+        val c = cell(rat = Rat.LTE, bands = listOf(19), rsrp = -108, pci = 25)
+        assertEquals("B19−108", MonitorFormatter.formatShortCriticalText(c, StatusBarMetric.BAND_RSRP))
+        assertEquals("B1 −108", MonitorFormatter.formatShortCriticalText(cell(rat = Rat.LTE, bands = listOf(1), rsrp = -108), StatusBarMetric.BAND_RSRP))
+        assertEquals("SINR 15", MonitorFormatter.formatShortCriticalText(c, StatusBarMetric.SINR))
+        assertEquals("PCI 25", MonitorFormatter.formatShortCriticalText(c, StatusBarMetric.PCI))
+        assertEquals("↓12.3M", MonitorFormatter.formatShortCriticalText(c, StatusBarMetric.DOWNLINK, 12_300_000L))
+        assertEquals("↓0", MonitorFormatter.formatShortCriticalText(c, StatusBarMetric.DOWNLINK, null))
+    }
+
+    @Test
+    fun compactRateStaysShort() {
+        assertEquals("850k", MonitorFormatter.compactRate(850_000L))
+        assertEquals("1.2M", MonitorFormatter.compactRate(1_234_000L))
+        assertEquals("123M", MonitorFormatter.compactRate(123_400_000L))
+    }
+
+    @Test
+    fun signalLevelSplitsFairInHalf() {
+        val t = dev.satotek.cellscope.data.model.SignalThresholds.STANDARD
+        assertEquals(0, MonitorFormatter.signalLevel(null, t))
+        assertEquals(4, MonitorFormatter.signalLevel(-85, t))
+        assertEquals(3, MonitorFormatter.signalLevel(-95, t))
+        assertEquals(2, MonitorFormatter.signalLevel(-104, t))
+        assertEquals(1, MonitorFormatter.signalLevel(-115, t))
+    }
 }
