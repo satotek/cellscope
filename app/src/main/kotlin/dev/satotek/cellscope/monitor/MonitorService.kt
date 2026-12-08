@@ -165,6 +165,7 @@ class MonitorService : Service() {
     }
 
     override fun onDestroy() {
+        vm.flushStorage()
         running = false
         overlayRunning = false
         hudOverlay?.detach()

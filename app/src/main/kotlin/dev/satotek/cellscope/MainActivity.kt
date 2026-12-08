@@ -130,6 +130,11 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    override fun onStop() {
+        vm.flushStorage()
+        super.onStop()
+    }
+
     override fun onDestroy() {
         runCatching { unregisterReceiver(pipCycleReceiver) }
         super.onDestroy()

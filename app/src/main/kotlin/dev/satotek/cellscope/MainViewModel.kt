@@ -8,6 +8,7 @@ import android.net.TrafficStats
 import android.graphics.Bitmap
 import dev.satotek.cellscope.data.HistoryStore
 import dev.satotek.cellscope.data.Pinger
+import dev.satotek.cellscope.data.storage.SampleRecord
 import dev.satotek.cellscope.data.model.NbSample
 import dev.satotek.cellscope.data.model.NetworkState
 import dev.satotek.cellscope.data.model.ccSplit
@@ -52,6 +53,8 @@ class MainViewModel(private val dependencies: AppDependencies) : ViewModel() {
     private var repo = dependencies.telephony(_selectedSub.value)
     private val repoJobs = ArrayList<Job>()
     private val recorder = dependencies.recorder
+    private val storage = dependencies.storage
+    val storageLastWriteMs: StateFlow<Long> = storage.lastWriteMs
     private val locationSource = dependencies.location
 
     private val _state = MutableStateFlow(Snapshot())
@@ -437,6 +440,12 @@ class MainViewModel(private val dependencies: AppDependencies) : ViewModel() {
 
     init {
         CellMapper.gnbBits = _gnbBits.value
+        HistoryStore.attach(storage::enqueue)
+        storage.start {
+            HistoryStore.hydrate(storage)
+            val sub = _selectedSub.value
+            _state.update { it.copy(history = HistoryStore.samples(sub), events = HistoryStore.events(sub)) }
+        }
         bindRepoFlows()
         viewModelScope.launch { simsRepo.sims.collect { onSims(it) } }
         viewModelScope.launch { summaryMonitor.summaries.collect { summaries -> _state.update { it.copy(simSummaries = summaries) } } }
@@ -613,17 +622,26 @@ class MainViewModel(private val dependencies: AppDependencies) : ViewModel() {
             lat = s.location?.first, lon = s.location?.second,
         )
         val sub = repo.subId
-        HistoryStore.add(sub, sample)
+        val record = SampleRecord.fromSnapshot(s, sample, subId = sub, slot = s.sim?.slotIndex, simLabel = s.sim?.label)
+        HistoryStore.addRecord(sub, record, sample)
         // Standby SIMs get a signal-only sample so switching to one shows its recent past.
         // Throughput and ping are device-wide, so they are copied rather than left as gaps.
         s.sims.filter { it.subId != sub }.forEach { sim ->
             val sum = s.simSummaries[sim.subId] ?: return@forEach
-            HistoryStore.add(sim.subId, SignalSample(
+            val passiveSample = SignalSample(
                 t = now, rat = dev.satotek.cellscope.data.model.Rat.entries.firstOrNull { it.name == sum.rat } ?: dev.satotek.cellscope.data.model.Rat.UNKNOWN,
                 band = "—", pci = null, rsrp = sum.rsrp, rsrq = sum.rsrq, sinr = sum.sinr,
                 nrRsrp = sum.nrRsrp, nrRsrq = sum.nrRsrq, nrSinr = sum.nrSinr,
                 rxBps = rxBps, txBps = txBps, rttMs = sample.rttMs, passive = true, lat = sample.lat, lon = sample.lon,
-            ))
+            )
+            val passiveRecord = SampleRecord.fromPassive(
+                sample = passiveSample,
+                subId = sim.subId,
+                slot = sim.slotIndex,
+                simLabel = sim.label,
+                accM = s.locationAccuracyM,
+            )
+            HistoryStore.addRecord(sim.subId, passiveRecord, passiveSample)
         }
         _state.update { it.copy(history = HistoryStore.samples(sub), events = HistoryStore.events(sub), lastUpdate = now, updateCount = it.updateCount + 1).withNrConnection() }
         visitSamples.trySend(_state.value)
@@ -640,7 +658,13 @@ class MainViewModel(private val dependencies: AppDependencies) : ViewModel() {
         return rx to tx
     }
 
-    fun clearHistory() { HistoryStore.clear(); _state.update { it.copy(history = emptyList(), events = emptyList()) } }
+    fun flushStorage() = storage.flush()
+
+    fun clearHistory() {
+        HistoryStore.clear()
+        _state.update { it.copy(history = emptyList(), events = emptyList()) }
+        viewModelScope.launch { storage.clearUnprotectedHistory() }
+    }
 
     // ---- root -------------------------------------------------------------------------------
 
@@ -757,6 +781,7 @@ class MainViewModel(private val dependencies: AppDependencies) : ViewModel() {
             _overlayEnabled.value = false
             settings.overlayEnabled = false
         }
+        storage.shutdownAsync()
         dependencies.device.syncMonitorService(false)
     }
 

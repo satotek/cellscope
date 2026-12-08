@@ -231,6 +231,11 @@ class MeasurementRepository(
         }
     }
 
+    /** Stops background loops, closes any open recording, and flushes pending writes asynchronously. */
+    fun shutdownAsync() {
+        scope.launch(ioDispatcher) { shutdown() }
+    }
+
     /** Stops background loops, closes any open recording, and flushes pending writes. */
     suspend fun shutdown() {
         flushJob?.cancel()

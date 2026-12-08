@@ -1,6 +1,7 @@
 package dev.satotek.cellscope
 
 import android.app.Application
+import android.content.ComponentCallbacks2
 
 class CellScopeApp : Application() {
     override fun onCreate() {
@@ -10,7 +11,18 @@ class CellScopeApp : Application() {
     }
 
     private val dependencies by lazy { AppDependencies(this) }
+    @Volatile private var vmCreated = false
 
     /** Process-wide VM so the overlay HUD keeps polling after the activity is backgrounded. */
-    val vm: MainViewModel by lazy { MainViewModel(dependencies) }
+    val vm: MainViewModel by lazy {
+        vmCreated = true
+        MainViewModel(dependencies)
+    }
+
+    override fun onTrimMemory(level: Int) {
+        super.onTrimMemory(level)
+        if (vmCreated && level >= ComponentCallbacks2.TRIM_MEMORY_UI_HIDDEN) {
+            vm.flushStorage()
+        }
+    }
 }
