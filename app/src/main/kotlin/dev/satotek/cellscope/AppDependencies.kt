@@ -14,6 +14,8 @@ import dev.satotek.cellscope.data.storage.LegacyLogMigrator
 import dev.satotek.cellscope.data.storage.MeasurementRepository
 import dev.satotek.cellscope.data.storage.PrefsMigrationStateStore
 import dev.satotek.cellscope.data.storage.RetentionPolicy
+import dev.satotek.cellscope.data.storage.SettingsSpeedPrefsSource
+import dev.satotek.cellscope.data.storage.StructuredDataMigrator
 import java.io.File
 import dev.satotek.cellscope.data.telephony.SimRepository
 import dev.satotek.cellscope.data.telephony.SimSummaryMonitor
@@ -44,6 +46,14 @@ class AppDependencies(context: Context) {
         logsDir = File(app.getExternalFilesDir(null), "logs"),
         repository = storage,
         stateStore = PrefsMigrationStateStore(app),
+    )
+    val structuredMigrator = StructuredDataMigrator(
+        db = database,
+        logsDir = File(app.getExternalFilesDir(null), "logs"),
+        visitsDir = File(app.getExternalFilesDir(null), "visits"),
+        snapshotsDir = File(app.getExternalFilesDir(null), SnapshotWriter.DIR_NAME),
+        speedPrefs = SettingsSpeedPrefsSource(settings),
+        stateStore = PrefsMigrationStateStore(app, StructuredDataMigrator.STATE_PREFS_NAME),
     )
     val visits = VisitedCellsStore(database)
     fun telephony(subId: Int) = TelephonyRepository(app, subId)

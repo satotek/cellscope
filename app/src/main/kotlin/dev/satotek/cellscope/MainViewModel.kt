@@ -21,6 +21,7 @@ import dev.satotek.cellscope.data.storage.SampleRecord
 import dev.satotek.cellscope.data.storage.SessionExporter
 import dev.satotek.cellscope.data.storage.SessionRecord
 import dev.satotek.cellscope.data.storage.SnapshotRecord
+import dev.satotek.cellscope.data.storage.StructuredMigrationState
 import dev.satotek.cellscope.data.storage.TrackRangeResult
 import dev.satotek.cellscope.data.storage.StorageUsage
 import java.io.InputStream
@@ -74,6 +75,7 @@ class MainViewModel(private val dependencies: AppDependencies) : ViewModel() {
     val snapshots: StateFlow<List<SnapshotRecord>> = storage.snapshots
     val storageUsage: StateFlow<StorageUsage> = storage.storageUsage
     val migrationState: StateFlow<MigrationState> = dependencies.migrator.state
+    val structuredMigrationState: StateFlow<StructuredMigrationState> = dependencies.structuredMigrator.state
     private val locationSource = dependencies.location
 
     private val _state = MutableStateFlow(Snapshot())
@@ -567,6 +569,11 @@ class MainViewModel(private val dependencies: AppDependencies) : ViewModel() {
             val sub = _selectedSub.value
             _state.update { it.copy(history = HistoryStore.samples(sub), events = HistoryStore.events(sub)) }
             dependencies.migrator.migrate()
+            dependencies.structuredMigrator.migrate()
+            speed.reloadAsync()
+            visitedStore.reload()
+            storage.refreshSnapshots()
+            storage.refreshStorageUsage()
         }
         bindRepoFlows()
         viewModelScope.launch { simsRepo.sims.collect { onSims(it) } }

@@ -76,6 +76,7 @@ fun VisitedCellsScreen(vm: MainViewModel) {
     val rawSites by vm.visitedSites.collectAsStateWithLifecycle()
     val gnbBits by vm.gnbBits.collectAsStateWithLifecycle()
     val failed by vm.visitStoreFailed.collectAsStateWithLifecycle()
+    val structuredMigration by vm.structuredMigrationState.collectAsStateWithLifecycle()
 
     var view by rememberSaveable { mutableStateOf(VisitsView.SITES) }
     var query by rememberSaveable { mutableStateOf("") }
@@ -209,6 +210,9 @@ fun VisitedCellsScreen(vm: MainViewModel) {
                     color = Palette.textDim,
                 )
                 if (failed) Text(stringResource(R.string.visits_failed), color = Palette.poor)
+                if (structuredMigration.failedVisits.isNotEmpty()) {
+                    StructuredMigrationWarningPanel(structuredMigration.failedVisits)
+                }
             }
         }
         if (view == VisitsView.SITES) {

@@ -189,6 +189,8 @@
     <string name="log_migrating_progress">移行中…（%1$d/%2$d）</string>
     <string name="log_migration_failed_title">取り込めなかった旧ログがあります</string>
     <string name="log_migration_failed_body">読み込みまたは検証に失敗したため、次のファイルは logs フォルダにそのまま残しています:</string>
+    <string name="structured_migration_failed_title">移行できなかった旧データがあります</string>
+    <string name="structured_migration_failed_body">読み込みまたは検証に失敗したため、元のデータは削除せずそのまま残しています:</string>
     <plurals name="log_import_done">
         <item quantity="other">%d 件のセッションをインポートしました</item>
     </plurals>

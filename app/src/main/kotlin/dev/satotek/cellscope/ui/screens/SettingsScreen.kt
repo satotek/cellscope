@@ -196,6 +196,7 @@ fun SettingsScreen(vm: MainViewModel, s: Snapshot, section: String) {
     val alwaysRecord by vm.alwaysRecord.collectAsStateWithLifecycle()
     val recordingFrame by vm.recordingFrame.collectAsStateWithLifecycle()
     val storageUsage by vm.storageUsage.collectAsStateWithLifecycle()
+    val structuredMigration by vm.structuredMigrationState.collectAsStateWithLifecycle()
     val privApp by vm.privApp.collectAsStateWithLifecycle()
     val privAppError by vm.privAppError.collectAsStateWithLifecycle()
     var confirm by remember { mutableStateOf<String?>(null) }   // "install" | "remove" | "reboot"
@@ -650,6 +651,26 @@ fun SettingsScreen(vm: MainViewModel, s: Snapshot, section: String) {
                                     stringResource(R.string.storage_sessions_exceed_cap_summary),
                                     color = Palette.poor,
                                 )
+                            },
+                        )
+                    }
+                    if (structuredMigration.failedFiles.isNotEmpty()) {
+                        SettingRow(
+                            stringResource(R.string.structured_migration_failed_title),
+                            Icons.Outlined.WarningAmber,
+                            subtitle = {
+                                Column {
+                                    Text(
+                                        stringResource(R.string.structured_migration_failed_body),
+                                        color = Palette.poor,
+                                    )
+                                    Text(
+                                        structuredMigration.failedFiles.joinToString("\n"),
+                                        fontFamily = Mono,
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = Palette.text,
+                                    )
+                                }
                             },
                         )
                     }

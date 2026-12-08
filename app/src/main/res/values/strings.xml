@@ -204,6 +204,8 @@
     <string name="log_migrating_progress">Migrating legacy logs… (%1$d/%2$d)</string>
     <string name="log_migration_failed_title">Some legacy logs could not be imported</string>
     <string name="log_migration_failed_body">These files failed to parse or verify and were left untouched in the logs folder:</string>
+    <string name="structured_migration_failed_title">Some legacy data could not be migrated</string>
+    <string name="structured_migration_failed_body">These items failed to parse or verify and were left untouched:</string>
     <plurals name="log_import_done">
         <item quantity="one">Imported %d session</item>
         <item quantity="other">Imported %d sessions</item>

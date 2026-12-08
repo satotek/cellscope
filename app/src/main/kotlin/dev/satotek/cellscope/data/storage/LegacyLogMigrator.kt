@@ -36,8 +36,11 @@ interface MigrationStateStore {
     fun keys(): Set<String>
 }
 
-class PrefsMigrationStateStore(context: Context) : MigrationStateStore {
-    private val prefs = context.applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+class PrefsMigrationStateStore(
+    context: Context,
+    prefsName: String = PREFS_NAME,
+) : MigrationStateStore {
+    private val prefs = context.applicationContext.getSharedPreferences(prefsName, Context.MODE_PRIVATE)
 
     override fun get(key: String): FileMigrationRecord? {
         val raw = prefs.getString(key, null) ?: return null

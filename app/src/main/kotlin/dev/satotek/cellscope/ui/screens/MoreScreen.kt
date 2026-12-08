@@ -154,6 +154,7 @@ import dev.satotek.cellscope.data.storage.MigrationState
 import dev.satotek.cellscope.data.storage.SessionKind
 import dev.satotek.cellscope.data.storage.SessionRecord
 import dev.satotek.cellscope.data.storage.SnapshotRecord
+import dev.satotek.cellscope.data.storage.StructuredMigrationState
 import kotlinx.coroutines.flow.MutableStateFlow
 import dev.satotek.cellscope.ui.components.ExportSessionDialog
 import dev.satotek.cellscope.ui.components.KeyValueRow
@@ -951,9 +952,15 @@ private fun BackupPane(vm: MainViewModel?) {
 internal fun SpeedHistoryPane(vm: MainViewModel, results: List<SpeedResult>) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
+    val structuredMigration by vm.structuredMigrationState.collectAsStateWithLifecycle()
     val fmtT = remember { SimpleDateFormat("HH:mm:ss", Locale.US) }
     val visible = remember(results) { results }
-    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(16.dp)) {
+    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        if (structuredMigration.failedSpeed.isNotEmpty()) {
+            item(key = "speed-migration-failed") {
+                StructuredMigrationWarningPanel(structuredMigration.failedSpeed)
+            }
+        }
         item {
             Row(Modifier.fillMaxWidth().padding(bottom = 8.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
                 Text("${visible.size}", fontFamily = Mono, style = MaterialTheme.typography.bodySmall, color = Palette.textDim)
@@ -1008,6 +1015,8 @@ private fun SnapshotsPane(vm: MainViewModel?) {
     val scope = rememberCoroutineScope()
     val noSnapshots = remember { MutableStateFlow<List<SnapshotRecord>>(emptyList()) }
     val allRecords by (vm?.snapshots ?: noSnapshots).collectAsStateWithLifecycle()
+    val idleMigration = remember { MutableStateFlow(StructuredMigrationState()) }
+    val structuredMigration by (vm?.structuredMigrationState ?: idleMigration).collectAsStateWithLifecycle()
     LaunchedEffect(Unit) { vm?.refreshSnapshots() }
 
     val items = remember(allRecords) {
@@ -1062,6 +1071,12 @@ private fun SnapshotsPane(vm: MainViewModel?) {
         deleteAllTitle = stringResource(R.string.confirm_delete_snapshot_title),
         onOpen = { f -> previewAt = files.indexOf(f) },
         onShare = { selected -> shareFiles(context, selected.filter { it.isFile }, "image/png") },
+        banner = {
+            if (structuredMigration.failedSnapshots.isNotEmpty()) {
+                StructuredMigrationWarningPanel(structuredMigration.failedSnapshots)
+                Spacer(Modifier.height(12.dp))
+            }
+        },
     ) { f, selected, clickable ->
         val rec = recordByAbsPath[f.absolutePath]
         val timeText = remember(rec, f) { fmtT.format(Date(rec?.t ?: f.lastModified())) }
@@ -1192,6 +1207,36 @@ private fun rememberPendingDeletes(
     return pd
 }
 
+@Composable
+internal fun StructuredMigrationWarningPanel(failedFiles: List<String>) {
+    Panel {
+        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Icon(Icons.Outlined.WarningAmber, null, tint = Palette.poor, modifier = Modifier.size(20.dp))
+                Text(
+                    stringResource(R.string.structured_migration_failed_title),
+                    style = MaterialTheme.typography.titleSmall,
+                    color = Palette.poor,
+                )
+            }
+            Text(
+                stringResource(R.string.structured_migration_failed_body),
+                style = MaterialTheme.typography.bodySmall,
+                color = Palette.textDim,
+            )
+            Text(
+                failedFiles.joinToString("\n"),
+                fontFamily = Mono,
+                style = MaterialTheme.typography.bodySmall,
+                color = Palette.text,
+            )
+        }
+    }
+}
+
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 private fun FileListScaffold(
@@ -1202,6 +1247,7 @@ private fun FileListScaffold(
     onOpen: (File) -> Unit,
     onShare: (List<File>) -> Unit,
     headerAction: @Composable () -> Unit = {},
+    banner: @Composable () -> Unit = {},
     row: @Composable (file: File, selected: Boolean, clickable: Modifier) -> Unit,
 ) {
     var confirmAll by remember { mutableStateOf(false) }
@@ -1247,6 +1293,7 @@ private fun FileListScaffold(
                     }
                 }
             }
+            item { banner() }
             if (files.isEmpty()) {
                 item { Text("—", fontFamily = Mono, color = Palette.textDim) }
             } else {
