@@ -187,10 +187,16 @@
     <plurals name="confirm_delete_all_logs_body">
         <item quantity="other">%d 件を削除します。</item>
     </plurals>
-    <string name="log_csv_only">CSV のみ</string>
-    <string name="log_legacy">旧ログ</string>
-    <string name="log_legacy_section">旧ログ</string>
-    <string name="log_sessions_section">セッション</string>
+    <string name="log_migrating">移行中…</string>
+    <string name="log_migrating_progress">移行中…（%1$d/%2$d）</string>
+    <string name="log_migration_failed_title">取り込めなかった旧ログがあります</string>
+    <string name="log_migration_failed_body">読み込みまたは検証に失敗したため、次のファイルは logs フォルダにそのまま残しています:</string>
+    <plurals name="log_import_done">
+        <item quantity="other">%d 件のセッションをインポートしました</item>
+    </plurals>
+    <string name="log_import_partial">%1$d 件をインポートしました（%2$d 件失敗）</string>
+    <string name="log_import_already_present">同じセッションが既に取り込まれています</string>
+    <string name="log_import_failed">ログを取り込めませんでした</string>
     <string name="logs_empty">セッションはまだありません。記録を開始するか、直近のデータを保存してください。</string>
     <string name="session_kind_saved">保存</string>
     <string name="session_kind_auto">自動</string>

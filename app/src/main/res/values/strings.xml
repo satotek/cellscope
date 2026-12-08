@@ -202,10 +202,17 @@
         <item quantity="one">%d item will be removed.</item>
         <item quantity="other">%d items will be removed.</item>
     </plurals>
-    <string name="log_csv_only">CSV only</string>
-    <string name="log_legacy">Legacy</string>
-    <string name="log_legacy_section">Legacy logs</string>
-    <string name="log_sessions_section">Sessions</string>
+    <string name="log_migrating">Migrating legacy logs…</string>
+    <string name="log_migrating_progress">Migrating legacy logs… (%1$d/%2$d)</string>
+    <string name="log_migration_failed_title">Some legacy logs could not be imported</string>
+    <string name="log_migration_failed_body">These files failed to parse or verify and were left untouched in the logs folder:</string>
+    <plurals name="log_import_done">
+        <item quantity="one">Imported %d session</item>
+        <item quantity="other">Imported %d sessions</item>
+    </plurals>
+    <string name="log_import_partial">Imported %1$d, failed %2$d</string>
+    <string name="log_import_already_present">Already imported</string>
+    <string name="log_import_failed">Could not import log file</string>
     <string name="logs_empty">No sessions yet. Start recording or save recent data.</string>
     <string name="session_kind_saved">Saved</string>
     <string name="session_kind_auto">Auto</string>

@@ -44,6 +44,9 @@ interface MeasurementDb {
     /** Returns a single session by [id] with its sample count, or null if absent. */
     fun getSession(id: Long): SessionRecord?
 
+    /** Finds an existing session matching the exact identity tuple `(startT, endT, kind, subId)`. */
+    fun findSession(startT: Long, endT: Long?, kind: SessionKind, subId: Int?): SessionRecord?
+
     /** Deletes session rows without touching underlying samples (retention prunes them later). */
     fun deleteSessions(ids: Collection<Long>)
 

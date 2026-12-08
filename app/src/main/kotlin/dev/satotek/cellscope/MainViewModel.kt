@@ -10,12 +10,15 @@ import dev.satotek.cellscope.data.HistoryStore
 import dev.satotek.cellscope.data.Pinger
 import dev.satotek.cellscope.data.map.TrackMetric
 import dev.satotek.cellscope.data.storage.ExportFormat
+import dev.satotek.cellscope.data.storage.LogImportSummary
+import dev.satotek.cellscope.data.storage.MigrationState
 import dev.satotek.cellscope.data.storage.RetentionPolicy
 import dev.satotek.cellscope.data.storage.SampleRecord
 import dev.satotek.cellscope.data.storage.SessionExporter
 import dev.satotek.cellscope.data.storage.SessionRecord
 import dev.satotek.cellscope.data.storage.TrackRangeResult
 import dev.satotek.cellscope.data.storage.StorageUsage
+import java.io.InputStream
 import dev.satotek.cellscope.data.model.NbSample
 import dev.satotek.cellscope.data.model.NetworkState
 import dev.satotek.cellscope.data.model.ccSplit
@@ -64,6 +67,7 @@ class MainViewModel(private val dependencies: AppDependencies) : ViewModel() {
     val sessions: StateFlow<List<SessionRecord>> = storage.sessions
     val activeSession: StateFlow<SessionRecord?> = storage.activeSession
     val storageUsage: StateFlow<StorageUsage> = storage.storageUsage
+    val migrationState: StateFlow<MigrationState> = dependencies.migrator.state
     private val locationSource = dependencies.location
 
     private val _state = MutableStateFlow(Snapshot())
@@ -522,6 +526,7 @@ class MainViewModel(private val dependencies: AppDependencies) : ViewModel() {
             HistoryStore.hydrate(storage)
             val sub = _selectedSub.value
             _state.update { it.copy(history = HistoryStore.samples(sub), events = HistoryStore.events(sub)) }
+            dependencies.migrator.migrate()
         }
         bindRepoFlows()
         viewModelScope.launch { simsRepo.sims.collect { onSims(it) } }
@@ -915,6 +920,9 @@ class MainViewModel(private val dependencies: AppDependencies) : ViewModel() {
 
     suspend fun loadSessionTrack(sessionId: Long): Pair<SessionRecord, TrackRangeResult> =
         storage.loadSessionTrack(sessionId)
+
+    suspend fun importLogStreams(items: List<Pair<String, () -> InputStream?>>): LogImportSummary =
+        dependencies.migrator.importStreams(items)
 
     suspend fun exportSessions(
         dir: File,

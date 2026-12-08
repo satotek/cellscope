@@ -93,6 +93,11 @@ class FakeMeasurementDb(
     override fun getSession(id: Long): SessionRecord? =
         sessions.firstOrNull { it.id == id }?.let(::withCount)
 
+    override fun findSession(startT: Long, endT: Long?, kind: SessionKind, subId: Int?): SessionRecord? =
+        sessions.firstOrNull {
+            it.startT == startT && it.endT == endT && it.kind == kind && it.subId == subId
+        }?.let(::withCount)
+
     override fun deleteSessions(ids: Collection<Long>) {
         val set = ids.toSet()
         sessions.removeAll { it.id in set }

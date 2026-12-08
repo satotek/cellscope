@@ -45,7 +45,6 @@ import dev.satotek.cellscope.data.model.PingStats
 import dev.satotek.cellscope.data.model.Rat
 import dev.satotek.cellscope.data.model.SignalSample
 import dev.satotek.cellscope.data.model.SignalThresholds
-import dev.satotek.cellscope.data.replay.LogReader
 import dev.satotek.cellscope.data.replay.ReplayData
 import dev.satotek.cellscope.data.replay.Track
 import dev.satotek.cellscope.ui.components.EventRow
@@ -57,31 +56,11 @@ import dev.satotek.cellscope.ui.components.Zone
 import dev.satotek.cellscope.ui.theme.LocalSignalThresholds
 import dev.satotek.cellscope.ui.theme.Mono
 import dev.satotek.cellscope.ui.theme.Palette
-import java.io.File
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 import kotlin.math.abs
 import kotlin.math.hypot
-
-@OptIn(ExperimentalMaterial3ExpressiveApi::class)
-@Composable
-fun ReplayScreen(file: File) {
-    var data by remember(file) { mutableStateOf<ReplayData?>(null) }
-    var error by remember(file) { mutableStateOf<String?>(null) }
-    val failed = stringResource(R.string.replay_failed)
-    LaunchedEffect(file) {
-        data = null; error = null
-        runCatching { LogReader.load(file) }
-            .onSuccess { data = it }
-            .onFailure { error = it.message ?: failed }
-    }
-    when {
-        error != null -> Text(error!!, fontFamily = Mono, color = Palette.poor, modifier = Modifier.padding(16.dp))
-        data == null -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { LoadingIndicator() }
-        else -> ReplayBody(data!!, file.name)
-    }
-}
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable

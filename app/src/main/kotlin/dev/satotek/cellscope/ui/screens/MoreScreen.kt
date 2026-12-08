@@ -89,6 +89,7 @@ import androidx.compose.material.icons.outlined.PhotoLibrary
 import androidx.compose.material.icons.outlined.Save
 import androidx.compose.material.icons.outlined.Share
 import androidx.compose.material.icons.outlined.Terminal
+import androidx.compose.material.icons.outlined.WarningAmber
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -144,9 +145,9 @@ import dev.satotek.cellscope.data.model.Snapshot
 import dev.satotek.cellscope.data.snapshot.SnapshotWriter
 import dev.satotek.cellscope.data.speed.SpeedResult
 import dev.satotek.cellscope.data.backup.BackupArchive
-import dev.satotek.cellscope.data.replay.LegacyLogFile
 import dev.satotek.cellscope.data.replay.LogReader
 import dev.satotek.cellscope.data.storage.ExportFormat
+import dev.satotek.cellscope.data.storage.MigrationState
 import dev.satotek.cellscope.data.storage.SessionKind
 import dev.satotek.cellscope.data.storage.SessionRecord
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -180,7 +181,7 @@ fun MoreScreen(vm: MainViewModel, state: Snapshot, onExit: () -> Unit = {}) {
 @Composable
 fun MoreScreen(state: Snapshot, privApp: PrivAppInstaller.State?, setup: @Composable (String) -> Unit = {}, onExit: () -> Unit = {}, vm: MainViewModel? = null) {
     var sub by rememberSaveable { mutableStateOf<String?>(null) }
-    var replayPath by rememberSaveable { mutableStateOf<String?>(null) }
+    var replaySessionId by rememberSaveable { mutableStateOf<Long?>(null) }
     val noUpdate = remember { MutableStateFlow<UpdateState>(UpdateState.Unknown) }
     val update by (vm?.update ?: noUpdate).collectAsStateWithLifecycle()
     val autoOn = remember { MutableStateFlow(true) }
@@ -190,8 +191,8 @@ fun MoreScreen(state: Snapshot, privApp: PrivAppInstaller.State?, setup: @Compos
     val noSessions = remember { MutableStateFlow<List<SessionRecord>>(emptyList()) }
     val sessions by (vm?.sessions ?: noSessions).collectAsStateWithLifecycle()
     // Replay is a level below its log list, so it takes part in the direction like any other page.
-    val page = MorePage(sub, if (sub == "logs") replayPath else null)
-    val goBack: () -> Unit = { page.parent?.let { sub = it.sub; replayPath = it.replay } }
+    val page = MorePage(sub, if (sub == "logs") replaySessionId else null)
+    val goBack: () -> Unit = { page.parent?.let { sub = it.sub; replaySessionId = it.replaySessionId } }
 
     // Seekable so the back gesture can drive the transition to the parent page by hand: the page
     // shrinks under the finger with the real parent behind it, and letting go finishes the same
@@ -235,31 +236,22 @@ fun MoreScreen(state: Snapshot, privApp: PrivAppInstaller.State?, setup: @Compos
         "speed" -> SubScreen(stringResource(R.string.speed_test), onBack = goBack) { if (vm != null) SpeedTestPane(vm, state) }
         "raw" -> SubScreen(stringResource(R.string.more_raw), onBack = goBack) { RawScreen(state, showTitle = false) }
         "logs" -> {
-            val rf = shown.replay
-            when {
-                rf == null -> {
-                    SubScreen(stringResource(R.string.more_logs), onBack = goBack) {
-                        LogsPane(
-                            vm = vm,
-                            onOpenSession = { replayPath = "session:${it.id}" },
-                            onOpenLegacy = { replayPath = "file:${it.absolutePath}" },
-                        )
-                    }
+            val sessionId = shown.replaySessionId
+            if (sessionId == null) {
+                SubScreen(stringResource(R.string.more_logs), onBack = goBack) {
+                    LogsPane(
+                        vm = vm,
+                        onOpenSession = { replaySessionId = it.id },
+                    )
                 }
-                rf.startsWith("session:") -> {
-                    val sessionId = rf.removePrefix("session:").toLongOrNull()
-                    val title = sessions.firstOrNull { it.id == sessionId }?.name ?: "#${sessionId ?: ""}"
-                    SubScreen(title, onBack = goBack) {
-                        if (vm != null && sessionId != null) {
-                            ReplayScreen(sessionId, title) { id ->
-                                LogReader.fromRecords(vm.loadSessionSamples(id).second)
-                            }
+            } else {
+                val title = sessions.firstOrNull { it.id == sessionId }?.name ?: "#$sessionId"
+                SubScreen(title, onBack = goBack) {
+                    if (vm != null) {
+                        ReplayScreen(sessionId, title) { id ->
+                            LogReader.fromRecords(vm.loadSessionSamples(id).second)
                         }
                     }
-                }
-                else -> {
-                    val path = rf.removePrefix("file:")
-                    SubScreen(File(path).name, onBack = goBack) { ReplayScreen(File(path)) }
                 }
             }
         }
@@ -280,11 +272,11 @@ fun MoreScreen(state: Snapshot, privApp: PrivAppInstaller.State?, setup: @Compos
     }
 }
 
-private data class MorePage(val sub: String?, val replay: String?) {
+private data class MorePage(val sub: String?, val replaySessionId: Long?) {
     /** Where back goes from here; null on the More list itself. */
     val parent: MorePage? get() = when {
         sub == null -> null
-        replay != null -> MorePage("logs", null)
+        replaySessionId != null -> MorePage("logs", null)
         sub == "license" || sub == "oss" -> MorePage("about", null)
         else -> MorePage(null, null)
     }
@@ -292,7 +284,7 @@ private data class MorePage(val sub: String?, val replay: String?) {
     /** How far below the More list this page sits; deeper means a forward move. */
     val depth: Int get() = when {
         sub == null -> 0
-        sub == "license" || sub == "oss" || replay != null -> 2
+        sub == "license" || sub == "oss" || replaySessionId != null -> 2
         else -> 1
     }
 }
@@ -426,68 +418,53 @@ private fun SubScreen(title: String, onBack: () -> Unit, content: @Composable ()
     }
 }
 
-private sealed interface LogEntry {
-    val key: String
-    data class Session(val session: SessionRecord) : LogEntry {
-        override val key: String get() = "session:${session.id}"
-    }
-    data class Legacy(val file: LegacyLogFile) : LogEntry {
-        override val key: String get() = "legacy:${file.primary.absolutePath}"
-    }
-}
-
-private data class PendingExport(
-    val sessionIds: List<Long>,
-    val legacyFiles: List<LegacyLogFile> = emptyList(),
-)
-
-/** Gmail-style undoable delete for both DB sessions and legacy log files. */
-private class PendingLogDeletes(
+/** Gmail-style undoable delete for DB sessions. */
+private class PendingSessionDeletes(
     private val scope: CoroutineScope,
     val snackbar: SnackbarHostState,
-    private val onCommit: (List<LogEntry>) -> Unit,
+    private val onCommit: (List<Long>) -> Unit,
     private val deletedMsg: String,
     private val undoLabel: String,
 ) {
-    private val staged = LinkedHashMap<String, LogEntry>()
-    val hidden = mutableStateListOf<String>()
+    private val staged = LinkedHashSet<Long>()
+    val hidden = mutableStateListOf<Long>()
 
-    fun stage(entry: LogEntry) = stageAll(listOf(entry))
+    fun stage(id: Long) = stageAll(listOf(id))
 
-    fun stageAll(entries: List<LogEntry>) {
-        val added = entries.filter { it.key !in hidden }
+    fun stageAll(ids: List<Long>) {
+        val added = ids.filter { it !in hidden }
         if (added.isEmpty()) return
         added.forEach {
-            staged[it.key] = it
-            hidden += it.key
+            staged.add(it)
+            hidden += it
         }
-        val keys = added.map { it.key }.toSet()
+        val batch = added.toSet()
         scope.launch {
             val r = snackbar.showSnackbar(deletedMsg, undoLabel, duration = SnackbarDuration.Short)
             if (r == SnackbarResult.ActionPerformed) {
-                keys.forEach { staged.remove(it) }
-                hidden -= keys
+                staged -= batch
+                hidden -= batch
             } else {
-                val toDelete = keys.mapNotNull { staged.remove(it) }
-                hidden -= keys
+                val toDelete = batch.filter { staged.remove(it) }
+                hidden -= batch
                 if (toDelete.isNotEmpty()) onCommit(toDelete)
             }
         }
     }
 
-    fun deleteAll(entries: List<LogEntry>) {
+    fun deleteAll(ids: List<Long>) {
         snackbar.currentSnackbarData?.dismiss()
-        val combined = LinkedHashMap<String, LogEntry>().apply {
-            staged.forEach { (k, v) -> put(k, v) }
-            entries.forEach { put(it.key, it) }
+        val combined = LinkedHashSet<Long>().apply {
+            addAll(staged)
+            addAll(ids)
         }
         staged.clear()
         hidden.clear()
-        if (combined.isNotEmpty()) onCommit(combined.values.toList())
+        if (combined.isNotEmpty()) onCommit(combined.toList())
     }
 
     fun flush() {
-        val pending = staged.values.toList()
+        val pending = staged.toList()
         staged.clear()
         hidden.clear()
         if (pending.isNotEmpty()) onCommit(pending)
@@ -499,7 +476,6 @@ private class PendingLogDeletes(
 private fun LogsPane(
     vm: MainViewModel?,
     onOpenSession: (SessionRecord) -> Unit,
-    onOpenLegacy: (File) -> Unit,
 ) {
     val context = LocalContext.current
     val resources = LocalResources.current
@@ -509,77 +485,65 @@ private fun LogsPane(
     val allSessions by (vm?.sessions ?: noSessions).collectAsStateWithLifecycle()
     val noWrites = remember { MutableStateFlow(0L) }
     val lastWriteMs by (vm?.storageLastWriteMs ?: noWrites).collectAsStateWithLifecycle()
+    val idleMigration = remember { MutableStateFlow(MigrationState()) }
+    val migration by (vm?.migrationState ?: idleMigration).collectAsStateWithLifecycle()
 
     LaunchedEffect(Unit) { vm?.refreshSessions() }
     LaunchedEffect(lastWriteMs) { if (lastWriteMs > 0L) vm?.refreshSessions() }
-
-    var legacyGen by remember { mutableIntStateOf(0) }
-    val allLegacy = remember(legacyGen) {
-        LogReader.listLegacyFiles(File(context.getExternalFilesDir(null), "logs"))
-    }
 
     val snackbar = remember { SnackbarHostState() }
     val deletedMsg = stringResource(R.string.deleted)
     val undoLabel = stringResource(R.string.undo)
     val deletes = remember(vm) {
-        PendingLogDeletes(
+        PendingSessionDeletes(
             scope = scope,
             snackbar = snackbar,
-            onCommit = { entries ->
-                val sessionIds = entries.filterIsInstance<LogEntry.Session>().map { it.session.id }
-                val legacyFiles = entries.filterIsInstance<LogEntry.Legacy>().map { it.file }
-                if (sessionIds.isNotEmpty()) vm?.deleteSessions(sessionIds)
-                if (legacyFiles.isNotEmpty()) {
-                    legacyFiles.forEach { it.delete() }
-                    legacyGen++
-                }
-            },
+            onCommit = { ids -> if (ids.isNotEmpty()) vm?.deleteSessions(ids) },
             deletedMsg = deletedMsg,
             undoLabel = undoLabel,
         )
     }
     DisposableEffect(deletes) { onDispose { deletes.flush() } }
 
-    val sessionEntries = allSessions
-        .map { LogEntry.Session(it) }
-        .filter { it.key !in deletes.hidden }
-    val legacyEntries = allLegacy
-        .map { LogEntry.Legacy(it) }
-        .filter { it.key !in deletes.hidden }
-    val allEntries: List<LogEntry> = sessionEntries + legacyEntries
+    val visibleSessions = allSessions.filter { it.id !in deletes.hidden }
 
-    val selection = remember { mutableStateListOf<String>() }
-    LaunchedEffect(allEntries) { selection.retainAll(allEntries.map { it.key }.toSet()) }
+    val selection = remember { mutableStateListOf<Long>() }
+    LaunchedEffect(visibleSessions) { selection.retainAll(visibleSessions.map { it.id }.toSet()) }
     val selecting = selection.isNotEmpty()
-    fun toggle(entry: LogEntry) { if (!selection.remove(entry.key)) selection += entry.key }
+    fun toggle(session: SessionRecord) { if (!selection.remove(session.id)) selection += session.id }
     BackHandler(enabled = selecting) { selection.clear() }
 
     var confirmAll by remember { mutableStateOf(false) }
     var showSaveRecent by remember { mutableStateOf(false) }
-    var pendingExport by remember { mutableStateOf<PendingExport?>(null) }
+    var pendingExportIds by remember { mutableStateOf<List<Long>?>(null) }
 
-    val fmtFull = remember { SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.US) }
     val fmtDay = remember { SimpleDateFormat("yyyy-MM-dd", Locale.US) }
     val fmtHms = remember { SimpleDateFormat("HH:mm:ss", Locale.US) }
     val fmtMdHm = remember { SimpleDateFormat("MM-dd HH:mm", Locale.US) }
-    val csvOnly = stringResource(R.string.log_csv_only)
 
-    // SAF picker: copies .csv / .jsonl into the logs dir (a CSV + its JSONL can be picked together).
+    // SAF picker: parses picked .csv / .jsonl directly into DB sessions on Dispatchers.IO.
     val importLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
-        val dir = File(context.getExternalFilesDir(null), "logs").apply { mkdirs() }
-        uris.forEach { uri -> runCatching { importLog(context, uri, dir) } }
-        if (uris.isNotEmpty()) legacyGen++
-    }
-
-    fun shareSelection(entries: List<LogEntry>) {
-        val sessions = entries.filterIsInstance<LogEntry.Session>().map { it.session.id }
-        val legacy = entries.filterIsInstance<LogEntry.Legacy>().map { it.file }
-        if (sessions.isNotEmpty()) {
-            pendingExport = PendingExport(sessions, legacy)
-        } else if (legacy.isNotEmpty()) {
-            val files = legacy.map { it.primary }
-            val mime = if (legacy.map { it.mime }.toSet().size == 1) legacy.first().mime else "*/*"
-            shareFiles(context, files, mime)
+        if (uris.isEmpty() || vm == null) return@rememberLauncherForActivityResult
+        scope.launch {
+            val items = withContext(Dispatchers.IO) {
+                uris.mapNotNull { uri ->
+                    val name = displayNameForUri(context, uri) ?: return@mapNotNull null
+                    name to { context.contentResolver.openInputStream(uri) }
+                }
+            }
+            val summary = vm.importLogStreams(items)
+            val msg = when {
+                summary.imported > 0 && summary.failed == 0 ->
+                    resources.getQuantityString(R.plurals.log_import_done, summary.imported, summary.imported)
+                summary.imported > 0 ->
+                    resources.getString(R.string.log_import_partial, summary.imported, summary.failed)
+                summary.skipped > 0 && summary.failed == 0 ->
+                    resources.getString(R.string.log_import_already_present)
+                else ->
+                    resources.getString(R.string.log_import_failed)
+            }
+            snackbar.currentSnackbarData?.dismiss()
+            snackbar.showSnackbar(msg)
         }
     }
 
@@ -594,7 +558,7 @@ private fun LogsPane(
                     Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    val chosen = allEntries.filter { it.key in selection }
+                    val chosen = visibleSessions.filter { it.id in selection }
                     IconButton(onClick = { selection.clear() }) { Icon(Icons.Outlined.Close, stringResource(R.string.close)) }
                     Text(
                         pluralStringResource(R.plurals.selected_count, chosen.size, chosen.size),
@@ -602,13 +566,13 @@ private fun LogsPane(
                         color = Palette.text,
                         modifier = Modifier.weight(1f),
                     )
-                    IconButton(onClick = { selection.clear(); selection += allEntries.map { it.key } }) {
+                    IconButton(onClick = { selection.clear(); selection += visibleSessions.map { it.id } }) {
                         Icon(Icons.Outlined.SelectAll, stringResource(R.string.select_all))
                     }
-                    IconButton(onClick = { shareSelection(chosen) }) {
+                    IconButton(onClick = { pendingExportIds = chosen.map { it.id } }) {
                         Icon(Icons.Outlined.Share, stringResource(R.string.share))
                     }
-                    IconButton(onClick = { deletes.stageAll(chosen); selection.clear() }) {
+                    IconButton(onClick = { deletes.stageAll(chosen.map { it.id }); selection.clear() }) {
                         Icon(Icons.Outlined.Delete, stringResource(R.string.delete), tint = Palette.poor)
                     }
                 } else Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -618,7 +582,7 @@ private fun LogsPane(
                         horizontalArrangement = Arrangement.SpaceBetween,
                     ) {
                         Text(
-                            "${allEntries.size}",
+                            "${visibleSessions.size}",
                             fontFamily = Mono,
                             style = MaterialTheme.typography.bodySmall,
                             color = Palette.textDim,
@@ -630,13 +594,13 @@ private fun LogsPane(
                                     Spacer(Modifier.width(6.dp))
                                     Text(stringResource(R.string.session_save_recent))
                                 }
+                                TextButton(onClick = { importLauncher.launch(arrayOf("text/*", "application/json", "application/octet-stream")) }) {
+                                    Icon(Icons.Outlined.FileOpen, null, Modifier.size(18.dp))
+                                    Spacer(Modifier.width(6.dp))
+                                    Text(stringResource(R.string.import_log))
+                                }
                             }
-                            TextButton(onClick = { importLauncher.launch(arrayOf("text/*", "application/json", "application/octet-stream")) }) {
-                                Icon(Icons.Outlined.FileOpen, null, Modifier.size(18.dp))
-                                Spacer(Modifier.width(6.dp))
-                                Text(stringResource(R.string.import_log))
-                            }
-                            if (allEntries.isNotEmpty()) {
+                            if (visibleSessions.isNotEmpty()) {
                                 TextButton(onClick = { confirmAll = true }) {
                                     Text(stringResource(R.string.delete_all), color = Palette.poor)
                                 }
@@ -646,7 +610,61 @@ private fun LogsPane(
                 }
             }
 
-            if (allEntries.isEmpty()) {
+            if (migration.running) {
+                item(key = "migrating") {
+                    Panel {
+                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            val label = if (migration.total > 0) {
+                                stringResource(R.string.log_migrating_progress, migration.completed, migration.total)
+                            } else {
+                                stringResource(R.string.log_migrating)
+                            }
+                            Text(label, style = MaterialTheme.typography.bodyMedium, color = Palette.text)
+                            if (migration.total > 0) {
+                                LinearWavyProgressIndicator(
+                                    progress = { migration.completed.toFloat() / migration.total.toFloat() },
+                                    modifier = Modifier.fillMaxWidth(),
+                                )
+                            } else {
+                                LinearWavyProgressIndicator(modifier = Modifier.fillMaxWidth())
+                            }
+                        }
+                    }
+                }
+            }
+
+            if (migration.failedFiles.isNotEmpty()) {
+                item(key = "migration-failed") {
+                    Panel {
+                        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            ) {
+                                Icon(Icons.Outlined.WarningAmber, null, tint = Palette.poor, modifier = Modifier.size(20.dp))
+                                Text(
+                                    stringResource(R.string.log_migration_failed_title),
+                                    style = MaterialTheme.typography.titleSmall,
+                                    color = Palette.poor,
+                                )
+                            }
+                            Text(
+                                stringResource(R.string.log_migration_failed_body),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = Palette.textDim,
+                            )
+                            Text(
+                                migration.failedFiles.joinToString("\n"),
+                                fontFamily = Mono,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = Palette.text,
+                            )
+                        }
+                    }
+                }
+            }
+
+            if (visibleSessions.isEmpty()) {
                 item(key = "empty") {
                     Text(
                         stringResource(R.string.logs_empty),
@@ -655,123 +673,53 @@ private fun LogsPane(
                     )
                 }
             } else {
-                if (sessionEntries.isNotEmpty()) {
-                    item(key = "sessions") {
-                        Column {
-                            if (legacyEntries.isNotEmpty()) {
-                                Text(
-                                    stringResource(R.string.log_sessions_section),
-                                    style = MaterialTheme.typography.labelLarge,
-                                    color = Palette.accent,
-                                    modifier = Modifier.padding(start = 16.dp, bottom = 6.dp),
+                item(key = "sessions") {
+                    Panel(padding = 0.dp) {
+                        visibleSessions.forEachIndexed { i, s ->
+                            key(s.id) {
+                                val selected = s.id in selection
+                                val clickable = Modifier.combinedClickable(
+                                    onClick = { if (selecting) toggle(s) else onOpenSession(s) },
+                                    onLongClick = { haptic.performHapticFeedback(HapticFeedbackType.LongPress); toggle(s) },
                                 )
-                            }
-                            Panel(padding = 0.dp) {
-                                sessionEntries.forEachIndexed { i, entry ->
-                                    key(entry.key) {
-                                        val s = entry.session
-                                        val selected = entry.key in selection
-                                        val clickable = Modifier.combinedClickable(
-                                            onClick = { if (selecting) toggle(entry) else onOpenSession(s) },
-                                            onLongClick = { haptic.performHapticFeedback(HapticFeedbackType.LongPress); toggle(entry) },
-                                        )
-                                        SwipeToDelete(onDelete = { deletes.stage(entry) }) {
-                                            val range = formatSessionRange(s, fmtDay, fmtHms, fmtMdHm)
-                                            val duration = fmtDuration(s.durationMs())
-                                            val countText = pluralStringResource(R.plurals.session_samples_count, s.sampleCount, s.sampleCount)
-                                            ListItem(
-                                                headlineContent = {
-                                                    Row(
-                                                        verticalAlignment = Alignment.CenterVertically,
-                                                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                                    ) {
-                                                        Text(s.name, fontFamily = Mono, fontSize = 13.sp)
-                                                        when {
-                                                            s.active -> Tag(stringResource(R.string.csv_recording), Palette.poor)
-                                                            s.kind == SessionKind.SAVED -> Tag(stringResource(R.string.session_kind_saved), Palette.accent)
-                                                            s.kind == SessionKind.AUTO -> Tag(stringResource(R.string.session_kind_auto), Palette.fair)
-                                                            else -> {}
-                                                        }
-                                                    }
-                                                },
-                                                supportingContent = {
-                                                    Text(
-                                                        "$range · $duration · $countText",
-                                                        fontFamily = Mono,
-                                                        style = MaterialTheme.typography.bodySmall,
-                                                        color = Palette.textDim,
-                                                    )
-                                                },
-                                                leadingContent = if (selected) ({ SelectedMark() }) else null,
-                                                trailingContent = {
-                                                    IconButton(onClick = { pendingExport = PendingExport(listOf(s.id)) }) {
-                                                        Icon(Icons.Outlined.Share, stringResource(R.string.share), tint = Palette.textDim)
-                                                    }
-                                                },
-                                                modifier = clickable,
-                                                colors = ListItemDefaults.colors(containerColor = rowColor(selected)),
+                                SwipeToDelete(onDelete = { deletes.stage(s.id) }) {
+                                    val range = formatSessionRange(s, fmtDay, fmtHms, fmtMdHm)
+                                    val duration = fmtDuration(s.durationMs())
+                                    val countText = pluralStringResource(R.plurals.session_samples_count, s.sampleCount, s.sampleCount)
+                                    ListItem(
+                                        headlineContent = {
+                                            Row(
+                                                verticalAlignment = Alignment.CenterVertically,
+                                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                            ) {
+                                                Text(s.name, fontFamily = Mono, fontSize = 13.sp)
+                                                when {
+                                                    s.active -> Tag(stringResource(R.string.csv_recording), Palette.poor)
+                                                    s.kind == SessionKind.SAVED -> Tag(stringResource(R.string.session_kind_saved), Palette.accent)
+                                                    s.kind == SessionKind.AUTO -> Tag(stringResource(R.string.session_kind_auto), Palette.fair)
+                                                    else -> {}
+                                                }
+                                            }
+                                        },
+                                        supportingContent = {
+                                            Text(
+                                                "$range · $duration · $countText",
+                                                fontFamily = Mono,
+                                                style = MaterialTheme.typography.bodySmall,
+                                                color = Palette.textDim,
                                             )
-                                        }
-                                        if (i != sessionEntries.lastIndex) HorizontalDivider(color = Palette.outline)
-                                    }
+                                        },
+                                        leadingContent = if (selected) ({ SelectedMark() }) else null,
+                                        trailingContent = {
+                                            IconButton(onClick = { pendingExportIds = listOf(s.id) }) {
+                                                Icon(Icons.Outlined.Share, stringResource(R.string.share), tint = Palette.textDim)
+                                            }
+                                        },
+                                        modifier = clickable,
+                                        colors = ListItemDefaults.colors(containerColor = rowColor(selected)),
+                                    )
                                 }
-                            }
-                        }
-                    }
-                }
-
-                if (legacyEntries.isNotEmpty()) {
-                    item(key = "legacy") {
-                        Column {
-                            Text(
-                                stringResource(R.string.log_legacy_section),
-                                style = MaterialTheme.typography.labelLarge,
-                                color = Palette.accent,
-                                modifier = Modifier.padding(start = 16.dp, bottom = 6.dp),
-                            )
-                            Panel(padding = 0.dp) {
-                                legacyEntries.forEachIndexed { i, entry ->
-                                    key(entry.key) {
-                                        val legacy = entry.file
-                                        val f = legacy.primary
-                                        val selected = entry.key in selection
-                                        val clickable = Modifier.combinedClickable(
-                                            onClick = { if (selecting) toggle(entry) else onOpenLegacy(f) },
-                                            onLongClick = { haptic.performHapticFeedback(HapticFeedbackType.LongPress); toggle(entry) },
-                                        )
-                                        val kind = if (legacy.hasJsonl) "jsonl" else csvOnly
-                                        SwipeToDelete(onDelete = { deletes.stage(entry) }) {
-                                            ListItem(
-                                                headlineContent = {
-                                                    Row(
-                                                        verticalAlignment = Alignment.CenterVertically,
-                                                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                                    ) {
-                                                        Text(f.name, fontFamily = Mono, fontSize = 13.sp, modifier = Modifier.weight(1f, fill = false))
-                                                        Tag(stringResource(R.string.log_legacy))
-                                                    }
-                                                },
-                                                supportingContent = {
-                                                    Text(
-                                                        "${fmtSize(legacy.totalBytes)} · ${fmtFull.format(Date(f.lastModified()))} · $kind",
-                                                        fontFamily = Mono,
-                                                        style = MaterialTheme.typography.bodySmall,
-                                                        color = Palette.textDim,
-                                                    )
-                                                },
-                                                leadingContent = if (selected) ({ SelectedMark() }) else null,
-                                                trailingContent = {
-                                                    IconButton(onClick = { shareFiles(context, listOf(f), legacy.mime) }) {
-                                                        Icon(Icons.Outlined.Share, stringResource(R.string.share), tint = Palette.textDim)
-                                                    }
-                                                },
-                                                modifier = clickable,
-                                                colors = ListItemDefaults.colors(containerColor = rowColor(selected)),
-                                            )
-                                        }
-                                        if (i != legacyEntries.lastIndex) HorizontalDivider(color = Palette.outline)
-                                    }
-                                }
+                                if (i != visibleSessions.lastIndex) HorizontalDivider(color = Palette.outline)
                             }
                         }
                     }
@@ -785,10 +733,10 @@ private fun LogsPane(
         AlertDialog(
             onDismissRequest = { confirmAll = false },
             title = { Text(stringResource(R.string.confirm_delete_log_title)) },
-            text = { Text(pluralStringResource(R.plurals.confirm_delete_all_logs_body, allEntries.size, allEntries.size), fontFamily = Mono) },
+            text = { Text(pluralStringResource(R.plurals.confirm_delete_all_logs_body, visibleSessions.size, visibleSessions.size), fontFamily = Mono) },
             confirmButton = {
                 Button(
-                    onClick = { confirmAll = false; deletes.deleteAll(allEntries) },
+                    onClick = { confirmAll = false; deletes.deleteAll(visibleSessions.map { it.id }) },
                     colors = ButtonDefaults.buttonColors(containerColor = Palette.poor),
                     shapes = ButtonDefaults.shapes(),
                 ) { Text(stringResource(R.string.delete_all)) }
@@ -811,26 +759,24 @@ private fun LogsPane(
         )
     }
 
-    pendingExport?.let { req ->
+    pendingExportIds?.let { ids ->
         ExportSessionDialog(
             title = stringResource(R.string.session_export_title),
-            body = pluralStringResource(R.plurals.session_export_body, req.sessionIds.size, req.sessionIds.size),
-            onDismiss = { pendingExport = null },
+            body = pluralStringResource(R.plurals.session_export_body, ids.size, ids.size),
+            onDismiss = { pendingExportIds = null },
             onExport = { format ->
-                pendingExport = null
+                pendingExportIds = null
                 if (vm == null) return@ExportSessionDialog
                 scope.launch {
                     val dir = File(context.cacheDir, "exports")
-                    val result = runCatching { vm.exportSessions(dir, req.sessionIds, format) }
+                    val result = runCatching { vm.exportSessions(dir, ids, format) }
                     result.onSuccess { exported ->
-                        if (format == ExportFormat.GPX && exported.gpsPoints == 0 && req.legacyFiles.isEmpty()) {
+                        if (format == ExportFormat.GPX && exported.gpsPoints == 0) {
                             snackbar.currentSnackbarData?.dismiss()
                             snackbar.showSnackbar(resources.getString(R.string.session_export_no_gps))
                             return@onSuccess
                         }
-                        val allFiles = exported.files + req.legacyFiles.map { it.primary }
-                        val mime = if (req.legacyFiles.isEmpty()) format.mime else "*/*"
-                        shareFiles(context, allFiles, mime)
+                        shareFiles(context, exported.files, format.mime)
                     }.onFailure {
                         snackbar.currentSnackbarData?.dismiss()
                         snackbar.showSnackbar(resources.getString(R.string.session_export_failed))
@@ -866,17 +812,10 @@ private fun fmtDuration(ms: Long): String {
     }
 }
 
-/** Copies one picked document into [dir], keeping its display name; only CellScope's own extensions are accepted. */
-private fun importLog(context: android.content.Context, uri: Uri, dir: File) {
-    val name = context.contentResolver.query(uri, arrayOf(android.provider.OpenableColumns.DISPLAY_NAME), null, null, null)?.use { c ->
+private fun displayNameForUri(context: android.content.Context, uri: Uri): String? =
+    context.contentResolver.query(uri, arrayOf(android.provider.OpenableColumns.DISPLAY_NAME), null, null, null)?.use { c ->
         if (c.moveToFirst()) c.getString(0) else null
-    } ?: uri.lastPathSegment?.substringAfterLast('/') ?: return
-    if (!name.endsWith(".csv", true) && !name.endsWith(".jsonl", true)) return
-    var target = File(dir, name)
-    var n = 1
-    while (target.exists()) { target = File(dir, "${name.substringBeforeLast('.')}-${n++}.${name.substringAfterLast('.')}") }
-    context.contentResolver.openInputStream(uri)?.use { inp -> target.outputStream().use { inp.copyTo(it) } }
-}
+    } ?: uri.lastPathSegment?.substringAfterLast('/')
 
 /**
  * Export / restore of everything the app owns, through SAF so the archive lands outside the
@@ -981,7 +920,7 @@ internal fun SpeedHistoryPane(vm: MainViewModel, results: List<SpeedResult>) {
                 Text("${visible.size}", fontFamily = Mono, style = MaterialTheme.typography.bodySmall, color = Palette.textDim)
                 if (visible.isNotEmpty()) {
                     TextButton(onClick = {
-                        val dir = File(context.getExternalFilesDir(null), "logs").apply { mkdirs() }
+                        val dir = File(context.cacheDir, "exports").apply { mkdirs() }
                         shareCsv(context, vm.writeSpeedCsv(dir))
                     }) { Text(stringResource(R.string.speed_share_csv)) }
                 }

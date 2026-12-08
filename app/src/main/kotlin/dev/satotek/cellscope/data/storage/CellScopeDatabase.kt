@@ -431,6 +431,43 @@ class CellScopeDatabase(context: Context, name: String = DB_NAME) :
         }
     }
 
+    override fun findSession(startT: Long, endT: Long?, kind: SessionKind, subId: Int?): SessionRecord? {
+        val where = StringBuilder("s.start_t = ? AND s.kind = ?")
+        val args = ArrayList<String>(4).apply {
+            add(startT.toString())
+            add(kind.dbValue)
+            if (endT != null) {
+                where.append(" AND s.end_t = ?")
+                add(endT.toString())
+            } else {
+                where.append(" AND s.end_t IS NULL")
+            }
+            if (subId != null) {
+                where.append(" AND s.sub_id = ?")
+                add(subId.toString())
+            } else {
+                where.append(" AND s.sub_id IS NULL")
+            }
+        }
+        readableDatabase.rawQuery(
+            """
+            SELECT
+                s.id, s.start_t, s.end_t, s.kind, s.name, s.sub_id,
+                (SELECT COUNT(*) FROM samples m
+                 WHERE m.t >= s.start_t
+                   AND (s.end_t IS NULL OR m.t <= s.end_t)
+                   AND ((s.sub_id IS NOT NULL AND m.sub_id = s.sub_id)
+                        OR (s.sub_id IS NULL AND m.passive = 0))) AS cnt
+            FROM sessions s
+            WHERE $where
+            LIMIT 1
+            """.trimIndent(),
+            args.toTypedArray(),
+        ).use { c ->
+            return if (c.moveToFirst()) readSessionRow(c) else null
+        }
+    }
+
     override fun deleteSessions(ids: Collection<Long>) {
         if (ids.isEmpty()) return
         val db = writableDatabase

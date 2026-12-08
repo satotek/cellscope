@@ -4,8 +4,11 @@ import android.app.UiModeManager
 import android.content.Context
 import dev.satotek.cellscope.data.DeviceRepository
 import dev.satotek.cellscope.data.storage.CellScopeDatabase
+import dev.satotek.cellscope.data.storage.LegacyLogMigrator
 import dev.satotek.cellscope.data.storage.MeasurementRepository
+import dev.satotek.cellscope.data.storage.PrefsMigrationStateStore
 import dev.satotek.cellscope.data.storage.RetentionPolicy
+import java.io.File
 import dev.satotek.cellscope.data.telephony.SimRepository
 import dev.satotek.cellscope.data.telephony.SimSummaryMonitor
 import dev.satotek.cellscope.data.telephony.TelephonyRepository
@@ -28,6 +31,11 @@ class AppDependencies(context: Context) {
         retentionMs = RetentionPolicy.retentionMsForDays(settings.retentionDays),
         maxSizeBytes = RetentionPolicy.sizeCapBytesForMb(settings.sizeCapMb),
         alwaysRecord = settings.alwaysRecord,
+    )
+    val migrator = LegacyLogMigrator(
+        logsDir = File(app.getExternalFilesDir(null), "logs"),
+        repository = storage,
+        stateStore = PrefsMigrationStateStore(app),
     )
     val visits = VisitedCellsStore(app)
     fun telephony(subId: Int) = TelephonyRepository(app, subId)

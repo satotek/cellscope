@@ -335,6 +335,57 @@ class MeasurementRepository(
         )
     }
 
+    /**
+     * Imports [samples] as a single session and verifies that the session reads back every
+     * expected sample before returning. Returns `alreadyPresent = true` without inserting if a
+     * session with the same `(startT, endT, kind, subId)` is already stored.
+     */
+    suspend fun importVerifiedSession(
+        samples: List<SampleRecord>,
+        expectedCount: Int,
+        name: String,
+        kind: SessionKind = SessionKind.RECORD,
+        startT: Long = samples.minOf { it.t },
+        endT: Long = samples.maxOf { it.t },
+        subId: Int? = samples.mapNotNull { it.subId }.distinct().singleOrNull(),
+    ): SessionImportResult = withContext(ioDispatcher) {
+        require(expectedCount > 0 && samples.size == expectedCount) {
+            "Expected $expectedCount samples, got ${samples.size}"
+        }
+        dbMutex.withLock {
+            flushLocked()
+            val existing = db.findSession(startT, endT, kind, subId)
+            if (existing != null && existing.sampleCount >= expectedCount) {
+                return@withLock SessionImportResult(existing, insertedSamples = 0, alreadyPresent = true)
+            }
+            val beforeCount = db.querySamples(
+                fromT = startT,
+                toT = endT,
+                subId = subId,
+                includePassive = subId != null,
+            ).size
+            db.insertBatch(samples, emptyList())
+            val id = db.insertSession(
+                startT = startT,
+                endT = endT,
+                kind = kind,
+                name = name,
+                subId = subId,
+            )
+            val created = db.getSession(id)
+            val insertedDelta = (created?.sampleCount ?: 0) - beforeCount
+            if (created == null || insertedDelta != expectedCount) {
+                db.deleteSessions(listOf(id))
+                _sessions.value = db.listSessions()
+                throw IllegalStateException("Session verification failed: expected $expectedCount, inserted $insertedDelta")
+            }
+            _sessions.value = db.listSessions()
+            _lastWriteMs.value = clock()
+            refreshUsageLocked()
+            SessionImportResult(created, insertedSamples = insertedDelta, alreadyPresent = false)
+        }
+    }
+
     /** Clears unprotected samples from the DB while leaving all sessions intact. */
     suspend fun clearUnprotectedHistory() = withContext(ioDispatcher) {
         dbMutex.withLock {
@@ -457,4 +508,11 @@ data class TrackRangeResult(
     val points: List<TrackPoint>,
     val events: List<CellEvent>,
     val totalLocatedCount: Int,
+)
+
+/** Result of importing a parsed log file into SQLite as a verified session. */
+data class SessionImportResult(
+    val session: SessionRecord,
+    val insertedSamples: Int,
+    val alreadyPresent: Boolean,
 )
