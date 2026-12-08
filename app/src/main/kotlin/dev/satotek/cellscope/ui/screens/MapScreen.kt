@@ -341,6 +341,31 @@ fun MapScreen(vm: MainViewModel, s: Snapshot) {
                 selectedSiteKey = key
             },
             controller = mapController,
+            actions = {
+                FilledTonalIconButton(
+                    onClick = { showLayersSheet = true },
+                    modifier = Modifier.size(36.dp),
+                    colors = IconButtonDefaults.filledTonalIconButtonColors(
+                        containerColor = if (showSites || metric != TrackMetric.RSRP) {
+                            MaterialTheme.colorScheme.secondaryContainer
+                        } else {
+                            MaterialTheme.colorScheme.surfaceContainerHigh
+                        },
+                    ),
+                ) {
+                    Icon(Icons.Outlined.Layers, stringResource(R.string.map_layers), Modifier.size(20.dp))
+                }
+                FilledTonalIconButton(
+                    onClick = shareMap,
+                    enabled = !sharing,
+                    modifier = Modifier.size(36.dp),
+                    colors = IconButtonDefaults.filledTonalIconButtonColors(
+                        containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                    ),
+                ) {
+                    Icon(Icons.Outlined.Share, stringResource(R.string.map_share), Modifier.size(19.dp))
+                }
+            },
             accuracy = if (isLiveRange) s.location?.let { (lat, lon) -> s.locationAccuracyM?.let { Triple(lat, lon, it) } } else null,
         )
         Column(
@@ -415,39 +440,6 @@ fun MapScreen(vm: MainViewModel, s: Snapshot) {
                         color = Palette.textDim,
                     )
                 }
-            }
-        }
-
-        // Under the map's follow button (TrackMap puts it at topInset + 6dp, 36dp tall), so the
-        // map actions read as one column down the right edge, the usual place in map apps.
-        Column(
-            Modifier
-                .align(Alignment.TopEnd)
-                .padding(top = overlayHeight + 50.dp, end = 6.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            FilledTonalIconButton(
-                onClick = { showLayersSheet = true },
-                modifier = Modifier.size(36.dp),
-                colors = IconButtonDefaults.filledTonalIconButtonColors(
-                    containerColor = if (showSites || metric != TrackMetric.RSRP) {
-                        MaterialTheme.colorScheme.secondaryContainer
-                    } else {
-                        MaterialTheme.colorScheme.surfaceContainerHigh
-                    },
-                ),
-            ) {
-                Icon(Icons.Outlined.Layers, stringResource(R.string.map_layers), Modifier.size(20.dp))
-            }
-            FilledTonalIconButton(
-                onClick = shareMap,
-                enabled = !sharing,
-                modifier = Modifier.size(36.dp),
-                colors = IconButtonDefaults.filledTonalIconButtonColors(
-                    containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
-                ),
-            ) {
-                Icon(Icons.Outlined.Share, stringResource(R.string.map_share), Modifier.size(19.dp))
             }
         }
 

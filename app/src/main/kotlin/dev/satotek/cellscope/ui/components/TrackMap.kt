@@ -15,8 +15,8 @@ import android.view.ViewConfiguration
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -24,8 +24,8 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.MyLocation
 import androidx.compose.material.icons.filled.OpenInFull
+import androidx.compose.material.icons.outlined.ZoomOutMap
 import androidx.compose.material3.FilledIconButton
-import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -45,6 +45,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
@@ -169,6 +170,8 @@ fun TrackMap(
     accuracy: Triple<Double, Double, Float>? = null,
     /** Open centred on the newest point instead of the whole track: right for "where am I now" screens. */
     startFollowing: Boolean = false,
+    /** Extra map actions appended under the camera buttons, so a screen's buttons share their column. */
+    actions: (@Composable ColumnScope.() -> Unit)? = null,
     /** Metric used to colour track segments; defaults to serving RSRP. */
     metric: TrackMetric = TrackMetric.RSRP,
     /** Whether cell-change event dots are drawn over the track. */
@@ -545,35 +548,24 @@ fun TrackMap(
             update = { view -> view.panWithOneFinger = panWithOneFinger },
             modifier = Modifier.fillMaxSize(),
         )
-        if (cameraMode != CameraMode.FIT || live) {
-            Row(
-                modifier = Modifier.align(Alignment.TopEnd).padding(top = topInset).padding(6.dp),
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                if (cameraMode != CameraMode.FIT) {
-                    // A filled button: plain text would vanish against the map.
-                    FilledTonalButton(
-                        onClick = { cameraMode = CameraMode.FIT },
-                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp),
-                    ) {
-                        Text(stringResource(R.string.replay_map_fit))
-                    }
-                }
-                if (live) {
-                    val following = cameraMode == CameraMode.FOLLOW
-                    val toggleFollow = { cameraMode = if (following) CameraMode.FIT else CameraMode.FOLLOW }
-                    if (following) {
-                        FilledIconButton(onClick = toggleFollow, modifier = Modifier.size(36.dp)) {
-                            Icon(Icons.Default.MyLocation, stringResource(R.string.map_follow), Modifier.size(18.dp))
-                        }
-                    } else {
-                        FilledTonalIconButton(onClick = toggleFollow, modifier = Modifier.size(36.dp)) {
-                            Icon(Icons.Default.MyLocation, stringResource(R.string.map_follow), Modifier.size(18.dp))
-                        }
-                    }
+        // One column of icon buttons down the right edge. Both views are always offered and the
+        // current one is filled, so the column never shifts as the camera mode changes.
+        Column(
+            modifier = Modifier.align(Alignment.TopEnd).padding(top = topInset).padding(6.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            if (live) {
+                val following = cameraMode == CameraMode.FOLLOW
+                MapModeButton(following, stringResource(R.string.map_follow), Icons.Default.MyLocation) {
+                    cameraMode = if (following) CameraMode.FIT else CameraMode.FOLLOW
                 }
             }
+            if (points.isNotEmpty()) {
+                MapModeButton(cameraMode == CameraMode.FIT, stringResource(R.string.replay_map_fit), Icons.Outlined.ZoomOutMap) {
+                    cameraMode = CameraMode.FIT
+                }
+            }
+            actions?.invoke(this)
         }
         onExpand?.let {
             FilledTonalIconButton(
@@ -599,6 +591,15 @@ fun TrackMap(
                 .background(scheme.surface.copy(alpha = 0.6f))
                 .padding(horizontal = 6.dp, vertical = 1.dp),
         )
+    }
+}
+
+@Composable
+private fun MapModeButton(selected: Boolean, label: String, icon: ImageVector, onClick: () -> Unit) {
+    if (selected) {
+        FilledIconButton(onClick = onClick, modifier = Modifier.size(36.dp)) { Icon(icon, label, Modifier.size(18.dp)) }
+    } else {
+        FilledTonalIconButton(onClick = onClick, modifier = Modifier.size(36.dp)) { Icon(icon, label, Modifier.size(18.dp)) }
     }
 }
 
