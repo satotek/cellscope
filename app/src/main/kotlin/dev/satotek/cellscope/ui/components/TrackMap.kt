@@ -62,11 +62,13 @@ import dev.satotek.cellscope.R
 import dev.satotek.cellscope.data.map.MapLibreInit
 import dev.satotek.cellscope.data.map.MapPalette
 import dev.satotek.cellscope.data.map.MapStyle
+import dev.satotek.cellscope.data.map.SiteMapGeoJson
 import dev.satotek.cellscope.data.map.TrackGeoJson
 import dev.satotek.cellscope.data.map.TrackMetric
 import dev.satotek.cellscope.data.map.TrackMetricPalette
 import dev.satotek.cellscope.data.model.CellEvent
 import dev.satotek.cellscope.data.replay.TrackPoint
+import dev.satotek.cellscope.data.visits.SiteSummary
 import dev.satotek.cellscope.ui.theme.LocalSignalThresholds
 import dev.satotek.cellscope.ui.theme.Palette
 import org.maplibre.android.camera.CameraPosition
@@ -98,8 +100,13 @@ private const val SRC_LIVE = "cellscope-live-src"
 private const val SRC_LIVE_ARROW = "cellscope-live-arrow-src"
 private const val SRC_SELECTED = "cellscope-selected-src"
 private const val SRC_ACCURACY = "cellscope-accuracy-src"
+private const val SRC_SERVING_LINK = "cellscope-serving-link-src"
+private const val SRC_SITE_MARKERS = "cellscope-site-markers-src"
 private const val LAYER_ACCURACY_FILL = "cellscope-accuracy-fill"
 private const val LAYER_ACCURACY_LINE = "cellscope-accuracy-line"
+private const val LAYER_SERVING_LINK = "cellscope-serving-link-layer"
+private const val LAYER_SITE_MARKERS = "cellscope-site-markers-layer"
+private const val LAYER_SITE_LABELS = "cellscope-site-labels-layer"
 
 private const val LAYER_TRACK_CASING = "cellscope-track-casing"
 private const val LAYER_TRACK_LINE = "cellscope-track-line"
@@ -147,6 +154,9 @@ fun TrackMap(
     liveSpeedMps: Float? = null,
     liveBearing: Float? = null,
     liveHasBearing: Boolean = false,
+    /** Estimated serving base station and current coordinates for drawing the dashed link line. */
+    servingSite: SiteSummary? = null,
+    servingPosition: Pair<Double, Double>? = null,
     onExpand: (() -> Unit)? = null,
 ) {
     val context = LocalContext.current
@@ -166,9 +176,15 @@ fun TrackMap(
     val poorArgb = Palette.poor.toArgb()
     val noneArgb = Palette.textDim.toArgb()
     val accentArgb = Palette.accent.toArgb()
+    val nrArgb = Palette.nr.toArgb()
+    val lteArgb = Palette.lte.toArgb()
+    val wcdmaArgb = Palette.wcdma.toArgb()
     val casingArgb = Color(mapPalette.background).copy(alpha = 0.72f).toArgb()
     val metricPalette = remember(goodArgb, fairArgb, poorArgb, noneArgb, isDark) {
         TrackMetricPalette(goodArgb, fairArgb, poorArgb, noneArgb, isDark)
+    }
+    val siteColours = remember(nrArgb, lteArgb, wcdmaArgb, accentArgb, mapPalette) {
+        SiteMapColours(nrArgb, lteArgb, wcdmaArgb, accentArgb, mapPalette.labelPrimary, mapPalette.labelHalo)
     }
 
     val trackGeo = remember(points, metric, thresholds, metricPalette) {
@@ -179,6 +195,9 @@ fun TrackMap(
     }
     val accuracyGeo = remember(accuracy) { accuracyCircle(accuracy) }
     val latestAccuracyGeo = rememberUpdatedState(accuracyGeo)
+    val servingLinkGeo = remember(servingPosition, servingSite) { SiteMapGeoJson.servingLink(servingPosition, servingSite) }
+    val visibleSites = remember(servingSite) { SiteMapGeoJson.mergeVisibleSites(emptyList(), servingSite) }
+    val siteMarkersGeo = remember(visibleSites) { SiteMapGeoJson.markers(visibleSites) }
     val showHeadingArrow = live && TrackGeoJson.shouldShowHeadingArrow(liveSpeedMps, liveHasBearing, liveBearing)
     val liveGeo = remember(points, live, showHeadingArrow) {
         TrackGeoJson.singlePoint(if (live && !showHeadingArrow) points.lastOrNull() else null)
@@ -208,7 +227,10 @@ fun TrackMap(
     val latestLiveGeo = rememberUpdatedState(liveGeo)
     val latestLiveArrowGeo = rememberUpdatedState(liveArrowGeo)
     val latestSelectedGeo = rememberUpdatedState(selectedGeo)
+    val latestServingLinkGeo = rememberUpdatedState(servingLinkGeo)
+    val latestSiteMarkersGeo = rememberUpdatedState(siteMarkersGeo)
     val latestColours = rememberUpdatedState(TrackColours(noneArgb, accentArgb, casingArgb))
+    val latestSiteColours = rememberUpdatedState(siteColours)
 
     val mapView = remember(context) {
         MapLibreInit.ensure(context)
@@ -355,32 +377,44 @@ fun TrackMap(
                 liveGeo = latestLiveGeo.value,
                 liveArrowGeo = latestLiveArrowGeo.value,
                 selectedGeo = latestSelectedGeo.value,
+                servingLinkGeo = latestServingLinkGeo.value,
+                siteMarkersGeo = latestSiteMarkersGeo.value,
                 colours = latestColours.value,
+                siteColours = latestSiteColours.value,
             )
             loadedStyle = style
         }
     }
 
     // Update GeoJSON sources in place as live points, events, or selection change without reloading the style.
-    LaunchedEffect(loadedStyle, trackGeo, eventsGeo, liveGeo, liveArrowGeo, selectedGeo, accuracyGeo) {
+    LaunchedEffect(loadedStyle, trackGeo, eventsGeo, liveGeo, liveArrowGeo, selectedGeo, accuracyGeo, servingLinkGeo, siteMarkersGeo) {
         val style = loadedStyle ?: return@LaunchedEffect
         if (!style.isFullyLoaded) return@LaunchedEffect
         style.getSourceAs<GeoJsonSource>(SRC_ACCURACY)?.setGeoJson(accuracyGeo)
+        style.getSourceAs<GeoJsonSource>(SRC_SERVING_LINK)?.setGeoJson(servingLinkGeo)
         style.getSourceAs<GeoJsonSource>(SRC_TRACK)?.setGeoJson(trackGeo)
         style.getSourceAs<GeoJsonSource>(SRC_EVENTS)?.setGeoJson(eventsGeo)
+        style.getSourceAs<GeoJsonSource>(SRC_SITE_MARKERS)?.setGeoJson(siteMarkersGeo)
         style.getSourceAs<GeoJsonSource>(SRC_LIVE)?.setGeoJson(liveGeo)
         style.getSourceAs<GeoJsonSource>(SRC_LIVE_ARROW)?.setGeoJson(liveArrowGeo)
         style.getSourceAs<GeoJsonSource>(SRC_SELECTED)?.setGeoJson(selectedGeo)
     }
 
     // Update overlay chrome colours when the active theme or palette changes.
-    LaunchedEffect(loadedStyle, noneArgb, accentArgb, casingArgb) {
+    LaunchedEffect(loadedStyle, noneArgb, accentArgb, casingArgb, siteColours) {
         val style = loadedStyle ?: return@LaunchedEffect
         if (!style.isFullyLoaded) return@LaunchedEffect
         val colours = TrackColours(noneArgb, accentArgb, casingArgb)
+        val ratColor = ratColorExpression(siteColours)
         style.addImage(IMG_HEADING_ARROW, createHeadingArrowBitmap(colours.accent))
         style.getLayerAs<LineLayer>(LAYER_TRACK_CASING)?.setProperties(PropertyFactory.lineColor(colours.casing))
         style.getLayerAs<LineLayer>(LAYER_TRACK_LINE)?.setProperties(PropertyFactory.lineColor(trackColorExpression(colours)))
+        style.getLayerAs<LineLayer>(LAYER_SERVING_LINK)?.setProperties(PropertyFactory.lineColor(ratColor))
+        style.getLayerAs<CircleLayer>(LAYER_SITE_MARKERS)?.setProperties(PropertyFactory.circleColor(ratColor))
+        style.getLayerAs<SymbolLayer>(LAYER_SITE_LABELS)?.setProperties(
+            PropertyFactory.textColor(siteColours.labelPrimary),
+            PropertyFactory.textHaloColor(siteColours.labelHalo),
+        )
         style.getLayerAs<CircleLayer>(LAYER_LIVE)?.setProperties(PropertyFactory.circleColor(colours.accent))
         style.getLayerAs<FillLayer>(LAYER_ACCURACY_FILL)?.setProperties(PropertyFactory.fillColor(colours.accent))
         style.getLayerAs<LineLayer>(LAYER_ACCURACY_LINE)?.setProperties(PropertyFactory.lineColor(colours.accent))
@@ -496,15 +530,22 @@ private fun installOverlayLayers(
     liveGeo: org.maplibre.geojson.FeatureCollection,
     liveArrowGeo: org.maplibre.geojson.FeatureCollection,
     selectedGeo: org.maplibre.geojson.FeatureCollection,
+    servingLinkGeo: org.maplibre.geojson.FeatureCollection,
+    siteMarkersGeo: org.maplibre.geojson.FeatureCollection,
     colours: TrackColours,
+    siteColours: SiteMapColours,
 ) {
     style.addImage(IMG_HEADING_ARROW, createHeadingArrowBitmap(colours.accent))
     style.addSource(GeoJsonSource(SRC_ACCURACY, accuracyGeo))
+    style.addSource(GeoJsonSource(SRC_SERVING_LINK, servingLinkGeo))
     style.addSource(GeoJsonSource(SRC_TRACK, trackGeo))
     style.addSource(GeoJsonSource(SRC_EVENTS, eventsGeo))
+    style.addSource(GeoJsonSource(SRC_SITE_MARKERS, siteMarkersGeo))
     style.addSource(GeoJsonSource(SRC_LIVE, liveGeo))
     style.addSource(GeoJsonSource(SRC_LIVE_ARROW, liveArrowGeo))
     style.addSource(GeoJsonSource(SRC_SELECTED, selectedGeo))
+
+    val ratColor = ratColorExpression(siteColours)
 
     // Under the track: the circle says how far off the dot may be, it is not the thing being read.
     style.addLayer(
@@ -518,6 +559,15 @@ private fun installOverlayLayers(
             PropertyFactory.lineColor(colours.accent),
             PropertyFactory.lineOpacity(0.55f),
             PropertyFactory.lineWidth(1.2f),
+        ),
+    )
+    style.addLayer(
+        LineLayer(LAYER_SERVING_LINK, SRC_SERVING_LINK).withProperties(
+            PropertyFactory.lineColor(ratColor),
+            PropertyFactory.lineOpacity(0.85f),
+            PropertyFactory.lineWidth(2.2f),
+            PropertyFactory.lineDasharray(arrayOf(4f, 3f)),
+            PropertyFactory.lineCap(Property.LINE_CAP_ROUND),
         ),
     )
     style.addLayer(
@@ -542,6 +592,25 @@ private fun installOverlayLayers(
             PropertyFactory.circleColor(AndroidColor.WHITE),
             PropertyFactory.circleStrokeWidth(1.5f),
             PropertyFactory.circleStrokeColor(AndroidColor.BLACK),
+        ),
+    )
+    style.addLayer(
+        CircleLayer(LAYER_SITE_MARKERS, SRC_SITE_MARKERS).withProperties(
+            PropertyFactory.circleRadius(6.5f),
+            PropertyFactory.circleColor(ratColor),
+            PropertyFactory.circleStrokeWidth(2.0f),
+            PropertyFactory.circleStrokeColor(AndroidColor.WHITE),
+        ),
+    )
+    style.addLayer(
+        SymbolLayer(LAYER_SITE_LABELS, SRC_SITE_MARKERS).withProperties(
+            PropertyFactory.textField(Expression.get(SiteMapGeoJson.PROP_LABEL)),
+            PropertyFactory.textFont(arrayOf("Noto Sans Bold")),
+            PropertyFactory.textSize(11f),
+            PropertyFactory.textOffset(arrayOf(0f, 1.35f)),
+            PropertyFactory.textColor(siteColours.labelPrimary),
+            PropertyFactory.textHaloColor(siteColours.labelHalo),
+            PropertyFactory.textHaloWidth(1.5f),
         ),
     )
     style.addLayer(

@@ -59,12 +59,14 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.satotek.cellscope.MainViewModel
 import dev.satotek.cellscope.R
+import dev.satotek.cellscope.data.map.SiteMapGeoJson
 import dev.satotek.cellscope.data.map.TrackColorMapper
 import dev.satotek.cellscope.data.map.TrackLegend
 import dev.satotek.cellscope.data.map.TrackMetric
 import dev.satotek.cellscope.data.map.TrackMetricPalette
 import dev.satotek.cellscope.data.model.Snapshot
 import dev.satotek.cellscope.data.replay.Track
+import dev.satotek.cellscope.data.visits.SiteLocationEstimator
 import dev.satotek.cellscope.data.visits.SiteSummaries
 import dev.satotek.cellscope.ui.components.Panel
 import dev.satotek.cellscope.ui.components.TrackMap
@@ -108,6 +110,14 @@ fun MapScreen(vm: MainViewModel, s: Snapshot) {
     val estimated = remember(visited, rawSites, gnbBits) {
         SiteSummaries.build(visited, rawSites, gnbBits).filter { it.estimate != null }
     }
+    val servingSite = remember(s.serving, estimated) {
+        SiteMapGeoJson.findServingSite(s.serving, estimated)
+    }
+    val servingSiteDistanceM = remember(s.location, servingSite) {
+        val (lat, lon) = s.location ?: return@remember null
+        val est = servingSite?.estimate ?: return@remember null
+        SiteLocationEstimator.distanceMeters(lat, lon, est.lat, est.lon)
+    }
 
     val thresholds = LocalSignalThresholds.current
     val isDark = MaterialTheme.colorScheme.background.luminance() < 0.5f
@@ -136,6 +146,8 @@ fun MapScreen(vm: MainViewModel, s: Snapshot) {
             liveSpeedMps = s.locationSpeedMps,
             liveBearing = s.locationBearing,
             liveHasBearing = s.locationHasBearing,
+            servingSite = servingSite,
+            servingPosition = s.location,
             accuracy = s.location?.let { (lat, lon) -> s.locationAccuracyM?.let { Triple(lat, lon, it) } },
         )
         Column(
@@ -144,7 +156,7 @@ fun MapScreen(vm: MainViewModel, s: Snapshot) {
                 .padding(12.dp)
                 .onSizeChanged { overlayHeight = with(density) { it.height.toDp() } },
         ) {
-            HeaderCard(s, placeName)
+            HeaderCard(s, placeName, servingSiteDistanceM)
             Spacer(Modifier.height(8.dp))
             Row(
                 Modifier.fillMaxWidth(),
@@ -384,7 +396,7 @@ private fun MapLayersSheet(
 }
 
 @Composable
-private fun HeaderCard(s: Snapshot, placeName: String?) {
+private fun HeaderCard(s: Snapshot, placeName: String?, servingSiteDistanceM: Double?) {
     val c = s.serving
     Panel(padding = 14.dp) {
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -421,6 +433,7 @@ private fun HeaderCard(s: Snapshot, placeName: String?) {
             s.locationAltitudeM?.let { stringResource(R.string.map_altitude) to String.format(Locale.US, "%.0f m", it) },
             s.locationSpeedMps?.let { stringResource(R.string.map_speed) to String.format(Locale.US, "%.0f km/h", it * 3.6f) },
             s.locationAccuracyM?.let { stringResource(R.string.map_accuracy) to String.format(Locale.US, "±%.0f m", it) },
+            servingSiteDistanceM?.let { stringResource(R.string.map_site_distance) to SiteMapGeoJson.formatDistance(it) },
         )
         if (fix.isNotEmpty()) {
             Spacer(Modifier.height(10.dp))

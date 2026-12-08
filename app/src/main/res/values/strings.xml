@@ -323,6 +323,7 @@
     <string name="map_altitude">Altitude</string>
     <string name="map_speed">Speed</string>
     <string name="map_accuracy">Accuracy</string>
+    <string name="map_site_distance">Site</string>
     <string name="map_sites">Sites (%1$d)</string>
     <string name="map_layers">Layers &amp; metric</string>
     <string name="map_track_metric">Track colour</string>

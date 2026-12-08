@@ -57,11 +57,14 @@ import dev.satotek.cellscope.R
 import dev.satotek.cellscope.data.map.MapLibreInit
 import dev.satotek.cellscope.data.map.MapPalette
 import dev.satotek.cellscope.data.map.MapStyle
+import dev.satotek.cellscope.data.map.SiteMapGeoJson
 import dev.satotek.cellscope.data.visits.EstimationMethod
 import dev.satotek.cellscope.data.visits.SiteLocationEstimator
 import dev.satotek.cellscope.data.visits.SiteSummary
 import dev.satotek.cellscope.ui.components.KeyValueRow
 import dev.satotek.cellscope.ui.components.Panel
+import dev.satotek.cellscope.ui.components.SiteMapColours
+import dev.satotek.cellscope.ui.components.ratColorExpression
 import dev.satotek.cellscope.ui.theme.Mono
 import dev.satotek.cellscope.ui.theme.Palette
 import org.maplibre.android.camera.CameraPosition
@@ -79,10 +82,7 @@ import org.maplibre.android.style.layers.LineLayer
 import org.maplibre.android.style.layers.PropertyFactory
 import org.maplibre.android.style.layers.SymbolLayer
 import org.maplibre.android.style.sources.GeoJsonSource
-import org.maplibre.geojson.Feature
 import org.maplibre.geojson.FeatureCollection
-import org.maplibre.geojson.Point
-import org.maplibre.geojson.Polygon
 import java.util.Locale
 import kotlin.math.hypot
 import kotlin.math.roundToInt
@@ -96,9 +96,6 @@ private const val LAYER_CIRCLE_LINE = "cellscope-sites-circle-line"
 private const val LAYER_MARKERS = "cellscope-sites-markers"
 private const val LAYER_SELECTED = "cellscope-sites-selected"
 private const val LAYER_LABELS = "cellscope-sites-labels"
-
-private const val PROP_RAT = "rat"
-private const val PROP_LABEL = "label"
 
 private const val MAX_SITE_FIT_ZOOM = 16.5
 private const val SINGLE_SITE_ZOOM = 15.0
@@ -168,7 +165,11 @@ fun SitesMapDialog(
 }
 
 @Composable
-private fun SelectedSitePanel(s: SiteSummary) {
+internal fun SelectedSitePanel(
+    s: SiteSummary,
+    distanceMeters: Double? = null,
+    onDismiss: (() -> Unit)? = null,
+) {
     val est = s.estimate ?: return
     val methodText = stringResource(
         if (est.method == EstimationMethod.TA_MULTILATERATION) R.string.visits_method_ta
@@ -188,8 +189,19 @@ private fun SelectedSitePanel(s: SiteSummary) {
                 style = MaterialTheme.typography.bodySmall,
                 color = Palette.textDim,
             )
+            if (onDismiss != null) {
+                IconButton(onClick = onDismiss) {
+                    Icon(Icons.Outlined.Close, stringResource(R.string.close), tint = Palette.textDim)
+                }
+            }
         }
         Spacer(Modifier.height(4.dp))
+        if (distanceMeters != null) {
+            KeyValueRow(
+                stringResource(R.string.map_site_distance),
+                SiteMapGeoJson.formatDistance(distanceMeters),
+            )
+        }
         KeyValueRow(
             stringResource(R.string.visits_site_coords),
             String.format(Locale.US, "%.5f, %.5f", est.lat, est.lon),
@@ -233,13 +245,9 @@ private fun SitesMapCanvas(
     val wcdmaArgb = Palette.wcdma.toArgb()
     val accentArgb = Palette.accent.toArgb()
 
-    val circlesGeo = remember(sites) { buildCirclesGeo(sites) }
-    val markersGeo = remember(sites) { buildMarkersGeo(sites) }
-    val selectedGeo = remember(sites, selectedKey) {
-        val hit = sites.firstOrNull { it.key == selectedKey }?.estimate
-        if (hit == null) FeatureCollection.fromFeatures(emptyList())
-        else FeatureCollection.fromFeature(Feature.fromGeometry(Point.fromLngLat(hit.lon, hit.lat)))
-    }
+    val circlesGeo = remember(sites) { SiteMapGeoJson.circles(sites) }
+    val markersGeo = remember(sites) { SiteMapGeoJson.markers(sites) }
+    val selectedGeo = remember(sites, selectedKey) { SiteMapGeoJson.selectedMarker(sites, selectedKey) }
 
     var mapRef by remember { mutableStateOf<MapLibreMap?>(null) }
     var loadedStyle by remember { mutableStateOf<Style?>(null) }
@@ -447,23 +455,6 @@ private fun SitesMapCanvas(
     }
 }
 
-private data class SiteMapColours(
-    val nr: Int,
-    val lte: Int,
-    val wcdma: Int,
-    val accent: Int,
-    val labelPrimary: Int,
-    val labelHalo: Int,
-)
-
-private fun ratColorExpression(colours: SiteMapColours): Expression = Expression.match(
-    Expression.get(PROP_RAT),
-    Expression.color(colours.accent),
-    Expression.stop("NR", Expression.color(colours.nr)),
-    Expression.stop("LTE", Expression.color(colours.lte)),
-    Expression.stop("WCDMA", Expression.color(colours.wcdma)),
-)
-
 private fun installSiteLayers(
     style: Style,
     circlesGeo: FeatureCollection,
@@ -507,7 +498,7 @@ private fun installSiteLayers(
     )
     style.addLayer(
         SymbolLayer(LAYER_LABELS, SRC_MARKERS).withProperties(
-            PropertyFactory.textField(Expression.get(PROP_LABEL)),
+            PropertyFactory.textField(Expression.get(SiteMapGeoJson.PROP_LABEL)),
             PropertyFactory.textFont(arrayOf("Noto Sans Bold")),
             PropertyFactory.textSize(11f),
             PropertyFactory.textOffset(arrayOf(0f, 1.35f)),
@@ -516,29 +507,6 @@ private fun installSiteLayers(
             PropertyFactory.textHaloWidth(1.5f),
         ),
     )
-}
-
-private fun buildCirclesGeo(sites: List<SiteSummary>): FeatureCollection {
-    val features = sites.mapNotNull { s ->
-        val est = s.estimate ?: return@mapNotNull null
-        val ring = SiteLocationEstimator.circlePolygon(est.lat, est.lon, est.confidenceRadiusM)
-            .map { (lat, lon) -> Point.fromLngLat(lon, lat) }
-        Feature.fromGeometry(Polygon.fromLngLats(listOf(ring))).apply {
-            addStringProperty(PROP_RAT, s.rat)
-        }
-    }
-    return FeatureCollection.fromFeatures(features)
-}
-
-private fun buildMarkersGeo(sites: List<SiteSummary>): FeatureCollection {
-    val features = sites.mapNotNull { s ->
-        val est = s.estimate ?: return@mapNotNull null
-        Feature.fromGeometry(Point.fromLngLat(est.lon, est.lat)).apply {
-            addStringProperty(PROP_RAT, s.rat)
-            addStringProperty(PROP_LABEL, s.label)
-        }
-    }
-    return FeatureCollection.fromFeatures(features)
 }
 
 private fun fitCameraToSites(map: MapLibreMap, sites: List<SiteSummary>, padPx: Int) {

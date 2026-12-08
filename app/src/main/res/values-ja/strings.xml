@@ -304,6 +304,7 @@
     <string name="map_altitude">高度</string>
     <string name="map_speed">速度</string>
     <string name="map_accuracy">精度</string>
+    <string name="map_site_distance">基地局距離</string>
     <string name="map_sites">基地局（%1$d）</string>
     <string name="map_layers">レイヤーと指標</string>
     <string name="map_track_metric">軌跡の色分け</string>
