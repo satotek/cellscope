@@ -618,6 +618,7 @@ private fun SnapshotsPane() {
     val deletes = rememberPendingDeletes(delete = SnapshotWriter::delete, onDone = { gen++ })
     val files = all.filter { it.absolutePath !in deletes.hidden }
     val fmtT = remember { SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.US) }
+    var previewAt by remember { mutableStateOf<Int?>(null) }
     val copy: (File) -> Unit = { f ->
         val message = runCatching { SnapshotWriter.copyImage(context, f) }.fold(
             { resources.getString(R.string.snapshot_copied) },
@@ -631,7 +632,7 @@ private fun SnapshotsPane() {
         totalBytes = files.sumOf { it.length() + SnapshotWriter.jsonFile(it).length() },
         deletes = deletes,
         deleteAllTitle = stringResource(R.string.confirm_delete_snapshot_title),
-        onOpen = { f -> SnapshotWriter.share(context, f) },
+        onOpen = { f -> previewAt = files.indexOf(f) },
         onShare = { shareFiles(context, it, "image/png") },
     ) { f, selected, clickable ->
         val meta = remember(f) { snapshotMeta(f, fmtT) }
@@ -666,6 +667,18 @@ private fun SnapshotsPane() {
             },
             modifier = clickable,
             colors = ListItemDefaults.colors(containerColor = rowColor(selected)),
+        )
+    }
+    previewAt?.let { start ->
+        SnapshotPreview(
+            files = files,
+            startIndex = start,
+            title = { snapshotMeta(it, fmtT).time },
+            onDismiss = { previewAt = null },
+            onShare = { SnapshotWriter.share(context, it) },
+            onCopy = copy,
+            onJson = { SnapshotWriter.shareJson(context, it) },
+            onDelete = { deletes.stage(it) },
         )
     }
 }
