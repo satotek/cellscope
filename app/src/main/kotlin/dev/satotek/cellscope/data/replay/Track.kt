@@ -7,8 +7,19 @@ import kotlin.math.ln
 import kotlin.math.log2
 import kotlin.math.tan
 
-/** One logged position with the serving RSRP measured at that moment. */
-data class TrackPoint(val t: Long, val lat: Double, val lon: Double, val rsrp: Int?)
+/** One logged position with the serving metrics measured at that moment. */
+data class TrackPoint(
+    val t: Long,
+    val lat: Double,
+    val lon: Double,
+    val rsrp: Int?,
+    val sinr: Int? = null,
+    val rsrq: Int? = null,
+    val rttMs: Double? = null,
+    val rxBps: Long? = null,
+    val band: String? = null,
+    val pci: Int? = null,
+)
 
 /** Where a drive was, in Web Mercator "world" units: 256 per tile edge at the given zoom. */
 object Track {
@@ -18,8 +29,20 @@ object Track {
     fun points(data: ReplayData): List<TrackPoint> = points(data.samples)
 
     fun points(samples: List<SignalSample>): List<TrackPoint> = samples.mapNotNull { s ->
-        val lat = s.lat ?: return@mapNotNull null
-        TrackPoint(s.t, lat, s.lon ?: return@mapNotNull null, s.rsrp)
+        val lat = s.lat?.takeIf { it.isFinite() } ?: return@mapNotNull null
+        val lon = s.lon?.takeIf { it.isFinite() } ?: return@mapNotNull null
+        TrackPoint(
+            t = s.t,
+            lat = lat,
+            lon = lon,
+            rsrp = s.rsrp,
+            sinr = s.sinr,
+            rsrq = s.rsrq,
+            rttMs = s.rttMs?.takeIf { it.isFinite() },
+            rxBps = s.rxBps,
+            band = s.band.takeIf { it.isNotBlank() && it != "—" },
+            pci = s.pci,
+        )
     }
 
     fun project(lat: Double, lon: Double, zoom: Int): Pair<Double, Double> {

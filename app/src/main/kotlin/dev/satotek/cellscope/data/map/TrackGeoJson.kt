@@ -1,6 +1,7 @@
 package dev.satotek.cellscope.data.map
 
 import dev.satotek.cellscope.data.model.CellEvent
+import dev.satotek.cellscope.data.model.SignalThresholds
 import dev.satotek.cellscope.data.replay.TrackPoint
 import org.maplibre.geojson.Feature
 import org.maplibre.geojson.FeatureCollection
@@ -11,15 +12,15 @@ import kotlin.math.abs
 /**
  * Converts drive-track samples and cell events into MapLibre GeoJSON [FeatureCollection]s.
  *
- * Track segments store the serving `rsrp` property directly so the MapLibre `LineLayer` can colour
- * them with a data-driven `step` expression derived from the active [SignalThresholds]. Adjacent
- * segments sharing the same `rsrp` within [GAP_MS] are coalesced into one `LineString` so joins
- * stay round and feature counts stay small on long drives.
+ * Adjacent segments sharing the same resolved colour (or raw RSRP for the single-argument
+ * overload) within [GAP_MS] are coalesced into one `LineString` so joins stay round and feature
+ * counts stay small on long drives.
  */
 object TrackGeoJson {
     /** Logging pauses longer than this leave a gap rather than a straight line across the map. */
     const val GAP_MS = 60_000L
     const val PROP_RSRP = "rsrp"
+    const val PROP_COLOR = "color"
 
     fun trackLines(points: List<TrackPoint>): FeatureCollection {
         if (points.size < 2) return FeatureCollection.fromFeatures(emptyList())
@@ -56,6 +57,61 @@ object TrackGeoJson {
             } else {
                 flush()
                 runRsrp = rsrp
+                runCoords = arrayListOf(
+                    Point.fromLngLat(prev.lon, prev.lat),
+                    Point.fromLngLat(cur.lon, cur.lat),
+                )
+            }
+        }
+        flush()
+        return FeatureCollection.fromFeatures(features)
+    }
+
+    /**
+     * Builds track `LineString` features coloured by [metric]. Coalescing by resolved colour
+     * rather than raw numeric value keeps feature counts small even for continuous metrics like
+     * RTT and downlink throughput.
+     */
+    fun trackLines(
+        points: List<TrackPoint>,
+        metric: TrackMetric,
+        thresholds: SignalThresholds,
+        palette: TrackMetricPalette,
+    ): FeatureCollection {
+        if (points.size < 2) return FeatureCollection.fromFeatures(emptyList())
+        val features = ArrayList<Feature>()
+        var runCoords: ArrayList<Point>? = null
+        var runColor = 0
+
+        fun flush() {
+            val coords = runCoords ?: return
+            if (coords.size >= 2) {
+                val f = Feature.fromGeometry(LineString.fromLngLats(coords))
+                f.addStringProperty(PROP_COLOR, MapStyle.hex(runColor))
+                features.add(f)
+            }
+            runCoords = null
+        }
+
+        for (i in 1 until points.size) {
+            val prev = points[i - 1]
+            val cur = points[i]
+            if (cur.t - prev.t > GAP_MS) {
+                flush()
+                continue
+            }
+            val color = TrackColorMapper.colorFor(cur, metric, thresholds, palette)
+            if (runCoords == null) {
+                runColor = color
+                runCoords = arrayListOf(
+                    Point.fromLngLat(prev.lon, prev.lat),
+                    Point.fromLngLat(cur.lon, cur.lat),
+                )
+            } else if (color == runColor) {
+                runCoords!!.add(Point.fromLngLat(cur.lon, cur.lat))
+            } else {
+                flush()
+                runColor = color
                 runCoords = arrayListOf(
                     Point.fromLngLat(prev.lon, prev.lat),
                     Point.fromLngLat(cur.lon, cur.lat),

@@ -1,6 +1,7 @@
 package dev.satotek.cellscope.data.settings
 
 import android.content.Context
+import dev.satotek.cellscope.data.map.TrackMetric
 import dev.satotek.cellscope.data.model.SignalThresholds
 import dev.satotek.cellscope.data.speed.SpeedResult
 import dev.satotek.cellscope.data.speed.SpeedResultStore
@@ -135,6 +136,18 @@ class SettingsStore(context: Context) : SpeedResultStore {
     var statusBarMetric: StatusBarMetric
         get() = StatusBarMetric.fromKey(prefs.getString("status_bar_metric", StatusBarMetric.RAT_RSRP.key))
         set(value) { prefs.edit().putString("status_bar_metric", value.key).apply() }
+
+    var mapTrackMetric: TrackMetric
+        get() = TrackMetric.fromKey(prefs.getString("map_track_metric", TrackMetric.RSRP.key))
+        set(value) { prefs.edit().putString("map_track_metric", value.key).apply() }
+
+    var mapShowSites: Boolean
+        get() = prefs.getBoolean("map_show_sites", false)
+        set(value) { prefs.edit().putBoolean("map_show_sites", value).apply() }
+
+    var mapShowEvents: Boolean
+        get() = prefs.getBoolean("map_show_events", true)
+        set(value) { prefs.edit().putBoolean("map_show_events", value).apply() }
 
     override fun load(): List<SpeedResult> {
         val raw = prefs.getString("speed_results", null) ?: return emptyList()

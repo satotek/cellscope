@@ -8,6 +8,7 @@ import android.net.TrafficStats
 import android.graphics.Bitmap
 import dev.satotek.cellscope.data.HistoryStore
 import dev.satotek.cellscope.data.Pinger
+import dev.satotek.cellscope.data.map.TrackMetric
 import dev.satotek.cellscope.data.storage.ExportFormat
 import dev.satotek.cellscope.data.storage.SampleRecord
 import dev.satotek.cellscope.data.storage.SessionExporter
@@ -283,6 +284,27 @@ class MainViewModel(private val dependencies: AppDependencies) : ViewModel() {
         settings.statusBarMetric = metric
     }
 
+    private val _mapTrackMetric = MutableStateFlow(settings.mapTrackMetric)
+    val mapTrackMetric: StateFlow<TrackMetric> = _mapTrackMetric
+    fun setMapTrackMetric(metric: TrackMetric) {
+        _mapTrackMetric.value = metric
+        settings.mapTrackMetric = metric
+    }
+
+    private val _mapShowSites = MutableStateFlow(settings.mapShowSites)
+    val mapShowSites: StateFlow<Boolean> = _mapShowSites
+    fun setMapShowSites(on: Boolean) {
+        _mapShowSites.value = on
+        settings.mapShowSites = on
+    }
+
+    private val _mapShowEvents = MutableStateFlow(settings.mapShowEvents)
+    val mapShowEvents: StateFlow<Boolean> = _mapShowEvents
+    fun setMapShowEvents(on: Boolean) {
+        _mapShowEvents.value = on
+        settings.mapShowEvents = on
+    }
+
     /**
      * Keeps the single foreground service running whenever CSV recording, background monitoring,
      * or the HUD overlay is active. Callers invoke this from foreground user actions or
@@ -422,6 +444,9 @@ class MainViewModel(private val dependencies: AppDependencies) : ViewModel() {
         setRatTileCycle(settings.ratTileCycle)
         setBackgroundMonitoring(settings.backgroundMonitoring)
         setStatusBarMetric(settings.statusBarMetric)
+        setMapTrackMetric(settings.mapTrackMetric)
+        setMapShowSites(settings.mapShowSites)
+        setMapShowEvents(settings.mapShowEvents)
         setGnbBits(settings.gnbBits)
         setUpdateAuto(settings.updateAuto)
         if (_state.value.root.available == true) applyRootEnabled(settings.rootEnabled != false)

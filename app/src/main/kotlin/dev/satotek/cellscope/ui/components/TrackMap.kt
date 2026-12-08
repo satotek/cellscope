@@ -38,6 +38,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalConfiguration
@@ -57,8 +58,9 @@ import dev.satotek.cellscope.data.map.MapLibreInit
 import dev.satotek.cellscope.data.map.MapPalette
 import dev.satotek.cellscope.data.map.MapStyle
 import dev.satotek.cellscope.data.map.TrackGeoJson
+import dev.satotek.cellscope.data.map.TrackMetric
+import dev.satotek.cellscope.data.map.TrackMetricPalette
 import dev.satotek.cellscope.data.model.CellEvent
-import dev.satotek.cellscope.data.model.SignalThresholds
 import dev.satotek.cellscope.data.replay.TrackPoint
 import dev.satotek.cellscope.ui.theme.LocalSignalThresholds
 import dev.satotek.cellscope.ui.theme.Palette
@@ -128,6 +130,10 @@ fun TrackMap(
     accuracy: Triple<Double, Double, Float>? = null,
     /** Open centred on the newest point instead of the whole track: right for "where am I now" screens. */
     startFollowing: Boolean = false,
+    /** Metric used to colour track segments; defaults to serving RSRP. */
+    metric: TrackMetric = TrackMetric.RSRP,
+    /** Whether cell-change event dots are drawn over the track. */
+    showEvents: Boolean = true,
     onExpand: (() -> Unit)? = null,
 ) {
     val context = LocalContext.current
@@ -141,15 +147,23 @@ fun TrackMap(
     val styleJson = remember(mapPalette, language) { MapStyle.buildJson(mapPalette, language) }
 
     val thresholds = LocalSignalThresholds.current
+    val isDark = scheme.background.luminance() < 0.5f
     val goodArgb = Palette.good.toArgb()
     val fairArgb = Palette.fair.toArgb()
     val poorArgb = Palette.poor.toArgb()
     val noneArgb = Palette.textDim.toArgb()
     val accentArgb = Palette.accent.toArgb()
     val casingArgb = Color(mapPalette.background).copy(alpha = 0.72f).toArgb()
+    val metricPalette = remember(goodArgb, fairArgb, poorArgb, noneArgb, isDark) {
+        TrackMetricPalette(goodArgb, fairArgb, poorArgb, noneArgb, isDark)
+    }
 
-    val trackGeo = remember(points) { TrackGeoJson.trackLines(points) }
-    val eventsGeo = remember(points, events) { TrackGeoJson.eventPoints(points, events) }
+    val trackGeo = remember(points, metric, thresholds, metricPalette) {
+        TrackGeoJson.trackLines(points, metric, thresholds, metricPalette)
+    }
+    val eventsGeo = remember(points, events, showEvents) {
+        if (showEvents) TrackGeoJson.eventPoints(points, events) else FeatureCollection.fromFeatures(emptyList())
+    }
     val accuracyGeo = remember(accuracy) { accuracyCircle(accuracy) }
     val latestAccuracyGeo = rememberUpdatedState(accuracyGeo)
     val liveGeo = remember(points, live) { TrackGeoJson.singlePoint(if (live) points.lastOrNull() else null) }
@@ -173,8 +187,7 @@ fun TrackMap(
     val latestEventsGeo = rememberUpdatedState(eventsGeo)
     val latestLiveGeo = rememberUpdatedState(liveGeo)
     val latestSelectedGeo = rememberUpdatedState(selectedGeo)
-    val latestThresholds = rememberUpdatedState(thresholds)
-    val latestColours = rememberUpdatedState(TrackColours(goodArgb, fairArgb, poorArgb, noneArgb, accentArgb, casingArgb))
+    val latestColours = rememberUpdatedState(TrackColours(noneArgb, accentArgb, casingArgb))
 
     val mapView = remember(context) {
         MapLibreInit.ensure(context)
@@ -320,7 +333,6 @@ fun TrackMap(
                 eventsGeo = latestEventsGeo.value,
                 liveGeo = latestLiveGeo.value,
                 selectedGeo = latestSelectedGeo.value,
-                thresholds = latestThresholds.value,
                 colours = latestColours.value,
             )
             loadedStyle = style
@@ -338,13 +350,13 @@ fun TrackMap(
         style.getSourceAs<GeoJsonSource>(SRC_SELECTED)?.setGeoJson(selectedGeo)
     }
 
-    // Update data-driven track colours when signal thresholds or palette colours change.
-    LaunchedEffect(loadedStyle, thresholds, goodArgb, fairArgb, poorArgb, noneArgb, accentArgb, casingArgb) {
+    // Update overlay chrome colours when the active theme or palette changes.
+    LaunchedEffect(loadedStyle, noneArgb, accentArgb, casingArgb) {
         val style = loadedStyle ?: return@LaunchedEffect
         if (!style.isFullyLoaded) return@LaunchedEffect
-        val colours = TrackColours(goodArgb, fairArgb, poorArgb, noneArgb, accentArgb, casingArgb)
+        val colours = TrackColours(noneArgb, accentArgb, casingArgb)
         style.getLayerAs<LineLayer>(LAYER_TRACK_CASING)?.setProperties(PropertyFactory.lineColor(colours.casing))
-        style.getLayerAs<LineLayer>(LAYER_TRACK_LINE)?.setProperties(PropertyFactory.lineColor(trackColorExpression(thresholds, colours)))
+        style.getLayerAs<LineLayer>(LAYER_TRACK_LINE)?.setProperties(PropertyFactory.lineColor(trackColorExpression(colours)))
         style.getLayerAs<CircleLayer>(LAYER_LIVE)?.setProperties(PropertyFactory.circleColor(colours.accent))
         style.getLayerAs<FillLayer>(LAYER_ACCURACY_FILL)?.setProperties(PropertyFactory.fillColor(colours.accent))
         style.getLayerAs<LineLayer>(LAYER_ACCURACY_LINE)?.setProperties(PropertyFactory.lineColor(colours.accent))
@@ -440,23 +452,15 @@ fun TrackMap(
 }
 
 private data class TrackColours(
-    val good: Int,
-    val fair: Int,
-    val poor: Int,
     val none: Int,
     val accent: Int,
     val casing: Int,
 )
 
-private fun trackColorExpression(thresholds: SignalThresholds, colours: TrackColours): Expression =
+private fun trackColorExpression(colours: TrackColours): Expression =
     Expression.switchCase(
-        Expression.has(TrackGeoJson.PROP_RSRP),
-        Expression.step(
-            Expression.get(TrackGeoJson.PROP_RSRP),
-            Expression.color(colours.poor),
-            Expression.stop(thresholds.rsrpFair, Expression.color(colours.fair)),
-            Expression.stop(thresholds.rsrpGood, Expression.color(colours.good)),
-        ),
+        Expression.has(TrackGeoJson.PROP_COLOR),
+        Expression.toColor(Expression.get(TrackGeoJson.PROP_COLOR)),
         Expression.color(colours.none),
     )
 
@@ -467,7 +471,6 @@ private fun installOverlayLayers(
     eventsGeo: org.maplibre.geojson.FeatureCollection,
     liveGeo: org.maplibre.geojson.FeatureCollection,
     selectedGeo: org.maplibre.geojson.FeatureCollection,
-    thresholds: SignalThresholds,
     colours: TrackColours,
 ) {
     style.addSource(GeoJsonSource(SRC_ACCURACY, accuracyGeo))
@@ -500,7 +503,7 @@ private fun installOverlayLayers(
     )
     style.addLayer(
         LineLayer(LAYER_TRACK_LINE, SRC_TRACK).withProperties(
-            PropertyFactory.lineColor(trackColorExpression(thresholds, colours)),
+            PropertyFactory.lineColor(trackColorExpression(colours)),
             PropertyFactory.lineWidth(4.0f),
             PropertyFactory.lineCap(Property.LINE_CAP_ROUND),
             PropertyFactory.lineJoin(Property.LINE_JOIN_ROUND),
