@@ -223,7 +223,7 @@ fun SignalScreen(s: Snapshot) {
         }
         if (s.events.isEmpty()) item { Text("—", fontFamily = Mono, color = Palette.textDim) }
         items(shown, key = { "${it.t}:${it.to.rat}:${it.to.band}:${it.to.pci}" }) { event ->
-            TextButton(onClick = { selectedT = event.t }, contentPadding = PaddingValues(0.dp), modifier = Modifier.fillMaxWidth()) {
+            TextButton(onClick = { selectedT = event.t }, contentPadding = PaddingValues(0.dp), modifier = Modifier.animateItem().fillMaxWidth()) {
                 EventRow(event)
             }
         }

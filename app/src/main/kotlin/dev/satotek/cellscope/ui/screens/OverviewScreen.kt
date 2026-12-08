@@ -85,14 +85,17 @@ fun OverviewScreen(
     val serving = s.serving
     LazyColumn(Modifier.fillMaxSize(), contentPadding = androidx.compose.foundation.layout.PaddingValues(start = 16.dp, top = 16.dp, end = 16.dp, bottom = 16.dp + LocalFabClearance.current), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         item(key = "header") { Header(s, capturing, onEnterPip, onTakeSnapshot, recording, onToggleRecording) }
-        if (s.sims.size >= 2) item(key = "sim_summaries") { SimSummaries(s, onSelectSub) }
+        if (s.sims.size >= 2) item(key = "sim_summaries") { Box(Modifier.animateItem()) { SimSummaries(s, onSelectSub) } }
         item(key = "serving") { ServingCard(serving, s) }
         val cc = s.root.physicalChannels
         // With nothing to list, the "CA" field under network details already says enough.
+        // CA comes and goes with load and coverage; animating it keeps the cards below from jumping.
         if (cc.isNotEmpty() || s.secondaries.isNotEmpty()) item(key = "ca") {
-            if (cc.isNotEmpty()) CarrierAggregationCard(cc, s.privilege) else SecondaryCard(s.secondaries)
+            Box(Modifier.animateItem()) {
+                if (cc.isNotEmpty()) CarrierAggregationCard(cc, s.privilege) else SecondaryCard(s.secondaries)
+            }
         }
-        item(key = "network") { NetworkDetails(s) }
+        item(key = "network") { Box(Modifier.animateItem()) { NetworkDetails(s) } }
         item(key = "cells_link") {
             TextButton(onClick = onShowAllCells, modifier = Modifier.fillMaxWidth()) {
                 Text(stringResource(R.string.home_cells_link, s.cells.size, s.neighbours.size))

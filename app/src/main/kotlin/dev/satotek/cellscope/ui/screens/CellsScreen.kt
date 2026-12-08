@@ -99,9 +99,13 @@ fun CellsScreen(s: Snapshot) {
             if (cells.isNotEmpty()) {
                 item(key = "section-$index") {
                     Text("${stringResource(title)} · ${cells.size}", style = MaterialTheme.typography.titleSmall,
-                        color = Palette.textDim, modifier = Modifier.padding(top = 8.dp))
+                        color = Palette.textDim, modifier = Modifier.animateItem(fadeInSpec = null, fadeOutSpec = null).padding(top = 8.dp))
                 }
-                items(cells, key = ::cellKey) { c -> CellCard(c, role = index) }
+                // Slide only: neighbours come and go on every scan, and fading each one in would make
+                // the list shimmer, while a cell moving up the ranking is worth seeing move.
+                items(cells, key = ::cellKey) { c ->
+                    Box(Modifier.animateItem(fadeInSpec = null, fadeOutSpec = null)) { CellCard(c, role = index) }
+                }
             }
         }
         if (visible.isEmpty()) item(key = "empty") {

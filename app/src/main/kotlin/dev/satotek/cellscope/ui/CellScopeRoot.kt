@@ -1,5 +1,9 @@
 package dev.satotek.cellscope.ui
 
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.widthIn
@@ -201,6 +205,7 @@ fun CellScopeRoot(
         // The selector's own height (it grows with font scale) plus the scaffold's 16dp FAB margin
         // and a gap, so the last card stops above it rather than under it.
         val fabClearance: Dp = if (fabShown) with(LocalDensity.current) { fabHeightPx.toDp() } + 24.dp else 0.dp
+        val tabFade = MaterialTheme.motionScheme.defaultEffectsSpec<Float>()
         Scaffold(
             containerColor = Palette.bg,
             floatingActionButton = {
@@ -230,22 +235,28 @@ fun CellScopeRoot(
                                     Button(onClick = onRequestPermissions, shapes = ButtonDefaults.shapes()) { Text(stringResource(R.string.perm_grant)) }
                                 }
                             }
-                        } else CompositionLocalProvider(LocalFabClearance provides fabClearance) {
-                            when (Tab.entries[tab]) {
-                                Tab.OVERVIEW -> OverviewScreen(
-                                    state,
-                                    capturing = snapshotState is SnapshotState.Capturing,
-                                    onShowAllCells = { tab = Tab.CELLS.ordinal },
-                                    onSelectSub = selectSub,
-                                    onEnterPip = onEnterPip,
-                                    onTakeSnapshot = { vm.takeSnapshot() },
-                                    recording = recording,
-                                    onToggleRecording = { vm.toggleRecording() },
-                                )
-                                Tab.CELLS -> CellsScreen(state)
-                                Tab.SIGNAL -> SignalScreen(state)
-                                Tab.COMMUNICATION -> CommunicationScreen(vm, state)
-                                Tab.MORE -> MoreScreen(vm, state, onExit = onExit)
+                        } else AnimatedContent(
+                            targetState = Tab.entries[tab],
+                            transitionSpec = { fadeIn(tabFade) togetherWith fadeOut(tabFade) },
+                            label = "tab",
+                        ) { shown ->
+                            CompositionLocalProvider(LocalFabClearance provides fabClearance) {
+                                when (shown) {
+                                    Tab.OVERVIEW -> OverviewScreen(
+                                        state,
+                                        capturing = snapshotState is SnapshotState.Capturing,
+                                        onShowAllCells = { tab = Tab.CELLS.ordinal },
+                                        onSelectSub = selectSub,
+                                        onEnterPip = onEnterPip,
+                                        onTakeSnapshot = { vm.takeSnapshot() },
+                                        recording = recording,
+                                        onToggleRecording = { vm.toggleRecording() },
+                                    )
+                                    Tab.CELLS -> CellsScreen(state)
+                                    Tab.SIGNAL -> SignalScreen(state)
+                                    Tab.COMMUNICATION -> CommunicationScreen(vm, state)
+                                    Tab.MORE -> MoreScreen(vm, state, onExit = onExit)
+                                }
                             }
                         }
                     }
