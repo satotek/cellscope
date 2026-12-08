@@ -3,7 +3,11 @@ package dev.satotek.cellscope
 import android.app.UiModeManager
 import android.content.Context
 import dev.satotek.cellscope.data.DeviceRepository
+import dev.satotek.cellscope.data.backup.BackupArchive
+import dev.satotek.cellscope.data.backup.MeasurementBackupMode
 import dev.satotek.cellscope.data.storage.CellScopeDatabase
+import java.io.InputStream
+import java.io.OutputStream
 import dev.satotek.cellscope.data.storage.LegacyLogMigrator
 import dev.satotek.cellscope.data.storage.MeasurementRepository
 import dev.satotek.cellscope.data.storage.PrefsMigrationStateStore
@@ -60,4 +64,10 @@ class AppDependencies(context: Context) {
         }
         app.getSystemService(UiModeManager::class.java)?.setApplicationNightMode(night)
     }
+
+    suspend fun exportBackup(out: OutputStream, mode: MeasurementBackupMode): BackupArchive.Counts =
+        BackupArchive.export(app, out, storage, mode)
+
+    suspend fun importBackup(input: InputStream, restoreSettings: Boolean): BackupArchive.Counts =
+        BackupArchive.import(app, input, restoreSettings, storage)
 }

@@ -106,11 +106,23 @@ object SessionExporter {
         StringWriter().also { w -> writeJsonl(w, records) }.toString()
 
     fun writeJsonl(writer: Writer, records: List<SampleRecord>) {
+        writeJsonlInternal(writer, records, includeExtended = false)
+    }
+
+    /**
+     * Writes JSONL with all legacy replay keys plus extended DB columns so backup archives
+     * round-trip losslessly across schema versions.
+     */
+    fun writeBackupJsonl(writer: Writer, records: List<SampleRecord>) {
+        writeJsonlInternal(writer, records, includeExtended = true)
+    }
+
+    private fun writeJsonlInternal(writer: Writer, records: List<SampleRecord>, includeExtended: Boolean) {
         val out = if (writer is BufferedWriter) writer else BufferedWriter(writer)
-        val sb = StringBuilder(256)
+        val sb = StringBuilder(if (includeExtended) 384 else 256)
         for (r in records) {
             sb.setLength(0)
-            appendSampleJson(sb, r)
+            appendSampleJson(sb, r, includeExtended)
             sb.append('\n')
             out.write(sb.toString())
         }
@@ -182,7 +194,7 @@ object SessionExporter {
         return points
     }
 
-    private fun appendSampleJson(sb: StringBuilder, r: SampleRecord) {
+    private fun appendSampleJson(sb: StringBuilder, r: SampleRecord, includeExtended: Boolean) {
         sb.append('{')
         sb.append("\"t\":").append(r.t)
         sb.append(",\"rat\":\"").append(escapeJson(r.rat.name)).append('"')
@@ -203,6 +215,26 @@ object SessionExporter {
         r.rttMs?.takeIf { it.isFinite() }?.let { sb.append(",\"rttMs\":").append(it) }
         r.subId?.let { sb.append(",\"sub\":").append(it) }
         r.simLabel?.let { sb.append(",\"simLabel\":\"").append(escapeJson(it)).append('"') }
+        if (includeExtended) {
+            r.slot?.let { sb.append(",\"slot\":").append(it) }
+            if (r.passive) sb.append(",\"passive\":true")
+            r.overrideType?.let { sb.append(",\"override\":\"").append(escapeJson(it)).append('"') }
+            r.nrState?.let { sb.append(",\"nrState\":\"").append(escapeJson(it)).append('"') }
+            r.mcc?.let { sb.append(",\"mcc\":\"").append(escapeJson(it)).append('"') }
+            r.mnc?.let { sb.append(",\"mnc\":\"").append(escapeJson(it)).append('"') }
+            r.operator?.let { sb.append(",\"operator\":\"").append(escapeJson(it)).append('"') }
+            r.cellId?.let { sb.append(",\"cellId\":").append(it) }
+            r.siteId?.let { sb.append(",\"siteId\":").append(it) }
+            r.sectorId?.let { sb.append(",\"sectorId\":").append(it) }
+            r.tac?.let { sb.append(",\"tac\":").append(it) }
+            r.arfcn?.let { sb.append(",\"arfcn\":").append(it) }
+            r.dlMhz?.takeIf { it.isFinite() }?.let { sb.append(",\"dlMhz\":").append(it) }
+            r.bwKhz?.let { sb.append(",\"bwKhz\":").append(it) }
+            r.cqi?.let { sb.append(",\"cqi\":").append(it) }
+            r.ta?.let { sb.append(",\"ta\":").append(it) }
+            r.level?.let { sb.append(",\"level\":").append(it) }
+            r.accM?.takeIf { it.isFinite() }?.let { sb.append(",\"accM\":").append(it) }
+        }
         sb.append(",\"neighbours\":[")
         r.neighbours.forEachIndexed { idx, nb ->
             if (idx > 0) sb.append(',')

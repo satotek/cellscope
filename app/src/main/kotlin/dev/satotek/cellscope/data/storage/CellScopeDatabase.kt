@@ -616,6 +616,84 @@ class CellScopeDatabase(context: Context, name: String = DB_NAME) :
         runCatching { db.rawQuery("PRAGMA wal_checkpoint(TRUNCATE)", null).close() }
     }
 
+    override fun forEachUnprotectedSampleBatch(
+        batchSize: Int,
+        consumer: (List<SampleRecord>) -> Unit,
+    ) {
+        val limit = batchSize.coerceIn(1, 500)
+        val db = readableDatabase
+        var lastT = Long.MIN_VALUE
+        var lastId = Long.MIN_VALUE
+        while (true) {
+            val rawRows = ArrayList<SampleRecord>(limit)
+            val ids = ArrayList<Long>(limit)
+            db.rawQuery(
+                """
+                SELECT $SAMPLE_COLUMNS
+                FROM samples s
+                WHERE NOT EXISTS ($SESSION_PROTECTS_SAMPLE_ALIAS)
+                  AND (s.t > ? OR (s.t = ? AND s.id > ?))
+                ORDER BY s.t ASC, s.id ASC
+                LIMIT ?
+                """.trimIndent(),
+                arrayOf(lastT.toString(), lastT.toString(), lastId.toString(), limit.toString()),
+            ).use { c ->
+                while (c.moveToNext()) {
+                    val id = c.getLong(0)
+                    ids.add(id)
+                    rawRows.add(readSampleRow(c, id, emptyList()))
+                }
+            }
+            if (rawRows.isEmpty()) break
+
+            val nbBySample = loadNeighboursByIds(db, ids)
+            val batch = if (nbBySample.isEmpty()) {
+                rawRows
+            } else {
+                rawRows.map { r ->
+                    val nbs = nbBySample[r.id]
+                    if (nbs != null) r.copy(neighbours = nbs) else r
+                }
+            }
+            consumer(batch)
+            val last = rawRows.last()
+            lastT = last.t
+            lastId = last.id
+            if (rawRows.size < limit) break
+        }
+    }
+
+    private fun loadNeighboursByIds(db: SQLiteDatabase, ids: List<Long>): Map<Long, List<NbSample>> {
+        if (ids.isEmpty()) return emptyMap()
+        val placeholders = ids.joinToString(",") { "?" }
+        val args = Array(ids.size) { ids[it].toString() }
+        val nbBySample = HashMap<Long, MutableList<NbSample>>()
+        db.rawQuery(
+            """
+            SELECT sample_id, rat, band, pci, arfcn, rsrp, rsrq, sinr
+            FROM neighbours
+            WHERE sample_id IN ($placeholders)
+            ORDER BY sample_id ASC
+            """.trimIndent(),
+            args,
+        ).use { c ->
+            while (c.moveToNext()) {
+                val sid = c.getLong(0)
+                val nb = NbSample(
+                    rat = parseRat(c.optString(1)),
+                    band = c.optString(2) ?: "—",
+                    pci = c.optInt(3),
+                    arfcn = c.optInt(4),
+                    rsrp = c.optInt(5),
+                    rsrq = c.optInt(6),
+                    sinr = c.optInt(7),
+                )
+                nbBySample.getOrPut(sid) { ArrayList() }.add(nb)
+            }
+        }
+        return nbBySample
+    }
+
     private fun pragmaLong(db: SQLiteDatabase, name: String): Long {
         db.rawQuery("PRAGMA $name", null).use { c ->
             return if (c.moveToFirst() && !c.isNull(0)) c.getLong(0) else 0L
@@ -744,6 +822,12 @@ class CellScopeDatabase(context: Context, name: String = DB_NAME) :
                 "WHERE samples.t >= sess.start_t " +
                 "AND (sess.end_t IS NULL OR samples.t <= sess.end_t) " +
                 "AND (sess.sub_id IS NULL OR samples.sub_id = sess.sub_id)"
+
+        private const val SESSION_PROTECTS_SAMPLE_ALIAS =
+            "SELECT 1 FROM sessions sess " +
+                "WHERE s.t >= sess.start_t " +
+                "AND (sess.end_t IS NULL OR s.t <= sess.end_t) " +
+                "AND (sess.sub_id IS NULL OR s.sub_id = sess.sub_id)"
 
         private const val SESSION_PROTECTS_EVENT =
             "SELECT 1 FROM sessions sess " +

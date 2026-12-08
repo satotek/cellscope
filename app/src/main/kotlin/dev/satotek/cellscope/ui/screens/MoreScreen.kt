@@ -57,6 +57,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
@@ -97,6 +98,7 @@ import androidx.compose.material3.Checkbox
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.LinearWavyProgressIndicator
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -145,6 +147,7 @@ import dev.satotek.cellscope.data.model.Snapshot
 import dev.satotek.cellscope.data.snapshot.SnapshotWriter
 import dev.satotek.cellscope.data.speed.SpeedResult
 import dev.satotek.cellscope.data.backup.BackupArchive
+import dev.satotek.cellscope.data.backup.MeasurementBackupMode
 import dev.satotek.cellscope.data.replay.LogReader
 import dev.satotek.cellscope.data.storage.ExportFormat
 import dev.satotek.cellscope.data.storage.MigrationState
@@ -826,43 +829,55 @@ private fun BackupPane(vm: MainViewModel?) {
     val resources = LocalResources.current
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
+    var measurementMode by rememberSaveable { mutableStateOf(MeasurementBackupMode.SESSIONS_ONLY) }
     var restoreSettings by rememberSaveable { mutableStateOf(true) }
     var busy by remember { mutableStateOf(false) }
     var message by remember { mutableStateOf<String?>(null) }
 
     fun fail(t: Throwable) = resources.getString(R.string.backup_failed, t.message ?: t.javaClass.simpleName)
 
+    fun formatCounts(baseRes: Int, c: BackupArchive.Counts, includeSkipped: Boolean): String = buildString {
+        append(resources.getString(baseRes, c.sessions, c.snapshots))
+        if (c.samples > 0) append(resources.getString(R.string.backup_non_session_samples, c.samples))
+        append(resources.getString(R.string.backup_visits, c.visits))
+        if (includeSkipped && c.skipped > 0) {
+            append(" · ")
+            append(resources.getString(R.string.backup_skipped, c.skipped))
+        }
+    }
+
     val exportLauncher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument(BackupArchive.MIME)) { uri ->
-        if (uri == null) return@rememberLauncherForActivityResult
+        if (uri == null || vm == null) return@rememberLauncherForActivityResult
         busy = true; message = null
+        val mode = measurementMode
         scope.launch {
             val r = withContext(Dispatchers.IO) {
                 runCatching {
                     val out = context.contentResolver.openOutputStream(uri) ?: error("openOutputStream")
-                    out.use { BackupArchive.export(context, it) }
+                    out.use { vm.exportBackup(it, mode) }
                 }
             }
             busy = false
-            message = r.fold({ resources.getString(R.string.backup_exported, it.logs, it.snapshots) + resources.getString(R.string.backup_visits, it.visits) }, ::fail)
+            message = r.fold({ formatCounts(R.string.backup_exported, it, includeSkipped = false) }, ::fail)
         }
     }
     val importLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
-        if (uri == null) return@rememberLauncherForActivityResult
+        if (uri == null || vm == null) return@rememberLauncherForActivityResult
         busy = true; message = null
         val withSettings = restoreSettings
         scope.launch {
             val r = withContext(Dispatchers.IO) {
                 runCatching {
                     val inp = context.contentResolver.openInputStream(uri) ?: error("openInputStream")
-                    inp.use { BackupArchive.import(context, it, withSettings) }
+                    inp.use { vm.importBackup(it, withSettings) }
                 }
             }
             busy = false
-            r.onSuccess { if (it.settings) vm?.reloadPrefs() else vm?.reloadVisitedCells() }
-            message = r.fold({ c ->
-                resources.getString(R.string.backup_imported, c.logs, c.snapshots) + resources.getString(R.string.backup_visits, c.visits) +
-                    if (c.skipped > 0) " · " + resources.getString(R.string.backup_skipped, c.skipped) else ""
-            }, ::fail)
+            r.onSuccess {
+                if (it.settings) vm.reloadPrefs() else vm.reloadVisitedCells()
+                if (it.sessions > 0 || it.samples > 0) vm.onMeasurementsRestored()
+            }
+            message = r.fold({ formatCounts(R.string.backup_imported, it, includeSkipped = true) }, ::fail)
         }
     }
 
@@ -875,9 +890,29 @@ private fun BackupPane(vm: MainViewModel?) {
                 Text(stringResource(R.string.backup_desc), fontSize = 13.sp, color = Palette.textDim)
             }
         }
+        Panel {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(stringResource(R.string.backup_measurements_title), style = MaterialTheme.typography.titleSmall, color = Palette.text)
+                Text(stringResource(R.string.backup_measurements_summary), style = MaterialTheme.typography.bodySmall, color = Palette.textDim)
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    listOf(
+                        MeasurementBackupMode.NONE to R.string.backup_measurements_none,
+                        MeasurementBackupMode.SESSIONS_ONLY to R.string.backup_measurements_sessions,
+                        MeasurementBackupMode.ALL to R.string.backup_measurements_all,
+                    ).forEach { (mode, labelRes) ->
+                        FilterChip(
+                            selected = measurementMode == mode,
+                            onClick = { measurementMode = mode },
+                            label = { Text(stringResource(labelRes)) },
+                            enabled = !busy,
+                        )
+                    }
+                }
+            }
+        }
         Button(
             onClick = { exportLauncher.launch(BackupArchive.suggestedName()) },
-            enabled = !busy,
+            enabled = !busy && vm != null,
             shapes = ButtonDefaults.shapes(),
             modifier = Modifier.fillMaxWidth(),
         ) {
@@ -895,7 +930,7 @@ private fun BackupPane(vm: MainViewModel?) {
         }
         OutlinedButton(
             onClick = { importLauncher.launch(arrayOf(BackupArchive.MIME, "application/octet-stream")) },
-            enabled = !busy,
+            enabled = !busy && vm != null,
             shapes = ButtonDefaults.shapes(),
             modifier = Modifier.fillMaxWidth(),
         ) {

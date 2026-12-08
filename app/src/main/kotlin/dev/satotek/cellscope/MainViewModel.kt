@@ -9,7 +9,10 @@ import android.graphics.Bitmap
 import dev.satotek.cellscope.data.HistoryStore
 import dev.satotek.cellscope.data.Pinger
 import dev.satotek.cellscope.data.map.TrackMetric
+import dev.satotek.cellscope.data.backup.BackupArchive
+import dev.satotek.cellscope.data.backup.MeasurementBackupMode
 import dev.satotek.cellscope.data.storage.ExportFormat
+import java.io.OutputStream
 import dev.satotek.cellscope.data.storage.LogImportSummary
 import dev.satotek.cellscope.data.storage.MigrationState
 import dev.satotek.cellscope.data.storage.RetentionPolicy
@@ -923,6 +926,22 @@ class MainViewModel(private val dependencies: AppDependencies) : ViewModel() {
 
     suspend fun importLogStreams(items: List<Pair<String, () -> InputStream?>>): LogImportSummary =
         dependencies.migrator.importStreams(items)
+
+    suspend fun exportBackup(out: OutputStream, mode: MeasurementBackupMode): BackupArchive.Counts =
+        withContext(Dispatchers.IO) { dependencies.exportBackup(out, mode) }
+
+    suspend fun importBackup(input: InputStream, restoreSettings: Boolean): BackupArchive.Counts =
+        withContext(Dispatchers.IO) { dependencies.importBackup(input, restoreSettings) }
+
+    fun onMeasurementsRestored() {
+        viewModelScope.launch {
+            storage.refreshSessions()
+            storage.refreshStorageUsage()
+            HistoryStore.hydrate(storage)
+            val sub = _selectedSub.value
+            _state.update { it.copy(history = HistoryStore.samples(sub), events = HistoryStore.events(sub)) }
+        }
+    }
 
     suspend fun exportSessions(
         dir: File,

@@ -145,6 +145,22 @@ class FakeMeasurementDb(
         walOverheadBytes = 0L
     }
 
+    override fun forEachUnprotectedSampleBatch(
+        batchSize: Int,
+        consumer: (List<SampleRecord>) -> Unit,
+    ) {
+        val step = batchSize.coerceAtLeast(1)
+        val unprotected = samples
+            .filter { !RetentionPolicy.isProtected(it.t, it.subId, sessions) }
+            .sortedWith(compareBy<SampleRecord> { it.t }.thenBy { it.id })
+        var idx = 0
+        while (idx < unprotected.size) {
+            val end = (idx + step).coerceAtMost(unprotected.size)
+            consumer(unprotected.subList(idx, end))
+            idx = end
+        }
+    }
+
     private fun withCount(s: SessionRecord): SessionRecord {
         val count = samples.count { m ->
             RetentionPolicy.matchesSession(m.t, m.subId, s) && (s.subId != null || !m.passive)

@@ -386,6 +386,94 @@ class MeasurementRepository(
         }
     }
 
+    /**
+     * Flushes pending writes and streams sessions (and optionally unprotected samples) under
+     * [dbMutex] so a backup archive gets a consistent snapshot without racing retention pruning.
+     */
+    suspend fun exportForBackup(
+        includeUnprotected: Boolean,
+        onSession: (SessionRecord, List<SampleRecord>) -> Unit,
+        onUnprotectedBatch: (List<SampleRecord>) -> Unit = {},
+    ) = withContext(ioDispatcher) {
+        dbMutex.withLock {
+            flushLocked()
+            val sessions = db.listSessions().sortedWith(compareBy<SessionRecord> { it.startT }.thenBy { it.id })
+            for (s in sessions) {
+                val endT = s.endT ?: Long.MAX_VALUE
+                val rows = db.querySamples(s.startT, endT, subId = s.subId, includePassive = true)
+                val closedEndT = s.endT ?: rows.maxOfOrNull { it.t } ?: s.startT
+                onSession(s.copy(endT = closedEndT, sampleCount = rows.size), rows)
+            }
+            if (includeUnprotected) {
+                db.forEachUnprotectedSampleBatch(batchSize = BACKUP_BATCH_SIZE, consumer = onUnprotectedBatch)
+            }
+        }
+    }
+
+    /**
+     * Restores one session from a backup archive unless an identical `(startT, endT, kind, subId)`
+     * session is already present. Deduplicates samples by `(t, subId, passive)` so overlapping
+     * sessions or partial pre-existing history do not create duplicate rows.
+     */
+    suspend fun restoreSession(
+        startT: Long,
+        endT: Long?,
+        kind: SessionKind,
+        name: String,
+        subId: Int?,
+        samples: List<SampleRecord>,
+    ): Boolean = withContext(ioDispatcher) {
+        dbMutex.withLock {
+            flushLocked()
+            if (db.findSession(startT, endT, kind, subId) != null) return@withLock false
+            insertDeduplicatedSamplesLocked(samples)
+            db.insertSession(startT = startT, endT = endT, kind = kind, name = name, subId = subId)
+            _sessions.value = db.listSessions()
+            _lastWriteMs.value = clock()
+            refreshUsageLocked()
+            true
+        }
+    }
+
+    /** Restores non-session samples from a full backup, skipping rows already present in the DB. */
+    suspend fun restoreUnprotectedSamples(samples: List<SampleRecord>): Int = withContext(ioDispatcher) {
+        if (samples.isEmpty()) return@withContext 0
+        dbMutex.withLock {
+            flushLocked()
+            val inserted = insertDeduplicatedSamplesLocked(samples)
+            if (inserted > 0) {
+                _lastWriteMs.value = clock()
+                refreshUsageLocked()
+            }
+            inserted
+        }
+    }
+
+    private fun insertDeduplicatedSamplesLocked(samples: List<SampleRecord>): Int {
+        if (samples.isEmpty()) return 0
+        val minT = samples.minOf { it.t }
+        val maxT = samples.maxOf { it.t }
+        val existingKeys = HashSet<SampleKey>()
+        for (row in db.querySamples(minT, maxT, subId = null, includePassive = true)) {
+            existingKeys.add(SampleKey(row.t, row.subId, row.passive))
+        }
+        val fresh = ArrayList<SampleRecord>(samples.size)
+        for (s in samples) {
+            if (existingKeys.add(SampleKey(s.t, s.subId, s.passive))) {
+                fresh.add(s)
+            }
+        }
+        var idx = 0
+        while (idx < fresh.size) {
+            val end = (idx + BACKUP_BATCH_SIZE).coerceAtMost(fresh.size)
+            db.insertBatch(fresh.subList(idx, end), emptyList())
+            idx = end
+        }
+        return fresh.size
+    }
+
+    private data class SampleKey(val t: Long, val subId: Int?, val passive: Boolean)
+
     /** Clears unprotected samples from the DB while leaving all sessions intact. */
     suspend fun clearUnprotectedHistory() = withContext(ioDispatcher) {
         dbMutex.withLock {
@@ -499,6 +587,7 @@ class MeasurementRepository(
         const val DEFAULT_FLUSH_INTERVAL_MS = 3_000L
         private const val MAX_BUFFERED_SAMPLES = 200
         const val DEFAULT_SIZE_PRUNE_BATCH = 2_000
+        private const val BACKUP_BATCH_SIZE = 500
     }
 }
 

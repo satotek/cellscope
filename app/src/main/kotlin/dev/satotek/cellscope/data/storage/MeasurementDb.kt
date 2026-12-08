@@ -82,4 +82,10 @@ interface MeasurementDb {
 
     /** Compacts free pages and truncates the WAL so on-disk file size reflects earlier deletes. */
     fun reclaimSpace()
+
+    /**
+     * Streams samples outside every session in `(t ASC, id ASC)` order in chunks of [batchSize]
+     * so full-history backup export stays bounded in memory.
+     */
+    fun forEachUnprotectedSampleBatch(batchSize: Int = 500, consumer: (List<SampleRecord>) -> Unit)
 }
