@@ -183,9 +183,29 @@
     <string name="more_about">About</string>
     <string name="back">Back</string>
     <string name="delete">Delete</string>
-    <string name="confirm_delete_log_title">Delete log</string>
-    <string name="confirm_delete_log_body">%1$s</string>
+    <string name="confirm_delete_log_title">Delete logs</string>
+    <plurals name="confirm_delete_all_logs_body">
+        <item quantity="one">%d item will be removed.</item>
+        <item quantity="other">%d items will be removed.</item>
+    </plurals>
     <string name="log_csv_only">CSV only</string>
+    <string name="log_legacy">Legacy</string>
+    <string name="log_legacy_section">Legacy logs</string>
+    <string name="log_sessions_section">Sessions</string>
+    <string name="logs_empty">No sessions yet. Start recording or save recent data.</string>
+    <string name="session_kind_saved">Saved</string>
+    <string name="session_kind_auto">Auto</string>
+    <string name="session_export_title">Export</string>
+    <string name="session_export_failed">Could not export</string>
+    <string name="session_export_no_gps">No GPS coordinates in the selected session</string>
+    <plurals name="session_export_body">
+        <item quantity="one">Choose a format for %d session.</item>
+        <item quantity="other">Choose a format for %d sessions.</item>
+    </plurals>
+    <plurals name="session_samples_count">
+        <item quantity="one">%d sample</item>
+        <item quantity="other">%d samples</item>
+    </plurals>
     <string name="replay_all">All</string>
     <string name="replay_failed">Failed</string>
     <string name="replay_meta">%1$d samples · %2$d cell changes · %3$s–%4$s</string>

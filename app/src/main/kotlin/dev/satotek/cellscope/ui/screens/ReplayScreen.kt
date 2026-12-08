@@ -85,6 +85,25 @@ fun ReplayScreen(file: File) {
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
+fun ReplayScreen(sessionId: Long, sessionName: String, loadSession: suspend (Long) -> ReplayData) {
+    var data by remember(sessionId) { mutableStateOf<ReplayData?>(null) }
+    var error by remember(sessionId) { mutableStateOf<String?>(null) }
+    val failed = stringResource(R.string.replay_failed)
+    LaunchedEffect(sessionId) {
+        data = null; error = null
+        runCatching { loadSession(sessionId) }
+            .onSuccess { data = it }
+            .onFailure { error = it.message ?: failed }
+    }
+    when {
+        error != null -> Text(error!!, fontFamily = Mono, color = Palette.poor, modifier = Modifier.padding(16.dp))
+        data == null -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { LoadingIndicator() }
+        else -> ReplayBody(data!!, sessionName)
+    }
+}
+
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@Composable
 fun ReplayScreen(data: ReplayData, fileName: String) {
     ReplayBody(data, fileName)
 }

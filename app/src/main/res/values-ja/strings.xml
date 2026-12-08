@@ -170,8 +170,25 @@
     <string name="back">戻る</string>
     <string name="delete">削除</string>
     <string name="confirm_delete_log_title">ログを削除</string>
-    <string name="confirm_delete_log_body">%1$s</string>
+    <plurals name="confirm_delete_all_logs_body">
+        <item quantity="other">%d 件を削除します。</item>
+    </plurals>
     <string name="log_csv_only">CSV のみ</string>
+    <string name="log_legacy">旧ログ</string>
+    <string name="log_legacy_section">旧ログ</string>
+    <string name="log_sessions_section">セッション</string>
+    <string name="logs_empty">セッションはまだありません。記録を開始するか、直近のデータを保存してください。</string>
+    <string name="session_kind_saved">保存</string>
+    <string name="session_kind_auto">自動</string>
+    <string name="session_export_title">書き出し</string>
+    <string name="session_export_failed">書き出しに失敗しました</string>
+    <string name="session_export_no_gps">選択したセッションに位置情報がありません</string>
+    <plurals name="session_export_body">
+        <item quantity="other">%d 件のセッションを書き出す形式を選びます。</item>
+    </plurals>
+    <plurals name="session_samples_count">
+        <item quantity="other">%d サンプル</item>
+    </plurals>
     <string name="replay_all">全体</string>
     <string name="replay_failed">失敗</string>
     <string name="replay_meta">%1$d サンプル · %2$d セル変更 · %3$s–%4$s</string>

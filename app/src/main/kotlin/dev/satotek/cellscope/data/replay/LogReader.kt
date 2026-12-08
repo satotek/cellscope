@@ -4,6 +4,8 @@ import dev.satotek.cellscope.data.HistoryStore
 import dev.satotek.cellscope.data.model.NbSample
 import dev.satotek.cellscope.data.model.Rat
 import dev.satotek.cellscope.data.model.SignalSample
+import dev.satotek.cellscope.data.storage.MeasurementRepository
+import dev.satotek.cellscope.data.storage.SampleRecord
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import org.json.JSONObject
@@ -16,8 +18,56 @@ data class ReplayData(
     val events: List<dev.satotek.cellscope.data.model.CellEvent>,
 )
 
+/** One legacy log entry in `logs/`: either a `.csv` (with optional paired `.jsonl`) or a standalone `.jsonl`. */
+data class LegacyLogFile(
+    val primary: File,
+    val companionJsonl: File? = null,
+) {
+    val totalBytes: Long get() = primary.length() + (companionJsonl?.length() ?: 0L)
+    val hasJsonl: Boolean get() = primary.extension.equals("jsonl", true) || companionJsonl?.isFile == true
+    val mime: String get() = if (primary.extension.equals("jsonl", true)) "application/x-ndjson" else "text/csv"
+    fun delete() {
+        companionJsonl?.delete()
+        primary.delete()
+    }
+}
+
 object LogReader {
     private val csvTime = SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss.SSS", Locale.US)
+
+    /** Converts DB [SampleRecord] rows into replay data with reconstructed cell-change events. */
+    fun fromRecords(records: List<SampleRecord>): ReplayData {
+        val samples = records.map { it.toSignalSample() }
+        return ReplayData(samples, HistoryStore.eventsFrom(samples))
+    }
+
+    /** Loads a stored session from the SQLite database for replay. */
+    suspend fun loadSession(repository: MeasurementRepository, sessionId: Long): ReplayData {
+        val (_, records) = repository.loadSessionSamples(sessionId)
+        return fromRecords(records)
+    }
+
+    /** Lists legacy `.csv` (paired with matching `.jsonl`) and standalone `.jsonl` files newest-first. */
+    fun listLegacyFiles(dir: File): List<LegacyLogFile> {
+        val all = dir.listFiles()?.filter { it.isFile }.orEmpty()
+        val csvs = all.filter { it.name.endsWith(".csv", ignoreCase = true) }
+        val csvStems = csvs.map { it.nameWithoutExtension.lowercase(Locale.US) }.toHashSet()
+        val jsonlsByStem = all
+            .filter { it.name.endsWith(".jsonl", ignoreCase = true) }
+            .associateBy { it.nameWithoutExtension.lowercase(Locale.US) }
+
+        val entries = ArrayList<LegacyLogFile>(csvs.size + jsonlsByStem.size)
+        for (csv in csvs) {
+            val paired = jsonlsByStem[csv.nameWithoutExtension.lowercase(Locale.US)]
+            entries.add(LegacyLogFile(primary = csv, companionJsonl = paired))
+        }
+        for ((stem, jsonl) in jsonlsByStem) {
+            if (stem !in csvStems) {
+                entries.add(LegacyLogFile(primary = jsonl, companionJsonl = null))
+            }
+        }
+        return entries.sortedByDescending { it.primary.lastModified() }
+    }
 
     suspend fun load(file: File): ReplayData = withContext(Dispatchers.IO) {
         val jsonl = when {
