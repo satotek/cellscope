@@ -66,15 +66,28 @@ private val typography = Typography().let { t ->
     )
 }
 
-/** Resolves the Settings theme mode to a dark flag; anything but "light"/"dark" follows the system. */
+/** Resolves the Settings theme mode to a dark flag; anything but "light"/"dark"/"black" follows the system. */
 @Composable
-fun isDarkFor(mode: String): Boolean = when (mode) { "light" -> false; "dark" -> true; else -> isSystemInDarkTheme() }
+fun isDarkFor(mode: String): Boolean = when (mode) { "light" -> false; "dark", "black" -> true; else -> isSystemInDarkTheme() }
+
+/** The Settings theme mode as a theme: "black" is dark with the background taken to true black. */
+@Composable
+fun CellScopeTheme(mode: String, content: @Composable () -> Unit) =
+    CellScopeTheme(darkTheme = isDarkFor(mode), black = mode == "black", content = content)
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-fun CellScopeTheme(darkTheme: Boolean = isSystemInDarkTheme(), content: @Composable () -> Unit) {
+fun CellScopeTheme(darkTheme: Boolean = isSystemInDarkTheme(), black: Boolean = false, content: @Composable () -> Unit) {
     val ctx = LocalContext.current
-    val scheme = if (darkTheme) dynamicDarkColorScheme(ctx) else dynamicLightColorScheme(ctx)
+    val scheme = when {
+        // Only the ground goes black: OLED pixels behind it switch off, which matters for an overlay
+        // HUD left up for hours. Cards keep their tonal containers so panels still read as panels.
+        darkTheme && black -> dynamicDarkColorScheme(ctx).copy(
+            background = Color.Black, surface = Color.Black, surfaceDim = Color.Black, surfaceContainerLowest = Color.Black,
+        )
+        darkTheme -> dynamicDarkColorScheme(ctx)
+        else -> dynamicLightColorScheme(ctx)
+    }
     MaterialExpressiveTheme(
         colorScheme = scheme,
         motionScheme = MotionScheme.expressive(),

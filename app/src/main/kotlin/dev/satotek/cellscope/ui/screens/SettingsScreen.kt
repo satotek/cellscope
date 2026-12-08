@@ -183,7 +183,7 @@ fun SettingsScreen(vm: MainViewModel, s: Snapshot, showTitle: Boolean = true, se
                 val themeMode by vm.themeMode.collectAsStateWithLifecycle()
                 SegmentRow(
                     title = stringResource(R.string.theme),
-                    choices = listOf("system" to stringResource(R.string.theme_system), "light" to stringResource(R.string.theme_light), "dark" to stringResource(R.string.theme_dark)),
+                    choices = listOf("system" to stringResource(R.string.theme_system), "light" to stringResource(R.string.theme_light), "dark" to stringResource(R.string.theme_dark), "black" to stringResource(R.string.theme_black)),
                     selected = themeMode,
                     onSelect = { vm.setThemeMode(it) },
                 )

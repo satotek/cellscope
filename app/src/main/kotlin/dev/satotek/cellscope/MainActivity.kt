@@ -11,6 +11,7 @@ import android.content.IntentFilter
 import android.graphics.drawable.Icon
 import android.net.Uri
 import android.os.Bundle
+import androidx.compose.runtime.LaunchedEffect
 import android.provider.Settings
 import android.util.Rational
 import androidx.activity.ComponentActivity
@@ -54,6 +55,9 @@ class MainActivity : ComponentActivity() {
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
+        // The window is drawn from the theme before Compose runs, so Black has to be a theme of its
+        // own to keep the first frames from showing dark grey under a black app.
+        if (vm.themeMode.value == "black") setTheme(R.style.Theme_CellScope_Black)
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         inPip.value = isInPictureInPictureMode
@@ -61,6 +65,11 @@ class MainActivity : ComponentActivity() {
         setContent {
             val themeMode = vm.themeMode.collectAsStateWithLifecycle().value
             val dark = isDarkFor(themeMode)
+            // The splash is drawn by the system before this process runs, from whatever theme was
+            // last handed over here; the night mode alone would give Black the dark-grey one.
+            LaunchedEffect(themeMode) {
+                splashScreen.setSplashScreenTheme(if (themeMode == "black") R.style.Theme_CellScope_Black else R.style.Theme_CellScope)
+            }
             // enableEdgeToEdge() picked icon colours from the system theme; a forced app theme must re-pick.
             SideEffect {
                 WindowCompat.getInsetsController(window, window.decorView).apply {
@@ -68,7 +77,7 @@ class MainActivity : ComponentActivity() {
                     isAppearanceLightNavigationBars = !dark
                 }
             }
-            CellScopeTheme(darkTheme = dark) {
+            CellScopeTheme(themeMode) {
                 CellScopeRoot(
                     vm,
                     onRequestPermissions = ::requestPerms,

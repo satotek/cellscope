@@ -186,7 +186,7 @@ class MainViewModel(private val dependencies: AppDependencies) : ViewModel() {
     /** "system" | "light" | "dark" — read by every CellScopeTheme host (activity, overlay). */
     private val _themeMode = MutableStateFlow(settings.themeMode)
     val themeMode: StateFlow<String> = _themeMode
-    fun setThemeMode(mode: String) { _themeMode.value = mode; settings.themeMode = mode }
+    fun setThemeMode(mode: String) { _themeMode.value = mode; settings.themeMode = mode; dependencies.applyThemeMode(mode) }
 
     /** Home gesture enters PiP. Default on; the header icon still works when this is off. */
     private val _pipAuto = MutableStateFlow(settings.pipAuto)

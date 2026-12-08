@@ -1,5 +1,6 @@
 package dev.satotek.cellscope
 
+import android.app.UiModeManager
 import android.content.Context
 import dev.satotek.cellscope.data.DeviceRepository
 import dev.satotek.cellscope.data.LogRecorder
@@ -25,4 +26,20 @@ class AppDependencies(context: Context) {
     val location = LocationRepository(app)
     val updates = UpdateRepository(app)
     val updateInstaller = dev.satotek.cellscope.data.update.UpdateInstaller(app)
+
+    init { applyThemeMode(settings.themeMode) }
+
+    /**
+     * Tells the system which night mode this app wants. Compose alone cannot reach the splash screen
+     * or the window background, which the system draws from `values-night` before the first frame,
+     * so without this a forced theme starts in the wrong colour and flips once Compose draws.
+     */
+    fun applyThemeMode(mode: String) {
+        val night = when (mode) {
+            "light" -> UiModeManager.MODE_NIGHT_NO
+            "dark", "black" -> UiModeManager.MODE_NIGHT_YES
+            else -> UiModeManager.MODE_NIGHT_AUTO
+        }
+        app.getSystemService(UiModeManager::class.java)?.setApplicationNightMode(night)
+    }
 }
