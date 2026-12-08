@@ -161,6 +161,10 @@ class SettingsStore(context: Context) : SpeedResultStore {
         get() = prefs.getBoolean("storage_always_record", true)
         set(value) { prefs.edit().putBoolean("storage_always_record", value).apply() }
 
+    var recordingFrame: Boolean
+        get() = prefs.getBoolean("recording_frame", true)
+        set(value) { prefs.edit().putBoolean("recording_frame", value).apply() }
+
     override fun load(): List<SpeedResult> {
         val raw = prefs.getString("speed_results", null) ?: return emptyList()
         return runCatching {

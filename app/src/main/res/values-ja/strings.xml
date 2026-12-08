@@ -370,8 +370,8 @@
     <string name="cell_pending_short">未取得</string>
     <string name="cell_age_unknown_short">時刻不明</string>
     <string name="dashboard_actions">その他の操作</string>
-    <string name="dashboard_start_recording">ログの記録を開始</string>
-    <string name="dashboard_stop_recording">ログの記録を停止</string>
+    <string name="dashboard_start_recording">記録を開始</string>
+    <string name="dashboard_stop_recording">記録を停止</string>
     <string name="dashboard_updated">最終更新：%1$s</string>
     <string name="dashboard_serving">接続セル</string>
     <string name="dashboard_frequency">下り周波数</string>
@@ -547,4 +547,11 @@
     <string name="notif_disabled_summary">計測は動きますがステータスバー表示が出ません。タップして通知を許可できます。</string>
     <string name="live_updates_disabled_title">ライブアップデートがオフです</string>
     <string name="live_updates_disabled_summary">アイコン表示で代替しています。タップしてシステム設定で有効にできます。</string>
+    <string name="dashboard_save_recent">直近を保存…</string>
+    <string name="recording_frame">記録中の赤枠</string>
+    <string name="recording_frame_summary">セッションを記録している間、画面の縁を赤い枠で囲みます。</string>
+    <plurals name="session_count">
+        <item quantity="one">%d 件</item>
+        <item quantity="other">%d 件</item>
+    </plurals>
 </resources>

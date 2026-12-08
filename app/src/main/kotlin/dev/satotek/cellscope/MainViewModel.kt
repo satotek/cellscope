@@ -341,6 +341,13 @@ class MainViewModel(private val dependencies: AppDependencies) : ViewModel() {
         storage.setAlwaysRecord(on)
     }
 
+    private val _recordingFrame = MutableStateFlow(settings.recordingFrame)
+    val recordingFrame: StateFlow<Boolean> = _recordingFrame
+    fun setRecordingFrame(on: Boolean) {
+        _recordingFrame.value = on
+        settings.recordingFrame = on
+    }
+
     private fun applyRetentionPolicy() {
         val retentionMs = RetentionPolicy.retentionMsForDays(_retentionDays.value)
         val capBytes = RetentionPolicy.sizeCapBytesForMb(_sizeCapMb.value)
@@ -503,6 +510,7 @@ class MainViewModel(private val dependencies: AppDependencies) : ViewModel() {
         setRetentionDays(settings.retentionDays)
         setSizeCapMb(settings.sizeCapMb)
         setAlwaysRecord(settings.alwaysRecord)
+        setRecordingFrame(settings.recordingFrame)
         setGnbBits(settings.gnbBits)
         setUpdateAuto(settings.updateAuto)
         if (_state.value.root.available == true) applyRootEnabled(settings.rootEnabled != false)

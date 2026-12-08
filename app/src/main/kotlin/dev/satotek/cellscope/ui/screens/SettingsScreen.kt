@@ -18,6 +18,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.CropFree
 import androidx.compose.material.icons.outlined.Refresh
 import androidx.compose.material.icons.outlined.Repeat
 import androidx.compose.material.icons.outlined.AdminPanelSettings
@@ -192,6 +193,7 @@ fun SettingsScreen(vm: MainViewModel, s: Snapshot, section: String) {
     val retentionDays by vm.retentionDays.collectAsStateWithLifecycle()
     val sizeCapMb by vm.sizeCapMb.collectAsStateWithLifecycle()
     val alwaysRecord by vm.alwaysRecord.collectAsStateWithLifecycle()
+    val recordingFrame by vm.recordingFrame.collectAsStateWithLifecycle()
     val storageUsage by vm.storageUsage.collectAsStateWithLifecycle()
     val privApp by vm.privApp.collectAsStateWithLifecycle()
     val privAppError by vm.privAppError.collectAsStateWithLifecycle()
@@ -510,6 +512,11 @@ fun SettingsScreen(vm: MainViewModel, s: Snapshot, section: String) {
                         { on -> if (on) showStartDialog = true else vm.stopRecording() },
                         subtitle = if (recording) activeSession?.name ?: stringResource(R.string.csv_recording) else stringResource(R.string.csv_stopped),
                         info = { InfoButton(stringResource(R.string.session_recording), stringResource(R.string.session_recording_p1), stringResource(R.string.session_recording_p2)) },
+                    )
+                    SwitchRow(
+                        stringResource(R.string.recording_frame), Icons.Outlined.CropFree, recordingFrame,
+                        { vm.setRecordingFrame(it) },
+                        subtitle = stringResource(R.string.recording_frame_summary),
                     )
                     SettingRow(
                         stringResource(R.string.session_save_recent), Icons.Outlined.Save,

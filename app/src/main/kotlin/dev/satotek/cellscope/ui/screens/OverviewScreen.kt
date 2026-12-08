@@ -33,9 +33,16 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.PhotoCamera
 import androidx.compose.material.icons.outlined.PictureInPictureAlt
-import androidx.compose.material.icons.outlined.FiberManualRecord
 import androidx.compose.material.icons.outlined.Save
 import androidx.compose.material.icons.filled.FiberManualRecord
+import androidx.compose.material.icons.filled.Stop
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.runtime.produceState
+import androidx.compose.ui.semantics.contentDescription
+import dev.satotek.cellscope.ui.components.RecRed
+import kotlinx.coroutines.delay
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -81,12 +88,14 @@ fun OverviewScreen(
     onEnterPip: () -> Unit = {},
     onTakeSnapshot: () -> Unit = {},
     recording: Boolean = false,
+    /** Start of the active session, for the elapsed time on the record button. */
+    recordingSince: Long? = null,
     onToggleRecording: () -> Unit = {},
     onSaveRecent: () -> Unit = {},
 ) {
     val serving = s.serving
     LazyColumn(Modifier.fillMaxSize(), contentPadding = androidx.compose.foundation.layout.PaddingValues(start = 16.dp, top = 16.dp, end = 16.dp, bottom = 16.dp + LocalFabClearance.current), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        item(key = "header") { Header(s, capturing, onEnterPip, onTakeSnapshot, recording, onToggleRecording, onSaveRecent) }
+        item(key = "header") { Header(s, capturing, onEnterPip, onTakeSnapshot, recording, recordingSince, onToggleRecording, onSaveRecent) }
         if (s.sims.size >= 2) item(key = "sim_summaries") { Box(Modifier.animateItem()) { SimSummaries(s, onSelectSub) } }
         item(key = "serving") { ServingCard(serving, s) }
         val cc = s.root.physicalChannels
@@ -108,7 +117,7 @@ fun OverviewScreen(
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-private fun Header(s: Snapshot, capturing: Boolean, onEnterPip: () -> Unit, onTakeSnapshot: () -> Unit, recording: Boolean, onToggleRecording: () -> Unit, onSaveRecent: () -> Unit) {
+private fun Header(s: Snapshot, capturing: Boolean, onEnterPip: () -> Unit, onTakeSnapshot: () -> Unit, recording: Boolean, recordingSince: Long?, onToggleRecording: () -> Unit, onSaveRecent: () -> Unit) {
     var menuOpen by remember { mutableStateOf(false) }
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
@@ -121,6 +130,8 @@ private fun Header(s: Snapshot, capturing: Boolean, onEnterPip: () -> Unit, onTa
                     style = MaterialTheme.typography.bodyMedium, color = Palette.textDim)
             }
             Spacer(Modifier.width(8.dp))
+            RecordButton(recording, recordingSince, onToggleRecording)
+            Spacer(Modifier.width(8.dp))
             FilledTonalIconButton(onClick = onTakeSnapshot, enabled = !capturing, modifier = Modifier.size(48.dp)) {
                 if (capturing) LoadingIndicator(Modifier.size(24.dp))
                 else Icon(Icons.Outlined.PhotoCamera, stringResource(R.string.snapshot_take))
@@ -130,10 +141,7 @@ private fun Header(s: Snapshot, capturing: Boolean, onEnterPip: () -> Unit, onTa
                     Icon(Icons.Filled.MoreVert, stringResource(R.string.dashboard_actions), tint = Palette.textDim)
                 }
                 DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
-                    DropdownMenuItem(text = { Text(stringResource(if (recording) R.string.dashboard_stop_recording else R.string.dashboard_start_recording)) },
-                        onClick = { menuOpen = false; onToggleRecording() },
-                        leadingIcon = { Icon(if (recording) Icons.Filled.FiberManualRecord else Icons.Outlined.FiberManualRecord, null) })
-                    DropdownMenuItem(text = { Text(stringResource(R.string.session_save_recent)) },
+                    DropdownMenuItem(text = { Text(stringResource(R.string.dashboard_save_recent)) },
                         onClick = { menuOpen = false; onSaveRecent() },
                         leadingIcon = { Icon(Icons.Outlined.Save, null) })
                     DropdownMenuItem(text = { Text(stringResource(R.string.pip_enter)) },
@@ -142,14 +150,50 @@ private fun Header(s: Snapshot, capturing: Boolean, onEnterPip: () -> Unit, onTa
                 }
             }
         }
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-            Text(stringResource(R.string.dashboard_updated,
-                if (s.lastUpdate > 0) SimpleDateFormat("yyyy/MM/dd HH:mm:ss", Locale.US).format(Date(s.lastUpdate)) else "—"),
-                style = MaterialTheme.typography.bodySmall, fontFamily = Mono, color = Palette.textDim,
-                modifier = Modifier.weight(1f))
-            if (recording) Tag(stringResource(R.string.csv_recording), Palette.poor)
+        Text(stringResource(R.string.dashboard_updated,
+            if (s.lastUpdate > 0) SimpleDateFormat("yyyy/MM/dd HH:mm:ss", Locale.US).format(Date(s.lastUpdate)) else "—"),
+            style = MaterialTheme.typography.bodySmall, fontFamily = Mono, color = Palette.textDim)
+    }
+}
+
+/**
+ * Recording is the one stateful action here, so it lives outside the overflow menu: a red dot when
+ * idle, and a stop pill with the elapsed time while recording, so the state is readable without
+ * relying on the red screen frame alone.
+ */
+@Composable
+private fun RecordButton(recording: Boolean, since: Long?, onToggle: () -> Unit) {
+    if (!recording) {
+        FilledTonalIconButton(onClick = onToggle, modifier = Modifier.size(48.dp)) {
+            Icon(Icons.Filled.FiberManualRecord, stringResource(R.string.dashboard_start_recording), tint = RecRed)
+        }
+        return
+    }
+    val elapsedMs by produceState(0L, since) {
+        while (since != null) {
+            value = (System.currentTimeMillis() - since).coerceAtLeast(0L)
+            delay(1_000L - value % 1_000L)
         }
     }
+    val stopLabel = stringResource(R.string.dashboard_stop_recording)
+    Button(
+        onClick = onToggle,
+        modifier = Modifier.height(48.dp).semantics { contentDescription = stopLabel },
+        colors = ButtonDefaults.buttonColors(containerColor = RecRed, contentColor = Color.White),
+        contentPadding = PaddingValues(start = 14.dp, end = 16.dp),
+    ) {
+        Icon(Icons.Filled.Stop, null, Modifier.size(18.dp))
+        Spacer(Modifier.width(6.dp))
+        Text(if (since != null) formatElapsed(elapsedMs) else "REC", fontFamily = Mono, fontWeight = FontWeight.SemiBold)
+    }
+}
+
+private fun formatElapsed(ms: Long): String {
+    val total = ms / 1000
+    val h = total / 3600
+    val m = total % 3600 / 60
+    val sec = total % 60
+    return if (h > 0) "%d:%02d:%02d".format(h, m, sec) else "%d:%02d".format(m, sec)
 }
 
 @Composable

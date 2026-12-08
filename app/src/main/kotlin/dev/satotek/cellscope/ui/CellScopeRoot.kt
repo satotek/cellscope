@@ -78,6 +78,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.satotek.cellscope.MainViewModel
 import dev.satotek.cellscope.SnapshotState
 import dev.satotek.cellscope.data.snapshot.SnapshotWriter
+import dev.satotek.cellscope.ui.components.RecordingFrame
 import dev.satotek.cellscope.ui.components.SaveRecentDialog
 import dev.satotek.cellscope.ui.components.StartRecordingDialog
 import dev.satotek.cellscope.ui.screens.CellsScreen
@@ -129,6 +130,8 @@ fun CellScopeRoot(
 ) {
     val state by vm.state.collectAsStateWithLifecycle()
     val recording by vm.recordingFlow.collectAsStateWithLifecycle()
+    val activeSession by vm.activeSession.collectAsStateWithLifecycle()
+    val recordingFrame by vm.recordingFrame.collectAsStateWithLifecycle()
     val snapshotState by vm.snapshotState.collectAsStateWithLifecycle()
     val snapshotRender by vm.snapshotRender.collectAsStateWithLifecycle()
     var tab by rememberSaveable { mutableIntStateOf(0) }
@@ -217,141 +220,146 @@ fun CellScopeRoot(
     }
     val navType = if (shortAndWide) NavigationSuiteType.WideNavigationRailCollapsed
         else NavigationSuiteScaffoldDefaults.navigationSuiteType(adaptive)
-    NavigationSuiteScaffold(
-        containerColor = Palette.bg,
-        navigationSuiteType = navType,
-        // The rail neither scrolls nor shrinks, and Top adds a fixed 44dp above the first item; on a
-        // short window that is enough to push More off the bottom. Center drops that padding.
-        navigationItemVerticalArrangement = if (shortAndWide) Arrangement.Center else Arrangement.Top,
-        navigationItems = {
-            Tab.entries.forEachIndexed { i, t ->
-                val label = stringResource(t.labelRes)
-                NavigationSuiteItem(
-                    selected = tab == i, onClick = { tab = i },
-                    // Each item lays itself out for a bar or a rail; it must be told which one it is in.
-                    navigationSuiteType = navType,
-                    icon = { Icon(t.icon, label) }, label = { Text(label) },
-                    // A new release is announced on More, so the tab carries the dot that leads there.
-                    badge = if (t == Tab.MORE && updateAvailable) ({ androidx.compose.material3.Badge() }) else null,
-                )
-            }
-        },
-    ) {
-        val fabShown = state.permissionsGranted && state.sims.size >= 2 &&
-            Tab.entries[tab] in listOf(Tab.OVERVIEW, Tab.CELLS, Tab.SIGNAL)
-        var fabHeightPx by remember { mutableIntStateOf(0) }
-        // The selector's own height (it grows with font scale) plus the scaffold's 16dp FAB margin
-        // and a gap, so the last card stops above it rather than under it.
-        val fabClearance: Dp = if (fabShown) with(LocalDensity.current) { fabHeightPx.toDp() } + 24.dp else 0.dp
-        Scaffold(
+    // The REC frame sits over every tab, since recording carries on whichever one is open.
+    Box(Modifier.fillMaxSize()) {
+        NavigationSuiteScaffold(
             containerColor = Palette.bg,
-            floatingActionButton = {
-                if (fabShown) Box(Modifier.onSizeChanged { fabHeightPx = it.height }) {
-                    dev.satotek.cellscope.ui.components.SimSelector(state.sims, state.sim?.subId, selectSub)
+            navigationSuiteType = navType,
+            // The rail neither scrolls nor shrinks, and Top adds a fixed 44dp above the first item; on a
+            // short window that is enough to push More off the bottom. Center drops that padding.
+            navigationItemVerticalArrangement = if (shortAndWide) Arrangement.Center else Arrangement.Top,
+            navigationItems = {
+                Tab.entries.forEachIndexed { i, t ->
+                    val label = stringResource(t.labelRes)
+                    NavigationSuiteItem(
+                        selected = tab == i, onClick = { tab = i },
+                        // Each item lays itself out for a bar or a rail; it must be told which one it is in.
+                        navigationSuiteType = navType,
+                        icon = { Icon(t.icon, label) }, label = { Text(label) },
+                        // A new release is announced on More, so the tab carries the dot that leads there.
+                        badge = if (t == Tab.MORE && updateAvailable) ({ androidx.compose.material3.Badge() }) else null,
+                    )
                 }
             },
-            snackbarHost = { SnackbarHost(snackbarHostState) },
-        ) { pad ->
-            Box(Modifier.fillMaxSize()) {
-                Box(Modifier.fillMaxSize().padding(pad), contentAlignment = Alignment.TopCenter) {
-                    Box(Modifier.widthIn(max = MaxContentWidth).fillMaxSize()) {
-                        if (!state.permissionsGranted) {
-                            Column(Modifier.align(Alignment.Center).padding(32.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                                Text(stringResource(R.string.perm_title), style = MaterialTheme.typography.titleLarge, color = Palette.text, textAlign = TextAlign.Center)
-                                Spacer(Modifier.height(12.dp))
-                                Text(
-                                    stringResource(R.string.perm_body),
-                                    style = MaterialTheme.typography.bodyMedium, color = Palette.textDim, textAlign = TextAlign.Center,
-                                )
-                                Spacer(Modifier.height(20.dp))
-                                if (permanentlyDenied) {
-                                    Text(stringResource(R.string.perm_denied_forever), style = MaterialTheme.typography.bodySmall, color = Palette.poor, textAlign = TextAlign.Center)
+        ) {
+            val fabShown = state.permissionsGranted && state.sims.size >= 2 &&
+                Tab.entries[tab] in listOf(Tab.OVERVIEW, Tab.CELLS, Tab.SIGNAL)
+            var fabHeightPx by remember { mutableIntStateOf(0) }
+            // The selector's own height (it grows with font scale) plus the scaffold's 16dp FAB margin
+            // and a gap, so the last card stops above it rather than under it.
+            val fabClearance: Dp = if (fabShown) with(LocalDensity.current) { fabHeightPx.toDp() } + 24.dp else 0.dp
+            Scaffold(
+                containerColor = Palette.bg,
+                floatingActionButton = {
+                    if (fabShown) Box(Modifier.onSizeChanged { fabHeightPx = it.height }) {
+                        dev.satotek.cellscope.ui.components.SimSelector(state.sims, state.sim?.subId, selectSub)
+                    }
+                },
+                snackbarHost = { SnackbarHost(snackbarHostState) },
+            ) { pad ->
+                Box(Modifier.fillMaxSize()) {
+                    Box(Modifier.fillMaxSize().padding(pad), contentAlignment = Alignment.TopCenter) {
+                        Box(Modifier.widthIn(max = MaxContentWidth).fillMaxSize()) {
+                            if (!state.permissionsGranted) {
+                                Column(Modifier.align(Alignment.Center).padding(32.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                                    Text(stringResource(R.string.perm_title), style = MaterialTheme.typography.titleLarge, color = Palette.text, textAlign = TextAlign.Center)
                                     Spacer(Modifier.height(12.dp))
-                                    Button(onClick = onOpenSettings, shapes = ButtonDefaults.shapes()) { Text(stringResource(R.string.perm_open_settings)) }
-                                } else {
-                                    Button(onClick = onRequestPermissions, shapes = ButtonDefaults.shapes()) { Text(stringResource(R.string.perm_grant)) }
-                                }
-                            }
-                        } else AnimatedContent(
-                            targetState = Tab.entries[tab],
-                            transitionSpec = { tabFadeThrough() },
-                            label = "tab",
-                        ) { shown ->
-                            CompositionLocalProvider(LocalFabClearance provides fabClearance) {
-                                when (shown) {
-                                    Tab.OVERVIEW -> OverviewScreen(
-                                        state,
-                                        capturing = snapshotState is SnapshotState.Capturing,
-                                        onShowAllCells = { tab = Tab.CELLS.ordinal },
-                                        onSelectSub = selectSub,
-                                        onEnterPip = onEnterPip,
-                                        onTakeSnapshot = { vm.takeSnapshot() },
-                                        recording = recording,
-                                        onToggleRecording = {
-                                            if (recording) {
-                                                haptics.performHapticFeedback(HapticFeedbackType.ToggleOff)
-                                                vm.stopRecording()
-                                            } else {
-                                                showStartRecordingDialog = true
-                                            }
-                                        },
-                                        onSaveRecent = { showSaveRecentDialog = true },
+                                    Text(
+                                        stringResource(R.string.perm_body),
+                                        style = MaterialTheme.typography.bodyMedium, color = Palette.textDim, textAlign = TextAlign.Center,
                                     )
-                                    Tab.CELLS -> CellsScreen(state)
-                                    Tab.SIGNAL -> SignalScreen(state)
-                                    Tab.MAP -> MapScreen(vm, state)
-                                    Tab.MORE -> MoreScreen(vm, state, onExit = onExit)
+                                    Spacer(Modifier.height(20.dp))
+                                    if (permanentlyDenied) {
+                                        Text(stringResource(R.string.perm_denied_forever), style = MaterialTheme.typography.bodySmall, color = Palette.poor, textAlign = TextAlign.Center)
+                                        Spacer(Modifier.height(12.dp))
+                                        Button(onClick = onOpenSettings, shapes = ButtonDefaults.shapes()) { Text(stringResource(R.string.perm_open_settings)) }
+                                    } else {
+                                        Button(onClick = onRequestPermissions, shapes = ButtonDefaults.shapes()) { Text(stringResource(R.string.perm_grant)) }
+                                    }
+                                }
+                            } else AnimatedContent(
+                                targetState = Tab.entries[tab],
+                                transitionSpec = { tabFadeThrough() },
+                                label = "tab",
+                            ) { shown ->
+                                CompositionLocalProvider(LocalFabClearance provides fabClearance) {
+                                    when (shown) {
+                                        Tab.OVERVIEW -> OverviewScreen(
+                                            state,
+                                            capturing = snapshotState is SnapshotState.Capturing,
+                                            onShowAllCells = { tab = Tab.CELLS.ordinal },
+                                            onSelectSub = selectSub,
+                                            onEnterPip = onEnterPip,
+                                            onTakeSnapshot = { vm.takeSnapshot() },
+                                            recording = recording,
+                                            recordingSince = activeSession?.takeIf { it.active }?.startT,
+                                            onToggleRecording = {
+                                                if (recording) {
+                                                    haptics.performHapticFeedback(HapticFeedbackType.ToggleOff)
+                                                    vm.stopRecording()
+                                                } else {
+                                                    showStartRecordingDialog = true
+                                                }
+                                            },
+                                            onSaveRecent = { showSaveRecentDialog = true },
+                                        )
+                                        Tab.CELLS -> CellsScreen(state)
+                                        Tab.SIGNAL -> SignalScreen(state)
+                                        Tab.MAP -> MapScreen(vm, state)
+                                        Tab.MORE -> MoreScreen(vm, state, onExit = onExit)
+                                    }
                                 }
                             }
                         }
                     }
-                }
-                if (showStartRecordingDialog) {
-                    StartRecordingDialog(
-                        onDismiss = { showStartRecordingDialog = false },
-                        onStart = { retro ->
-                            showStartRecordingDialog = false
-                            haptics.performHapticFeedback(HapticFeedbackType.ToggleOn)
-                            if (context.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED) {
-                                vm.startRecording(retro)
-                            } else {
-                                // Start recording even if denied so background FGS still degrades gracefully.
-                                pendingStartRetroMinutes = retro
-                                notifPermLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
-                            }
-                        },
-                    )
-                }
-                if (showSaveRecentDialog) {
-                    SaveRecentDialog(
-                        onDismiss = { showSaveRecentDialog = false },
-                        onSave = { minutes ->
-                            showSaveRecentDialog = false
-                            haptics.performHapticFeedback(HapticFeedbackType.Confirm)
-                            scope.launch {
-                                val saved = vm.saveRecent(minutes)
-                                snackbarHostState.currentSnackbarData?.dismiss()
-                                snackbarHostState.showSnackbar(
-                                    resources.getString(R.string.session_saved_toast, minutes, saved.sampleCount),
-                                )
-                            }
-                        },
-                    )
-                }
-                snapshotRender?.let { req ->
-                    val mapImg = remember(req.map) { req.map?.asImageBitmap() }
-                    SnapshotCaptureHost(
-                        snapshot = req.snapshot,
-                        map = mapImg,
-                        takenAt = req.takenAt,
-                        includeLocation = req.includeLocation,
-                        includeDetails = req.includeDetails,
-                        includeDevice = req.includeDevice,
-                        onCaptured = { vm.onSnapshotCaptured(it.asAndroidBitmap()) },
-                        onFailed = { vm.onSnapshotFailed(it) },
-                    )
+                    if (showStartRecordingDialog) {
+                        StartRecordingDialog(
+                            onDismiss = { showStartRecordingDialog = false },
+                            onStart = { retro ->
+                                showStartRecordingDialog = false
+                                haptics.performHapticFeedback(HapticFeedbackType.ToggleOn)
+                                if (context.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED) {
+                                    vm.startRecording(retro)
+                                } else {
+                                    // Start recording even if denied so background FGS still degrades gracefully.
+                                    pendingStartRetroMinutes = retro
+                                    notifPermLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                                }
+                            },
+                        )
+                    }
+                    if (showSaveRecentDialog) {
+                        SaveRecentDialog(
+                            onDismiss = { showSaveRecentDialog = false },
+                            onSave = { minutes ->
+                                showSaveRecentDialog = false
+                                haptics.performHapticFeedback(HapticFeedbackType.Confirm)
+                                scope.launch {
+                                    val saved = vm.saveRecent(minutes)
+                                    snackbarHostState.currentSnackbarData?.dismiss()
+                                    snackbarHostState.showSnackbar(
+                                        resources.getString(R.string.session_saved_toast, minutes, saved.sampleCount),
+                                    )
+                                }
+                            },
+                        )
+                    }
+                    snapshotRender?.let { req ->
+                        val mapImg = remember(req.map) { req.map?.asImageBitmap() }
+                        SnapshotCaptureHost(
+                            snapshot = req.snapshot,
+                            map = mapImg,
+                            takenAt = req.takenAt,
+                            includeLocation = req.includeLocation,
+                            includeDetails = req.includeDetails,
+                            includeDevice = req.includeDevice,
+                            onCaptured = { vm.onSnapshotCaptured(it.asAndroidBitmap()) },
+                            onFailed = { vm.onSnapshotFailed(it) },
+                        )
+                    }
                 }
             }
         }
+        RecordingFrame(visible = recording && recordingFrame)
     }
 }

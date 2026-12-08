@@ -390,8 +390,8 @@
     <string name="cell_pending_short">Not received</string>
     <string name="cell_age_unknown_short">Time unknown</string>
     <string name="dashboard_actions">More actions</string>
-    <string name="dashboard_start_recording">Start recording log</string>
-    <string name="dashboard_stop_recording">Stop recording log</string>
+    <string name="dashboard_start_recording">Start recording</string>
+    <string name="dashboard_stop_recording">Stop recording</string>
     <string name="dashboard_updated">Updated: %1$s</string>
     <string name="dashboard_serving">Serving cell</string>
     <string name="dashboard_frequency">DL frequency</string>
@@ -569,4 +569,11 @@
     <string name="notif_disabled_summary">Sampling still runs, but the status-bar readout is hidden. Tap to allow notifications.</string>
     <string name="live_updates_disabled_title">Live Updates are off</string>
     <string name="live_updates_disabled_summary">Using icon readout instead. Tap to enable Live Updates in system settings.</string>
+    <string name="dashboard_save_recent">Save recent…</string>
+    <string name="recording_frame">Red frame while recording</string>
+    <string name="recording_frame_summary">Outlines the screen in red while a session is recording.</string>
+    <plurals name="session_count">
+        <item quantity="one">%d session</item>
+        <item quantity="other">%d sessions</item>
+    </plurals>
 </resources>
