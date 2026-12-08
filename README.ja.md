@@ -80,6 +80,8 @@ root 無しでも動作し、権限段階を上げるほど取得できる情報
 
 `./install.sh release` と `./make-module.sh` は `-Pcellscope.requireReleaseSigning` を渡すため、リリース署名鍵の設定が必要です。
 
+`make-module.sh` は、リリースのワークフローも実行する `./gradlew :app:packagePrivappModule` を呼ぶだけの薄いラッパーです。`install.sh` は Gradle の `installDebug` / `installRelease` を使うので、接続中のすべての端末にインストールします。1 台に絞るときは `ANDROID_SERIAL` を指定してください。
+
 ## 署名とリリース
 
 release 版はリリース鍵、debug 版はマシンごとの debug 鍵で署名します。debug 版は別アプリ（`dev.satotek.cellscope.debug`、ラベル「CellScope Debug」）として入り、アプリ内の `priv-app` 化でも別モジュール（`cellscope_privapp_debug`）になります。debuggable な APK をリリース鍵で署名すると、release 版を上書きして `run-as` でデータを読めてしまうため、鍵を分離しています。

@@ -1,3 +1,4 @@
+import com.android.build.api.artifact.SingleArtifact
 import java.util.Properties
 
 plugins {
@@ -77,6 +78,47 @@ android {
     buildFeatures {
         compose = true
         buildConfig = true
+    }
+    // installDebug/installRelease grant the runtime permissions up front, as `adb install -g` did.
+    installation {
+        installOptions += "-g"
+    }
+}
+
+// The KernelSU/Magisk priv-app module: the tracked ksu-module/ tree plus the release APK, with
+// module.prop stamped from appVersion/appVersionCode so the module can never claim a different
+// version from the APK inside it. update.json in the release reads versionCode back from here.
+androidComponents {
+    onVariants(selector().withBuildType("release")) { variant ->
+        val apkDir = variant.artifacts.get(SingleArtifact.APK)
+        tasks.register<Zip>("packagePrivappModule") {
+            group = "distribution"
+            description = "Packages the release APK as the KernelSU/Magisk priv-app module in dist/."
+            archiveFileName = "cellscope-privapp-v$appVersion.zip"
+            destinationDirectory = rootProject.layout.projectDirectory.dir("dist")
+            from(rootProject.layout.projectDirectory.dir("ksu-module")) {
+                exclude("**/.DS_Store", "**/.gitkeep")
+                // Zip drops the executable bit unless told; keep the one git tracks on this script.
+                filesMatching("post-fs-data.sh") { permissions { unix("rwxr-xr-x") } }
+                filesMatching("module.prop") {
+                    filter { line ->
+                        when {
+                            line.startsWith("version=") -> "version=v$appVersion"
+                            line.startsWith("versionCode=") -> "versionCode=$appVersionCode"
+                            else -> line
+                        }
+                    }
+                }
+            }
+            from(apkDir) {
+                include("*.apk")
+                rename { "CellScope.apk" }
+                into("system/priv-app/CellScope")
+            }
+            // Same inputs, same bytes: a rebuilt module zip only differs when its contents do.
+            isPreserveFileTimestamps = false
+            isReproducibleFileOrder = true
+        }
     }
 }
 

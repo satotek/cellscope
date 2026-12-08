@@ -45,7 +45,7 @@ jobs:
           CELLSCOPE_KEYSTORE_PASSWORD: ${{ secrets.CELLSCOPE_KEYSTORE_PASSWORD }}
           CELLSCOPE_KEY_ALIAS: ${{ secrets.CELLSCOPE_KEY_ALIAS }}
           CELLSCOPE_KEY_PASSWORD: ${{ secrets.CELLSCOPE_KEY_PASSWORD }}
-        run: ./make-module.sh --no-daemon
+        run: ./gradlew :app:packagePrivappModule --no-daemon -Pcellscope.requireReleaseSigning
 
       # Fail rather than publish an APK signed by anything but the release key.
       - name: Verify the signing certificate

@@ -80,6 +80,8 @@ Run from the repository root:
 
 Both `./install.sh release` and `./make-module.sh` pass `-Pcellscope.requireReleaseSigning` and require a configured release signing key.
 
+`make-module.sh` is a thin wrapper around `./gradlew :app:packagePrivappModule`, the task the release workflow runs. `install.sh` uses Gradle's `installDebug` / `installRelease`, which install to every attached device; set `ANDROID_SERIAL` to pick one.
+
 ## Signing and release
 
 Release builds use the release key, while debug builds use the per-machine debug key and install as a separate package (`dev.satotek.cellscope.debug`, label `CellScope Debug`) with its own `priv-app` module (`cellscope_privapp_debug`). Keys are kept separate so a debuggable APK can never overwrite a release install and expose its private data through `run-as`.
