@@ -111,4 +111,74 @@ class HistoryStoreTest {
         assertEquals(EventRecord.KIND_RAT_CHANGE, db.events.first().kind)
         scope.cancel()
     }
+
+    @Test fun alwaysRecordOffKeepsLiveHistoryAndFlushesMemoryOnSessionCreation() = runBlocking {
+        val db = FakeMeasurementDb()
+        var now = 30 * 60_000L
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
+        val repo = MeasurementRepository(
+            db = db,
+            ioDispatcher = Dispatchers.Unconfined,
+            scope = scope,
+            clock = { now },
+            alwaysRecord = false,
+        )
+        HistoryStore.attach(repo::enqueue)
+
+        // Samples arrive while alwaysRecord is off -> kept in memory for charts, skipped in DB.
+        HistoryStore.addRecord(
+            1,
+            SampleRecord(t = 20 * 60_000L, subId = 1, cellId = 111L, rat = Rat.LTE, band = "B3", pci = 10, rsrp = -90),
+        )
+        HistoryStore.addRecord(
+            1,
+            SampleRecord(t = 26 * 60_000L, subId = 1, cellId = 222L, rat = Rat.NR, band = "n77", pci = 200, rsrp = -84),
+        )
+        HistoryStore.addRecord(
+            1,
+            SampleRecord(t = 29 * 60_000L, subId = 1, cellId = 222L, rat = Rat.NR, band = "n77", pci = 200, rsrp = -82),
+        )
+        repo.flushNow()
+        assertEquals(3, HistoryStore.samples(1).size)
+        assertEquals(0, db.samples.size)
+
+        // Save recent 5 minutes (25m..30m) flushes only the two in-memory records in range, with full metadata.
+        val (recentSamples, recentEvents) = HistoryStore.takeUnpersistedInRange(25 * 60_000L, now)
+        val saved = repo.saveRecent(
+            minutes = 5,
+            nowMs = now,
+            backfillSamples = recentSamples,
+            backfillEvents = recentEvents,
+        )
+        assertEquals(2, saved.sampleCount)
+        assertEquals(listOf(222L, 222L), db.samples.map { it.cellId })
+        assertEquals(1, db.events.size)
+
+        // Retroactive start (15m -> 15m..30m) backfills only the still-unpersisted 20m sample, without duplicating 26m/29m.
+        repo.setRecordingPending(true)
+        val (retroSamples, retroEvents) = HistoryStore.takeUnpersistedInRange(15 * 60_000L, now)
+        assertEquals(listOf(20 * 60_000L), retroSamples.map { it.t })
+        val started = repo.startRecording(
+            retroactiveMinutes = 15,
+            startAtMs = 15 * 60_000L,
+            backfillSamples = retroSamples,
+            backfillEvents = retroEvents,
+        )
+        assertEquals(3, started.sampleCount)
+
+        // While recording is open, live ticks write through to the DB.
+        now = 31 * 60_000L
+        HistoryStore.addRecord(1, SampleRecord(t = now, subId = 1, rat = Rat.NR, band = "n77", pci = 200, rsrp = -80))
+        repo.setRecordingPending(false)
+        val stopped = repo.stopRecording(endAtMs = now)!!
+        assertEquals(4, stopped.sampleCount)
+
+        // After recording stops, new ticks stay memory-only again.
+        now = 32 * 60_000L
+        HistoryStore.addRecord(1, SampleRecord(t = now, subId = 1, rat = Rat.NR, band = "n77", pci = 200, rsrp = -79))
+        repo.flushNow()
+        assertEquals(4, db.samples.size)
+        assertEquals(5, HistoryStore.samples(1).size)
+        scope.cancel()
+    }
 }

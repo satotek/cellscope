@@ -326,6 +326,14 @@ class MainViewModel(private val dependencies: AppDependencies) : ViewModel() {
         applyRetentionPolicy()
     }
 
+    private val _alwaysRecord = MutableStateFlow(settings.alwaysRecord)
+    val alwaysRecord: StateFlow<Boolean> = _alwaysRecord
+    fun setAlwaysRecord(on: Boolean) {
+        _alwaysRecord.value = on
+        settings.alwaysRecord = on
+        storage.setAlwaysRecord(on)
+    }
+
     private fun applyRetentionPolicy() {
         val retentionMs = RetentionPolicy.retentionMsForDays(_retentionDays.value)
         val capBytes = RetentionPolicy.sizeCapBytesForMb(_sizeCapMb.value)
@@ -487,6 +495,7 @@ class MainViewModel(private val dependencies: AppDependencies) : ViewModel() {
         setMapShowEvents(settings.mapShowEvents)
         setRetentionDays(settings.retentionDays)
         setSizeCapMb(settings.sizeCapMb)
+        setAlwaysRecord(settings.alwaysRecord)
         setGnbBits(settings.gnbBits)
         setUpdateAuto(settings.updateAuto)
         if (_state.value.root.available == true) applyRootEnabled(settings.rootEnabled != false)
@@ -832,11 +841,26 @@ class MainViewModel(private val dependencies: AppDependencies) : ViewModel() {
 
     fun startRecording(retroactiveMinutes: Int = 0): Boolean {
         if (_recordingFlow.value) return true
-        val startAt = System.currentTimeMillis() - retroactiveMinutes.coerceAtLeast(0) * 60_000L
+        val now = System.currentTimeMillis()
+        val startAt = now - retroactiveMinutes.coerceAtLeast(0) * 60_000L
         _recordingFlow.value = true
         _recordingStartedAtMs.value = startAt
+        // Open the write gate before draining in-memory history so subsequent ticks queue directly.
+        storage.setRecordingPending(true)
+        val (backfillSamples, backfillEvents) = if (retroactiveMinutes > 0) {
+            HistoryStore.takeUnpersistedInRange(startAt, now)
+        } else {
+            emptyList<SampleRecord>() to emptyList()
+        }
         reconcileForegroundService()
-        viewModelScope.launch { storage.startRecording(retroactiveMinutes = retroactiveMinutes, startAtMs = startAt) }
+        viewModelScope.launch {
+            storage.startRecording(
+                retroactiveMinutes = retroactiveMinutes,
+                startAtMs = startAt,
+                backfillSamples = backfillSamples,
+                backfillEvents = backfillEvents,
+            )
+        }
         return true
     }
 
@@ -852,11 +876,22 @@ class MainViewModel(private val dependencies: AppDependencies) : ViewModel() {
         if (!_recordingFlow.value) return
         _recordingFlow.value = false
         _recordingStartedAtMs.value = null
+        storage.setRecordingPending(false)
         reconcileForegroundService()
         viewModelScope.launch { storage.stopRecording() }
     }
 
-    suspend fun saveRecent(minutes: Int): SessionRecord = storage.saveRecent(minutes)
+    suspend fun saveRecent(minutes: Int): SessionRecord {
+        val now = System.currentTimeMillis()
+        val startAt = now - minutes.coerceAtLeast(1) * 60_000L
+        val (backfillSamples, backfillEvents) = HistoryStore.takeUnpersistedInRange(startAt, now)
+        return storage.saveRecent(
+            minutes = minutes,
+            nowMs = now,
+            backfillSamples = backfillSamples,
+            backfillEvents = backfillEvents,
+        )
+    }
 
     fun refreshSessions() = viewModelScope.launch { storage.refreshSessions() }
 

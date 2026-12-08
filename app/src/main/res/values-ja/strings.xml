@@ -89,6 +89,10 @@
     <string name="group_record">記録と保存</string>
     <string name="group_recording">記録</string>
     <string name="group_storage">ストレージ</string>
+    <string name="always_record">常時記録</string>
+    <string name="always_record_summary">オフにすると記録中のセッションだけを保存します。直近を保存やさかのぼり開始はメモリ内の直近 60 分までに限られます。</string>
+    <string name="always_record_p1">計測データを常にデータベースへ追記します。アプリが再起動しても履歴が残り、あとから範囲を指定して保存できます。</string>
+    <string name="always_record_p2">オフにするとディスク書き込みを減らせます。ライブのグラフはメモリ内の直近 60 分から動き続け、明示的に記録・保存したセッションだけをデータベースへ書きます。</string>
     <string name="session_recording">セッションを記録</string>
     <string name="csv_recording">記録中</string>
     <string name="csv_stopped">停止中</string>

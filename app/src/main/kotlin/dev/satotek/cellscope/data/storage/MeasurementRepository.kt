@@ -34,6 +34,7 @@ class MeasurementRepository(
     private val clock: () -> Long = System::currentTimeMillis,
     maxSizeBytes: Long = RetentionPolicy.DEFAULT_SIZE_CAP_BYTES,
     private val sizePruneBatch: Int = DEFAULT_SIZE_PRUNE_BATCH,
+    alwaysRecord: Boolean = true,
 ) {
     private val queueLock = Any()
     private val pendingSamples = ArrayList<SampleRecord>()
@@ -41,6 +42,8 @@ class MeasurementRepository(
     private val dbMutex = Mutex()
     @Volatile private var retentionHorizonMs: Long = retentionMs
     @Volatile private var sizeCapBytes: Long = maxSizeBytes
+    @Volatile private var alwaysRecordEnabled: Boolean = alwaysRecord
+    @Volatile private var recordingOpen: Boolean = false
     private var lastPruneSessionsExceedCap = false
 
     private val _lastWriteMs = MutableStateFlow(0L)
@@ -91,8 +94,31 @@ class MeasurementRepository(
         }
     }
 
-    /** Appends one sample (and optional event) to the write buffer without touching disk. */
-    fun enqueue(sample: SampleRecord, event: EventRecord? = null) {
+    /**
+     * Controls whether samples outside an open recording session are persisted to SQLite.
+     * When off, [enqueue] drops ticks unless a recording session is active; charts continue to
+     * read from [HistoryStore] in memory.
+     */
+    fun setAlwaysRecord(on: Boolean) {
+        alwaysRecordEnabled = on
+        if (!on && !recordingOpen) flush()
+    }
+
+    /**
+     * Synchronously flips the recording gate on the caller thread before launching [startRecording]
+     * or [stopRecording], preventing live ticks from racing against the coroutine switch to IO.
+     */
+    fun setRecordingPending(active: Boolean) {
+        recordingOpen = active
+    }
+
+    /**
+     * Appends one sample (and optional event) to the write buffer without touching disk.
+     * Returns true when queued for persistence, false when skipped because always-record is off
+     * and no recording session is open.
+     */
+    fun enqueue(sample: SampleRecord, event: EventRecord? = null): Boolean {
+        if (!alwaysRecordEnabled && !recordingOpen) return false
         val shouldFlush: Boolean
         synchronized(queueLock) {
             pendingSamples.add(sample)
@@ -100,6 +126,7 @@ class MeasurementRepository(
             shouldFlush = pendingSamples.size >= MAX_BUFFERED_SAMPLES
         }
         if (shouldFlush) flush()
+        return true
     }
 
     /** Schedules an asynchronous flush on [ioDispatcher] (safe to call from the main thread). */
@@ -148,11 +175,18 @@ class MeasurementRepository(
         startAtMs: Long = clock() - retroactiveMinutes.coerceAtLeast(0) * 60_000L,
         name: String = SessionRecord.defaultName(startAtMs),
         subId: Int? = null,
+        backfillSamples: List<SampleRecord> = emptyList(),
+        backfillEvents: List<EventRecord> = emptyList(),
     ): SessionRecord = withContext(ioDispatcher) {
         dbMutex.withLock {
-            flushLocked()
             val existing = _activeSession.value
             if (existing != null) return@withLock existing
+            recordingOpen = true
+            if (backfillSamples.isNotEmpty() || backfillEvents.isNotEmpty()) {
+                db.insertBatch(backfillSamples, backfillEvents)
+                _lastWriteMs.value = clock()
+            }
+            flushLocked()
             val id = db.insertSession(
                 startT = startAtMs,
                 endT = null,
@@ -163,6 +197,7 @@ class MeasurementRepository(
             val created = db.getSession(id) ?: SessionRecord(id, startAtMs, null, SessionKind.RECORD, name, subId)
             _activeSession.value = created
             _sessions.value = db.listSessions()
+            refreshUsageLocked()
             created
         }
     }
@@ -170,12 +205,14 @@ class MeasurementRepository(
     /** Closes the active recording session after flushing buffered samples. */
     suspend fun stopRecording(endAtMs: Long = clock()): SessionRecord? = withContext(ioDispatcher) {
         dbMutex.withLock {
+            recordingOpen = false
             flushLocked()
             val current = _activeSession.value ?: return@withLock null
             val closedAt = endAtMs.coerceAtLeast(current.startT)
             db.closeSession(current.id, closedAt)
             _activeSession.value = null
             _sessions.value = db.listSessions()
+            refreshUsageLocked()
             db.getSession(current.id)
         }
     }
@@ -185,11 +222,17 @@ class MeasurementRepository(
         minutes: Int,
         nowMs: Long = clock(),
         subId: Int? = null,
+        backfillSamples: List<SampleRecord> = emptyList(),
+        backfillEvents: List<EventRecord> = emptyList(),
     ): SessionRecord = withContext(ioDispatcher) {
         val safeMinutes = minutes.coerceAtLeast(1)
         val startT = nowMs - safeMinutes * 60_000L
         val name = SessionRecord.defaultName(startT)
         dbMutex.withLock {
+            if (backfillSamples.isNotEmpty() || backfillEvents.isNotEmpty()) {
+                db.insertBatch(backfillSamples, backfillEvents)
+                _lastWriteMs.value = clock()
+            }
             flushLocked()
             val id = db.insertSession(
                 startT = startT,
@@ -200,6 +243,7 @@ class MeasurementRepository(
             )
             val list = db.listSessions()
             _sessions.value = list
+            refreshUsageLocked()
             list.firstOrNull { it.id == id }
                 ?: SessionRecord(id, startT, nowMs, SessionKind.SAVED, name, subId)
         }
@@ -219,7 +263,10 @@ class MeasurementRepository(
         dbMutex.withLock {
             val activeId = _activeSession.value?.id
             val stoppedActive = activeId != null && activeId in ids
-            if (stoppedActive) _activeSession.value = null
+            if (stoppedActive) {
+                recordingOpen = false
+                _activeSession.value = null
+            }
             db.deleteSessions(ids)
             _sessions.value = db.listSessions()
             if (lastPruneSessionsExceedCap) pruneLocked() else refreshUsageLocked()
@@ -321,6 +368,7 @@ class MeasurementRepository(
         started = false
         withContext(ioDispatcher) {
             dbMutex.withLock {
+                recordingOpen = false
                 flushLocked()
                 val current = _activeSession.value
                 if (current != null) {

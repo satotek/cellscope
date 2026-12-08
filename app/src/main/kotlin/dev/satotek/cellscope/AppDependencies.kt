@@ -27,6 +27,7 @@ class AppDependencies(context: Context) {
         db = database,
         retentionMs = RetentionPolicy.retentionMsForDays(settings.retentionDays),
         maxSizeBytes = RetentionPolicy.sizeCapBytesForMb(settings.sizeCapMb),
+        alwaysRecord = settings.alwaysRecord,
     )
     val visits = VisitedCellsStore(app)
     fun telephony(subId: Int) = TelephonyRepository(app, subId)

@@ -191,6 +191,7 @@ fun SettingsScreen(vm: MainViewModel, s: Snapshot, section: String) {
     val statusBarMetric by vm.statusBarMetric.collectAsStateWithLifecycle()
     val retentionDays by vm.retentionDays.collectAsStateWithLifecycle()
     val sizeCapMb by vm.sizeCapMb.collectAsStateWithLifecycle()
+    val alwaysRecord by vm.alwaysRecord.collectAsStateWithLifecycle()
     val storageUsage by vm.storageUsage.collectAsStateWithLifecycle()
     val privApp by vm.privApp.collectAsStateWithLifecycle()
     val privAppError by vm.privAppError.collectAsStateWithLifecycle()
@@ -498,6 +499,12 @@ fun SettingsScreen(vm: MainViewModel, s: Snapshot, section: String) {
                 }
                 Column {
                     SettingHeading(stringResource(R.string.group_recording), Icons.Outlined.FiberManualRecord)
+                    SwitchRow(
+                        stringResource(R.string.always_record), Icons.Outlined.Storage, alwaysRecord,
+                        { vm.setAlwaysRecord(it) },
+                        subtitle = stringResource(R.string.always_record_summary),
+                        info = { InfoButton(stringResource(R.string.always_record), stringResource(R.string.always_record_p1), stringResource(R.string.always_record_p2)) },
+                    )
                     SwitchRow(
                         stringResource(R.string.session_recording), Icons.Outlined.FiberManualRecord, recording,
                         { on -> if (on) showStartDialog = true else vm.stopRecording() },

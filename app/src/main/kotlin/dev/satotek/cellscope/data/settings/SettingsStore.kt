@@ -157,6 +157,10 @@ class SettingsStore(context: Context) : SpeedResultStore {
         get() = RetentionPolicy.normalizeSizeCapMb(prefs.getInt("storage_size_cap_mb", RetentionPolicy.DEFAULT_SIZE_CAP_MB))
         set(value) { prefs.edit().putInt("storage_size_cap_mb", RetentionPolicy.normalizeSizeCapMb(value)).apply() }
 
+    var alwaysRecord: Boolean
+        get() = prefs.getBoolean("storage_always_record", true)
+        set(value) { prefs.edit().putBoolean("storage_always_record", value).apply() }
+
     override fun load(): List<SpeedResult> {
         val raw = prefs.getString("speed_results", null) ?: return emptyList()
         return runCatching {

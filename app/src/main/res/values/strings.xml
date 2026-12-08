@@ -99,6 +99,10 @@
     <string name="group_record">Recording &amp; storage</string>
     <string name="group_recording">Recording</string>
     <string name="group_storage">Storage</string>
+    <string name="always_record">Always record</string>
+    <string name="always_record_summary">When off, only open recording sessions are written to the database; Save recent and retroactive start are limited to the last 60 minutes in memory.</string>
+    <string name="always_record_p1">Writes measurements continuously to the database so charts survive app restarts and recent data can be saved retroactively.</string>
+    <string name="always_record_p2">Turn off to reduce disk writes. Live charts keep working from the 60-minute in-memory buffer, and only explicitly recorded or saved sessions are written to the database.</string>
     <string name="session_recording">Record session</string>
     <string name="csv_recording">recording</string>
     <string name="csv_stopped">stopped</string>

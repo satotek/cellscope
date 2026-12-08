@@ -18,16 +18,23 @@ object HistoryStore {
     private const val MAX = 10_000
     private const val MAX_EVENTS = 200
 
+    private class BufferedSample(val record: SampleRecord, var persisted: Boolean)
+    private class BufferedEvent(val event: EventRecord, var persisted: Boolean)
+
     private class Buffer {
         val samples = ArrayDeque<SignalSample>()
         val events = ArrayDeque<CellEvent>()
+        // Full records retained alongside lightweight chart samples so Save recent / retroactive
+        // recording can flush complete metadata into SQLite when always-record is off.
+        val records = ArrayDeque<BufferedSample>()
+        val eventRecords = ArrayDeque<BufferedEvent>()
     }
 
     private val buffers = HashMap<Int, Buffer>()
-    private var writeSink: ((SampleRecord, EventRecord?) -> Unit)? = null
+    private var writeSink: ((SampleRecord, EventRecord?) -> Boolean)? = null
 
     /** Connects the live cache to a batched DB sink (or null to detach in tests). */
-    @Synchronized fun attach(sink: ((SampleRecord, EventRecord?) -> Unit)?) {
+    @Synchronized fun attach(sink: ((SampleRecord, EventRecord?) -> Boolean)?) {
         writeSink = sink
     }
 
@@ -44,13 +51,8 @@ object HistoryStore {
     }
 
     /** Adds a lightweight [SignalSample] (used by tests and callers without full serving metadata). */
-    @Synchronized fun add(subId: Int, s: SignalSample): CellEvent? {
-        val event = appendToBuffer(subId, s)
-        writeSink?.let { sink ->
-            sink(SampleRecord.fromSignalSample(subId, s), event?.let { EventRecord.fromCellEvent(subId, it) })
-        }
-        return event
-    }
+    @Synchronized fun add(subId: Int, s: SignalSample): CellEvent? =
+        addRecord(subId, SampleRecord.fromSignalSample(subId, s), s)
 
     /** Adds a full [SampleRecord] to the live cache and queues both sample and detected event for DB write. */
     @Synchronized fun addRecord(
@@ -59,8 +61,41 @@ object HistoryStore {
         sample: SignalSample = record.toSignalSample(),
     ): CellEvent? {
         val event = appendToBuffer(subId, sample)
-        writeSink?.invoke(record, event?.let { EventRecord.fromCellEvent(subId, it) })
+        val eventRecord = event?.let { EventRecord.fromCellEvent(subId, it) }
+        val persisted = writeSink?.invoke(record, eventRecord) ?: false
+        appendRecords(subId, record, eventRecord, persisted)
         return event
+    }
+
+    /**
+     * Extracts and marks as persisted all in-memory records in [[fromT], [toT]] that were skipped
+     * while always-record was off, so session creation can flush them to SQLite without duplicates.
+     */
+    @Synchronized fun takeUnpersistedInRange(
+        fromT: Long,
+        toT: Long,
+        subId: Int? = null,
+    ): Pair<List<SampleRecord>, List<EventRecord>> {
+        val outSamples = ArrayList<SampleRecord>()
+        val outEvents = ArrayList<EventRecord>()
+        val targetBuffers = if (subId != null) listOfNotNull(buffers[subId]) else buffers.values.toList()
+        for (b in targetBuffers) {
+            for (entry in b.records) {
+                if (!entry.persisted && entry.record.t in fromT..toT) {
+                    entry.persisted = true
+                    outSamples.add(entry.record)
+                }
+            }
+            for (entry in b.eventRecords) {
+                if (!entry.persisted && entry.event.t in fromT..toT) {
+                    entry.persisted = true
+                    outEvents.add(entry.event)
+                }
+            }
+        }
+        outSamples.sortBy { it.t }
+        outEvents.sortBy { it.t }
+        return outSamples to outEvents
     }
 
     /** Loads the last [RETENTION_MS] from [repository] and merges it ahead of any live samples. */
@@ -104,6 +139,8 @@ object HistoryStore {
                 val e = rebuilt[i]
                 if (e.t >= cutoff) b.events.addLast(e)
             }
+            while (b.records.isNotEmpty() && b.records.first().record.t < cutoff) b.records.removeFirst()
+            while (b.eventRecords.isNotEmpty() && b.eventRecords.first().event.t < cutoff) b.eventRecords.removeFirst()
         }
     }
 
@@ -120,6 +157,23 @@ object HistoryStore {
         while (b.samples.size > MAX || b.samples.first().t < cutoff) b.samples.removeFirst()
         while (b.events.isNotEmpty() && b.events.first().t < cutoff) b.events.removeFirst()
         return event
+    }
+
+    private fun appendRecords(
+        subId: Int,
+        record: SampleRecord,
+        eventRecord: EventRecord?,
+        persisted: Boolean,
+    ) {
+        val b = buffers.getOrPut(subId) { Buffer() }
+        b.records.addLast(BufferedSample(record, persisted))
+        if (eventRecord != null) {
+            b.eventRecords.addLast(BufferedEvent(eventRecord, persisted))
+            while (b.eventRecords.size > MAX_EVENTS) b.eventRecords.removeFirst()
+        }
+        val cutoff = record.t - RETENTION_MS
+        while (b.records.size > MAX || b.records.first().record.t < cutoff) b.records.removeFirst()
+        while (b.eventRecords.isNotEmpty() && b.eventRecords.first().event.t < cutoff) b.eventRecords.removeFirst()
     }
 
     @Synchronized fun samples(subId: Int): List<SignalSample> = buffers[subId]?.samples?.toList().orEmpty()
