@@ -43,6 +43,7 @@ import androidx.compose.material.icons.outlined.PhotoLibrary
 import androidx.compose.material.icons.outlined.PictureInPictureAlt
 import androidx.compose.material.icons.outlined.SettingsEthernet
 import androidx.compose.material.icons.outlined.Smartphone
+import androidx.compose.material.icons.outlined.Tune
 import androidx.compose.material.icons.outlined.SignalCellularAlt
 import androidx.compose.material.icons.outlined.Speed
 import androidx.compose.material.icons.outlined.Storage
@@ -169,6 +170,8 @@ fun SettingsScreen(vm: MainViewModel, s: Snapshot, section: String) {
     val gpsEnabled by vm.gpsEnabled.collectAsStateWithLifecycle()
     val snapshotIncludeLocation by vm.snapshotIncludeLocation.collectAsStateWithLifecycle()
     val snapshotSaveGallery by vm.snapshotSaveGallery.collectAsStateWithLifecycle()
+    val snapshotIncludeDetails by vm.snapshotIncludeDetails.collectAsStateWithLifecycle()
+    val snapshotIncludeDevice by vm.snapshotIncludeDevice.collectAsStateWithLifecycle()
     val hudSize by vm.hudSize.collectAsStateWithLifecycle()
     val hudOpacity by vm.hudOpacity.collectAsStateWithLifecycle()
     val recording by vm.recordingFlow.collectAsStateWithLifecycle()
@@ -532,6 +535,14 @@ fun SettingsScreen(vm: MainViewModel, s: Snapshot, section: String) {
                     SwitchRow(
                         stringResource(R.string.snapshot_include_location), Icons.Outlined.Map, snapshotIncludeLocation, { vm.setSnapshotIncludeLocation(it) },
                         subtitle = stringResource(R.string.snapshot_include_location_summary),
+                    )
+                    SwitchRow(
+                        stringResource(R.string.snapshot_include_details), Icons.Outlined.Tune, snapshotIncludeDetails, { vm.setSnapshotIncludeDetails(it) },
+                        subtitle = stringResource(R.string.snapshot_include_details_summary),
+                    )
+                    SwitchRow(
+                        stringResource(R.string.snapshot_include_device), Icons.Outlined.Smartphone, snapshotIncludeDevice, { vm.setSnapshotIncludeDevice(it) },
+                        subtitle = stringResource(R.string.snapshot_include_device_summary),
                     )
                     SwitchRow(
                         stringResource(R.string.snapshot_save_gallery), Icons.Outlined.PhotoLibrary, snapshotSaveGallery, { vm.setSnapshotSaveGallery(it) },

@@ -68,6 +68,15 @@ class SettingsStore(context: Context) : SpeedResultStore {
         get() = prefs.getBoolean("snapshot_save_gallery", true)
         set(value) { prefs.edit().putBoolean("snapshot_save_gallery", value).apply() }
 
+    /** Off by default: the card is meant to be shared, and most readers only want the headline. */
+    var snapshotIncludeDetails: Boolean
+        get() = prefs.getBoolean("snapshot_include_details", false)
+        set(value) { prefs.edit().putBoolean("snapshot_include_details", value).apply() }
+
+    var snapshotIncludeDevice: Boolean
+        get() = prefs.getBoolean("snapshot_include_device", true)
+        set(value) { prefs.edit().putBoolean("snapshot_include_device", value).apply() }
+
     var gnbBits: Int
         get() = prefs.getInt("gnb_bits", 24)
         set(value) { prefs.edit().putInt("gnb_bits", value).apply() }

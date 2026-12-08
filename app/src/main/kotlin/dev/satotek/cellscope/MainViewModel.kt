@@ -316,6 +316,14 @@ class MainViewModel(private val dependencies: AppDependencies) : ViewModel() {
     val snapshotSaveGallery: StateFlow<Boolean> = _snapshotSaveGallery
     fun setSnapshotSaveGallery(on: Boolean) { _snapshotSaveGallery.value = on; settings.snapshotSaveGallery = on }
 
+    private val _snapshotIncludeDetails = MutableStateFlow(settings.snapshotIncludeDetails)
+    val snapshotIncludeDetails: StateFlow<Boolean> = _snapshotIncludeDetails
+    fun setSnapshotIncludeDetails(on: Boolean) { _snapshotIncludeDetails.value = on; settings.snapshotIncludeDetails = on }
+
+    private val _snapshotIncludeDevice = MutableStateFlow(settings.snapshotIncludeDevice)
+    val snapshotIncludeDevice: StateFlow<Boolean> = _snapshotIncludeDevice
+    fun setSnapshotIncludeDevice(on: Boolean) { _snapshotIncludeDevice.value = on; settings.snapshotIncludeDevice = on }
+
     private val _snapshotState = MutableStateFlow<SnapshotState>(SnapshotState.Idle)
     val snapshotState: StateFlow<SnapshotState> = _snapshotState
     private val _snapshotRender = MutableStateFlow<SnapshotRenderRequest?>(null)
@@ -335,7 +343,10 @@ class MainViewModel(private val dependencies: AppDependencies) : ViewModel() {
                     dependencies.device.fetchMap(loc.first, loc.second)
                 }
             } else null
-            _snapshotRender.value = SnapshotRenderRequest(snap, map, takenAt, includeLocation, saveToGallery)
+            _snapshotRender.value = SnapshotRenderRequest(
+                snap, map, takenAt, includeLocation, saveToGallery,
+                includeDetails = _snapshotIncludeDetails.value, includeDevice = _snapshotIncludeDevice.value,
+            )
         }
     }
 
@@ -393,6 +404,8 @@ class MainViewModel(private val dependencies: AppDependencies) : ViewModel() {
         setGpsEnabled(settings.gpsEnabled)
         setSnapshotIncludeLocation(settings.snapshotIncludeLocation)
         setSnapshotSaveGallery(settings.snapshotSaveGallery)
+        setSnapshotIncludeDetails(settings.snapshotIncludeDetails)
+        setSnapshotIncludeDevice(settings.snapshotIncludeDevice)
         setHudSize(settings.hudSize)
         setHudOpacity(settings.hudOpacity)
         setHudPosDp(settings.hudPosDp)
@@ -772,4 +785,6 @@ data class SnapshotRenderRequest(
     val takenAt: Long,
     val includeLocation: Boolean = true,
     val saveToGallery: Boolean = true,
+    val includeDetails: Boolean = false,
+    val includeDevice: Boolean = true,
 )

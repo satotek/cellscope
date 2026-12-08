@@ -312,6 +312,8 @@ fun CellScopeRoot(
                         map = mapImg,
                         takenAt = req.takenAt,
                         includeLocation = req.includeLocation,
+                        includeDetails = req.includeDetails,
+                        includeDevice = req.includeDevice,
                         onCaptured = { vm.onSnapshotCaptured(it.asAndroidBitmap()) },
                         onFailed = { vm.onSnapshotFailed(it) },
                     )

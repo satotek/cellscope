@@ -1,22 +1,26 @@
 package dev.satotek.cellscope.ui.snapshot
 
+import android.os.Build
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.material3.MaterialTheme
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -27,264 +31,323 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.layer.drawLayer
 import androidx.compose.ui.graphics.rememberGraphicsLayer
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import dev.satotek.cellscope.R
-import dev.satotek.cellscope.data.model.CarrierComponent
-import dev.satotek.cellscope.data.model.CellEntry
 import dev.satotek.cellscope.data.model.Rat
+import dev.satotek.cellscope.data.model.SignalQuality
 import dev.satotek.cellscope.data.model.Snapshot
 import dev.satotek.cellscope.data.model.ccLong
 import dev.satotek.cellscope.data.model.ccSplit
-import dev.satotek.cellscope.ui.components.ArcGauge
-import dev.satotek.cellscope.ui.components.Metric
-import dev.satotek.cellscope.ui.components.LevelBar
-import dev.satotek.cellscope.ui.components.Panel
-import dev.satotek.cellscope.ui.components.RatChip
-import dev.satotek.cellscope.ui.components.Tag
-import dev.satotek.cellscope.ui.components.fmt
 import dev.satotek.cellscope.ui.components.fmtBw
 import dev.satotek.cellscope.ui.theme.CellScopeTheme
+import dev.satotek.cellscope.ui.theme.LocalSignalThresholds
 import dev.satotek.cellscope.ui.theme.Mono
 import dev.satotek.cellscope.ui.theme.Palette
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 
+/** 4:5 is the tallest ratio feeds show uncropped, so the whole card survives being posted. */
+const val SNAPSHOT_WIDTH_PX = 1080
+const val SNAPSHOT_HEIGHT_PX = 1350
+
+private val Pad = 48.dp
+private val Gap = 28.dp
+private val ChipShape = RoundedCornerShape(16.dp)
+private val TileShape = RoundedCornerShape(24.dp)
+private val OnColour = Color(0xFF04110B)
+
+/**
+ * The shareable card. The serving cell's strength is the headline; everything else is only drawn
+ * when the modem reported it, because a grid of "—" reads as a broken app rather than a quiet
+ * cell. The map takes whatever height is left, so optional rows push it smaller instead of
+ * changing the image size.
+ */
 @Composable
-fun SnapshotCard(s: Snapshot, map: ImageBitmap?, takenAt: Long, includeLocation: Boolean = true) {
-    // Width is fixed at 1080 px; height follows the content so the PNG never has dead space.
-    Column(Modifier.width(1080.dp).background(Palette.bg)) {
-        if (includeLocation) MapBanner(s, map)
-        Column(
-            Modifier.fillMaxWidth().padding(horizontal = 28.dp).padding(top = 20.dp, bottom = 24.dp),
-            verticalArrangement = Arrangement.spacedBy(14.dp),
-        ) {
-            ServingBlock(s)
-            CaBlock(s)
-            NetworkBlock(s)
-            NeighboursBlock(s)
-            Footer(s, takenAt)
-        }
+fun SnapshotCard(
+    s: Snapshot,
+    map: ImageBitmap?,
+    takenAt: Long,
+    includeLocation: Boolean = true,
+    includeDetails: Boolean = false,
+    includeDevice: Boolean = true,
+) {
+    Column(
+        Modifier.size(SNAPSHOT_WIDTH_PX.dp, SNAPSHOT_HEIGHT_PX.dp).background(Palette.bg).padding(Pad),
+        verticalArrangement = Arrangement.spacedBy(Gap),
+    ) {
+        Header(s, takenAt)
+        Hero(s)
+        IdentityChips(s)
+        // One run of tiles, so a lone SINR does not leave a mostly empty row above the details.
+        Tiles(primaryTiles(s) + if (includeDetails) detailTiles(s) else emptyList())
+        CaBar(s)
+        if (includeLocation) MapArea(s, map) else Spacer(Modifier.weight(1f))
+        Footer(includeDevice)
     }
 }
 
 @Composable
-private fun MapBanner(s: Snapshot, map: ImageBitmap?) {
-    val attr = stringResource(R.string.map_attribution)
-    Box(Modifier.size(1080.dp, 520.dp).background(Palette.surface)) {
-        if (map != null) {
-            Image(map, null, Modifier.fillMaxSize(), contentScale = ContentScale.FillBounds)
-            Box(
-                Modifier
-                    .align(Alignment.Center)
-                    .size(28.dp)
-                    .border(4.dp, Color.White, CircleShape)
-                    .clip(CircleShape)
-                    .background(Palette.accent),
-            )
-            Text(
-                formatLocation(s.location, s.locationAccuracyM),
-                fontFamily = Mono, fontSize = 18.sp, color = Color.White,
-                modifier = Modifier
-                    .align(Alignment.BottomStart)
-                    .padding(12.dp)
-                    .clip(MaterialTheme.shapes.medium)
-                    .background(Color.Black.copy(alpha = 0.6f))
-                    .padding(horizontal = 14.dp, vertical = 8.dp),
-            )
-            Text(
-                attr,
-                fontSize = 10.sp,
-                color = Color.White,
-                modifier = Modifier
-                    .align(Alignment.BottomEnd)
-                    .padding(8.dp)
-                    .clip(MaterialTheme.shapes.small)
-                    .background(Color.Black.copy(alpha = 0.55f))
-                    .padding(horizontal = 8.dp, vertical = 4.dp),
-            )
-        } else {
-            val loc = s.location
-            Column(Modifier.align(Alignment.Center), horizontalAlignment = Alignment.CenterHorizontally) {
-                if (loc != null) {
-                    Text(String.format(Locale.US, "%.4f", loc.first), fontFamily = Mono, fontWeight = FontWeight.Bold, fontSize = 44.sp, color = Palette.text)
-                    Text(String.format(Locale.US, "%.4f", loc.second), fontFamily = Mono, fontWeight = FontWeight.Bold, fontSize = 44.sp, color = Palette.text)
-                    s.locationAccuracyM?.takeIf { it > 0f }?.let { Text(String.format(Locale.US, "±%.0f m", it), fontFamily = Mono, fontSize = 18.sp, color = Palette.textDim) }
-                } else {
-                    Text("—", fontFamily = Mono, fontSize = 44.sp, color = Palette.textDim)
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun ServingBlock(s: Snapshot) {
-    val c = s.serving
-    val rat = c?.rat ?: Rat.UNKNOWN
-    Panel(accent = Palette.rat(rat), title = "Serving") {
-        if (c == null) {
-            Text("—", fontFamily = Mono, color = Palette.textDim)
-            return@Panel
-        }
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            RatChip(rat)
-            Spacer(Modifier.width(12.dp))
-            Text(c.bandLabel, fontFamily = Mono, fontWeight = FontWeight.Bold, fontSize = 32.sp, color = Palette.rat(rat))
-            Spacer(Modifier.weight(1f))
-            Metric("PCI", fmt(c.pci), color = Palette.text)
-            Spacer(Modifier.width(24.dp))
-            Metric(
-                "NR state",
-                s.network.nrState,
-                color = if (s.network.nrState.startsWith("CONNECTED") || s.network.nrState == "NR_ADV" || s.network.nrState == "SA") Palette.nr else Palette.text,
-            )
-        }
-        Spacer(Modifier.height(14.dp))
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            ArcGauge(c.rsrp, -140, -44, "RSRP", "dBm", Palette.rsrp(c.rsrp), sizeDp = 180)
-            Spacer(Modifier.width(32.dp))
-            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(18.dp)) {
-                Row(Modifier.fillMaxWidth()) {
-                    Box(Modifier.weight(1f)) { Metric("RSRQ", fmt(c.rsrq), "dB", Palette.rsrq(c.rsrq), big = true) }
-                    Box(Modifier.weight(1f)) { Metric(if (rat == Rat.LTE) "RSSNR" else "SINR", fmt(c.sinr), "dB", Palette.sinr(c.sinr), big = true) }
-                    Box(Modifier.weight(1f)) { Metric("CQI", fmt(c.cqi), color = Palette.text, big = true) }
-                }
-                Row(Modifier.fillMaxWidth()) {
-                    Box(Modifier.weight(1f)) { Metric(if (rat == Rat.NR) "NR-ARFCN" else "EARFCN", fmt(c.arfcn)) }
-                    Box(Modifier.weight(1f)) { Metric("DL", c.dlMhz?.let { String.format(Locale.US, "%.1f", it) } ?: "—", "MHz") }
-                    Box(Modifier.weight(1f)) { Metric("BW", (c.bandwidthKhz ?: s.root.physicalChannels.firstOrNull { it.isPrimary }?.dlKhz)?.let { fmtBw(it) } ?: "—") }
-                }
-                Row(Modifier.fillMaxWidth()) {
-                    Box(Modifier.weight(1f)) { Metric("TA", fmt(c.ta), if (rat == Rat.NR) "µs" else "") }
-                    Box(Modifier.weight(1f)) { Metric("Distance", c.taDistanceMeters?.let { String.format(Locale.US, "%.2f", it / 1000) } ?: "—", "km") }
-                    Box(Modifier.weight(1f)) { Metric("TAC", fmt(c.tac)) }
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun CaBlock(s: Snapshot) {
-    val cc = s.root.physicalChannels
-    if (cc.isNotEmpty()) {
-        val total = cc.sumOf { it.dlKhz ?: 0 }
-        val (nLte, nNr) = ccSplit(cc)
-        Panel(title = "CA · ${ccLong(nLte, nNr)} · ${fmtBw(total)}", accent = Palette.lte) {
-            cc.sortedByDescending { it.isPrimary }.forEachIndexed { i, c -> CaRow(c, i) }
-        }
-        return
-    }
-    val cells = listOfNotNull(s.serving) + s.secondaries
-    if (cells.isEmpty()) return
-    val total = cells.sumOf { it.bandwidthKhz ?: 0 }
-    val nLte = cells.count { it.rat != Rat.NR }
-    val nNr = cells.count { it.rat == Rat.NR }
-    Panel(title = "CA · ${ccLong(nLte, nNr)} · ${fmtBw(total)}", accent = Palette.lte) {
-        cells.forEachIndexed { i, c -> CellCaRow(c, i == 0, i) }
-    }
-}
-
-@Composable
-private fun CaRow(c: CarrierComponent, index: Int) {
-    Row(Modifier.fillMaxWidth().padding(vertical = 5.dp), verticalAlignment = Alignment.CenterVertically) {
-        Tag(if (c.isPrimary) "PCC" else "SCC$index", if (c.isPrimary) Palette.nr else Palette.lte)
-        Spacer(Modifier.width(8.dp))
-        RatChip(c.rat, c.rat.name, filled = false)
-        Spacer(Modifier.width(8.dp))
-        Text(c.bandLabel, fontFamily = Mono, fontWeight = FontWeight.Bold, fontSize = 16.sp, color = Palette.rat(c.rat))
-        Spacer(Modifier.weight(1f))
-        Text(fmtBw(c.dlKhz), fontFamily = Mono, fontSize = 14.sp, color = Palette.text)
-        Spacer(Modifier.width(16.dp))
-        Text("PCI ${fmt(c.pci)}", fontFamily = Mono, fontSize = 14.sp, color = Palette.textDim)
-    }
-}
-
-@Composable
-private fun CellCaRow(c: CellEntry, primary: Boolean, index: Int) {
-    Row(Modifier.fillMaxWidth().padding(vertical = 5.dp), verticalAlignment = Alignment.CenterVertically) {
-        Tag(if (primary) "PCC" else "SCC$index", if (primary) Palette.nr else Palette.lte)
-        Spacer(Modifier.width(8.dp))
-        RatChip(c.rat, c.rat.name, filled = false)
-        Spacer(Modifier.width(8.dp))
-        Text(c.bandLabel, fontFamily = Mono, fontWeight = FontWeight.Bold, fontSize = 16.sp, color = Palette.rat(c.rat))
-        Spacer(Modifier.weight(1f))
-        Text(fmtBw(c.bandwidthKhz), fontFamily = Mono, fontSize = 14.sp, color = Palette.text)
-        Spacer(Modifier.width(16.dp))
-        Text("PCI ${fmt(c.pci)}", fontFamily = Mono, fontSize = 14.sp, color = Palette.textDim)
-    }
-}
-
-@Composable
-private fun NetworkBlock(s: Snapshot) {
+private fun Header(s: Snapshot, takenAt: Long) {
     val n = s.network
+    val ts = SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.US).format(Date(takenAt))
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Top) {
+        Column(Modifier.weight(1f)) {
+            Text(
+                n.operatorName.takeIf { it != "—" } ?: n.simOperator,
+                fontSize = 60.sp, fontWeight = FontWeight.Bold, color = Palette.text, lineHeight = 66.sp,
+                maxLines = 1, overflow = TextOverflow.Ellipsis,
+            )
+            Text(
+                listOfNotNull(n.plmn.takeIf { it != "—" }, ts).joinToString(" · "),
+                fontFamily = Mono, fontSize = 28.sp, color = Palette.textDim,
+            )
+        }
+        val (label, colour) = ratBadge(s)
+        Text(
+            label,
+            fontSize = 34.sp, fontWeight = FontWeight.ExtraBold, color = OnColour,
+            modifier = Modifier.padding(top = 8.dp).clip(CircleShape).background(colour).padding(horizontal = 28.dp, vertical = 10.dp),
+        )
+    }
+}
+
+/** NSA rides an LTE anchor, so the serving cell alone would call it "LTE"; the NR state knows better. */
+@Composable
+private fun ratBadge(s: Snapshot): Pair<String, Color> = when {
+    s.network.nrState == "SA" -> "5G SA" to Palette.nr
+    s.network.nrState == "CONNECTED" -> "5G NSA" to Palette.nr
+    else -> when (val rat = s.serving?.rat ?: Rat.UNKNOWN) {
+        Rat.LTE -> "4G LTE"
+        Rat.NR -> "5G"
+        Rat.WCDMA, Rat.TDSCDMA -> "3G"
+        Rat.GSM -> "2G"
+        Rat.UNKNOWN -> "—"
+    }.let { it to Palette.rat(s.serving?.rat ?: Rat.UNKNOWN) }
+}
+
+@Composable
+private fun Hero(s: Snapshot) {
+    val rsrp = s.serving?.rsrp
+    val quality = rsrp?.let { LocalSignalThresholds.current.rsrpQuality(it) }
+    val colour = Palette.rsrp(rsrp)
+    Row(verticalAlignment = Alignment.Bottom) {
+        Text(
+            // Proportional face and a real minus: in the mono face "-" is a full cell wide and
+            // the number reads as "- 92".
+            rsrp?.let { if (it < 0) "\u2212${-it}" else "$it" } ?: "—",
+            fontSize = 190.sp, fontWeight = FontWeight.ExtraBold, color = colour,
+            lineHeight = 170.sp, letterSpacing = (-6).sp,
+        )
+        Spacer(Modifier.width(28.dp))
+        Column(Modifier.padding(bottom = 22.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Text("dBm RSRP", fontFamily = Mono, fontSize = 30.sp, color = Palette.textDim)
+            if (quality != null) {
+                Text(
+                    stringResource(quality.labelRes),
+                    fontSize = 30.sp, fontWeight = FontWeight.Bold, color = colour,
+                    modifier = Modifier.border(3.dp, colour, CircleShape).padding(horizontal = 22.dp, vertical = 4.dp),
+                )
+            }
+        }
+    }
+}
+
+private val SignalQuality.labelRes: Int get() = when (this) {
+    SignalQuality.GOOD -> R.string.quality_good
+    SignalQuality.FAIR -> R.string.quality_fair
+    SignalQuality.POOR -> R.string.quality_poor
+}
+
+@Composable
+private fun IdentityChips(s: Snapshot) {
+    val c = s.serving ?: return
+    val bw = c.bandwidthKhz ?: s.root.physicalChannels.firstOrNull { it.isPrimary }?.dlKhz
+    val chips = listOfNotNull(
+        c.arfcn?.let { (if (c.rat == Rat.NR) "NR-ARFCN " else "EARFCN ") + it },
+        c.pci?.let { "PCI $it" },
+        c.tac?.let { "TAC $it" },
+        bw?.let { fmtBw(it) },
+    )
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(14.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+        if (c.bands.isNotEmpty()) Chip(c.bandLabel, Palette.rat(c.rat), bold = true)
+        chips.forEach { Chip(it, Palette.text) }
+    }
+}
+
+@Composable
+private fun Chip(text: String, colour: Color, bold: Boolean = false) {
+    Text(
+        text,
+        fontFamily = Mono, fontSize = 30.sp, color = colour, fontWeight = if (bold) FontWeight.Bold else FontWeight.Normal,
+        modifier = Modifier.clip(ChipShape).background(Palette.surface).padding(horizontal = 20.dp, vertical = 10.dp),
+    )
+}
+
+private data class Tile(val label: String, val value: String, val colour: @Composable () -> Color)
+
+private fun mbps(bps: Long?): String? = bps?.takeIf { it > 0 }?.let { String.format(Locale.US, "%.1f", it / 1e6) }
+
+private fun primaryTiles(s: Snapshot): List<Tile> {
+    val c = s.serving
     val last = s.history.lastOrNull()
     val rtt = last?.rttMs
-    Panel(title = "Network") {
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-            Metric("Operator", n.operatorName, color = Palette.text)
-            Metric("PLMN", n.plmn)
-            Metric("IMS", n.imsRegistered?.let { if (it) "REG" else "no" } ?: "—", color = if (n.imsRegistered == true) Palette.good else Palette.text)
-            Metric("IMS via", n.imsTransport ?: "—")
-        }
-        Spacer(Modifier.height(12.dp))
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-            Metric("VoNR", n.voNrEnabled?.let { if (it) "on" else "off" } ?: "—")
-            Metric("▼ Mbps", last?.rxBps?.let { String.format(Locale.US, "%.1f", it / 1e6) } ?: "—", color = Palette.nr)
-            Metric("▲ Mbps", last?.txBps?.let { String.format(Locale.US, "%.1f", it / 1e6) } ?: "—", color = Palette.wcdma)
-            Metric(
-                "RTT",
-                when {
-                    rtt == null -> "—"
-                    rtt < 0 -> "LOST"
-                    else -> rtt.toInt().toString()
-                },
-                "ms",
-                Palette.rtt(rtt, missing = Palette.text),
-            )
+    return listOfNotNull(
+        c?.sinr?.let { v -> Tile("SINR", "$v dB") { Palette.sinr(v) } },
+        mbps(last?.rxBps)?.let { Tile("↓ Mbps", it) { Palette.nr } },
+        rtt?.let { v -> Tile("RTT", if (v < 0) "LOST" else "${v.toInt()} ms") { Palette.rtt(v, missing = Palette.text) } },
+    )
+}
+
+private fun detailTiles(s: Snapshot): List<Tile> {
+    val c = s.serving
+    val n = s.network
+    val last = s.history.lastOrNull()
+    return listOfNotNull(
+        c?.rsrq?.let { v -> Tile("RSRQ", "$v dB") { Palette.rsrq(v) } },
+        c?.cqi?.let { Tile("CQI", "$it") { Palette.text } },
+        c?.ta?.let { ta ->
+            val km = c.taDistanceMeters?.let { String.format(Locale.US, " · %.1f km", it / 1000) } ?: ""
+            Tile("TA", "$ta$km") { Palette.text }
+        },
+        c?.gnbOrEnb?.let { Tile(if (c.rat == Rat.NR) "gNB" else "eNB", "$it") { Palette.text } },
+        mbps(last?.txBps)?.let { Tile("↑ Mbps", it) { Palette.wcdma } },
+        n.imsRegistered?.let { reg ->
+            Tile("IMS", if (reg) listOfNotNull("REG", n.imsTransport).joinToString(" · ") else "no") { if (reg) Palette.good else Palette.text }
+        },
+        n.voNrEnabled?.let { Tile("VoNR", if (it) "on" else "off") { Palette.text } },
+        s.neighbours.size.takeIf { it > 0 }?.let { Tile("Neighbours", "$it") { Palette.text } },
+    )
+}
+
+/** Three to a row so the values stay big enough to read in a feed thumbnail. */
+@Composable
+private fun Tiles(tiles: List<Tile>) {
+    if (tiles.isEmpty()) return
+    Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
+        tiles.chunked(3).forEach { row ->
+            Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+                row.forEach { t ->
+                    Column(Modifier.weight(1f).clip(TileShape).background(Palette.surface).padding(horizontal = 24.dp, vertical = 16.dp)) {
+                        Text(t.label, fontFamily = Mono, fontSize = 24.sp, color = Palette.textDim)
+                        Text(t.value, fontFamily = Mono, fontSize = 44.sp, fontWeight = FontWeight.Bold, color = t.colour(), maxLines = 1)
+                    }
+                }
+                repeat(3 - row.size) { Spacer(Modifier.weight(1f)) }
+            }
         }
     }
 }
 
+private data class Carrier(val rat: Rat, val band: String, val khz: Int?)
+
+/**
+ * Carrier aggregation drawn as one bar split by bandwidth, so "how much of my spectrum is n78" is
+ * visible at a glance. A single carrier is the normal case and needs no bar.
+ */
 @Composable
-private fun NeighboursBlock(s: Snapshot) {
-    val nbs = s.neighbours.sortedByDescending { it.rsrp ?: -999 }.take(6)
-    if (nbs.isEmpty()) return
-    Panel(title = "Neighbours · ${s.neighbours.size}") {
-        nbs.forEach { c ->
-            Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                RatChip(c.rat, c.rat.name, filled = false)
-                Spacer(Modifier.width(10.dp))
-                Text(c.bandLabel, fontFamily = Mono, fontWeight = FontWeight.Bold, fontSize = 15.sp, color = Palette.rat(c.rat), modifier = Modifier.width(64.dp))
-                Text("PCI ${fmt(c.pci)}", fontFamily = Mono, fontSize = 13.sp, color = Palette.text, modifier = Modifier.width(110.dp))
-                LevelBar(c.rsrp, -140, -44, Palette.rsrp(c.rsrp), Modifier.weight(1f))
-                Spacer(Modifier.width(12.dp))
-                Text("${fmt(c.rsrp)} · ${fmt(c.rsrq)} · ${fmt(c.sinr)}", fontFamily = Mono, fontSize = 13.sp, color = Palette.text)
+private fun CaBar(s: Snapshot) {
+    val pcc = s.root.physicalChannels
+    val carriers = if (pcc.isNotEmpty()) {
+        pcc.sortedByDescending { it.isPrimary }.map { Carrier(it.rat, it.bandLabel, it.dlKhz) }
+    } else {
+        (listOfNotNull(s.serving) + s.secondaries).map { Carrier(it.rat, it.bandLabel, it.bandwidthKhz) }
+    }
+    if (carriers.size < 2) return
+    val (nLte, nNr) = if (pcc.isNotEmpty()) ccSplit(pcc) else carriers.count { it.rat != Rat.NR } to carriers.count { it.rat == Rat.NR }
+    val total = carriers.sumOf { it.khz ?: 0 }
+    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Text(
+            listOfNotNull("CA", ccLong(nLte, nNr), total.takeIf { it > 0 }?.let { fmtBw(it) }).joinToString(" · "),
+            fontFamily = Mono, fontSize = 26.sp, color = Palette.textDim,
+        )
+        Row(Modifier.fillMaxWidth().height(56.dp).clip(RoundedCornerShape(14.dp)), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            // Unknown widths share equally rather than vanishing; the carrier still exists.
+            val fallback = (total / carriers.size).coerceAtLeast(1)
+            carriers.forEach { c ->
+                Box(Modifier.weight((c.khz ?: fallback).toFloat()).fillMaxHeight().background(Palette.rat(c.rat)), contentAlignment = Alignment.Center) {
+                    Text(
+                        listOfNotNull(c.band.takeIf { it != "—" }, c.khz?.let { "${it / 1000}" }).joinToString(" "),
+                        fontFamily = Mono, fontSize = 24.sp, fontWeight = FontWeight.Bold, color = OnColour, maxLines = 1, overflow = TextOverflow.Clip,
+                    )
+                }
             }
         }
     }
 }
 
 @Composable
-private fun Footer(s: Snapshot, takenAt: Long) {
-    val ts = SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.US).format(Date(takenAt))
+private fun ColumnScope.MapArea(s: Snapshot, map: ImageBitmap?) {
+    val box = Modifier.weight(1f).fillMaxWidth().clip(TileShape).background(Palette.surface)
+    val coords = formatLocation(s.location, s.locationAccuracyM)
+    Box(box) {
+        if (map != null) {
+            Image(map, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+            Box(
+                Modifier.align(Alignment.Center).size(64.dp).clip(CircleShape).background(Palette.accent.copy(alpha = 0.25f)),
+                contentAlignment = Alignment.Center,
+            ) {
+                Box(Modifier.size(30.dp).border(5.dp, Palette.bg, CircleShape).clip(CircleShape).background(Palette.accent))
+            }
+            Overlay(coords, 26.sp, Modifier.align(Alignment.BottomStart))
+            // Top corner: at the bottom it collides with the coordinates on a narrow map.
+            Overlay(stringResource(R.string.map_attribution), 18.sp, Modifier.align(Alignment.TopEnd))
+        } else {
+            Text(coords, fontFamily = Mono, fontSize = 36.sp, fontWeight = FontWeight.Bold, color = Palette.textDim, modifier = Modifier.align(Alignment.Center))
+        }
+    }
+}
+
+@Composable
+private fun Overlay(text: String, size: TextUnit, modifier: Modifier) {
     Text(
-        "$ts · CellScope · ${stringResource(s.privilege.labelRes)}",
-        style = MaterialTheme.typography.bodySmall,
-        color = Palette.textDim,
-        modifier = Modifier.padding(top = 4.dp),
+        text, fontFamily = Mono, fontSize = size, color = Color.White,
+        modifier = modifier.padding(16.dp).clip(RoundedCornerShape(12.dp)).background(Color.Black.copy(alpha = 0.6f)).padding(horizontal = 14.dp, vertical = 6.dp),
     )
+}
+
+@Composable
+private fun Footer(includeDevice: Boolean) {
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        BrandMark(Modifier.size(40.dp))
+        Spacer(Modifier.width(14.dp))
+        Text("CellScope", fontSize = 30.sp, fontWeight = FontWeight.Bold, color = Palette.text)
+        Spacer(Modifier.weight(1f))
+        if (includeDevice) Text(Build.MODEL, fontFamily = Mono, fontSize = 26.sp, color = Palette.textDim)
+    }
+}
+
+/** A dot under two signal arcs, in the NR and LTE colours the rest of the app uses. */
+@Composable
+private fun BrandMark(modifier: Modifier) {
+    val nr = Palette.nr
+    val lte = Palette.lte
+    Canvas(modifier) {
+        val w = size.width
+        val stroke = Stroke(width = w * 0.09f, cap = StrokeCap.Round)
+        val centre = Offset(w / 2, w * 0.72f)
+        drawCircle(nr, radius = w * 0.1f, center = centre)
+        listOf(0.27f to nr, 0.46f to lte).forEach { (r, colour) ->
+            val rad = w * r
+            drawArc(colour, 225f, 90f, false, Offset(centre.x - rad, centre.y - rad), Size(rad * 2, rad * 2), style = stroke)
+        }
+    }
 }
 
 internal fun formatLocation(loc: Pair<Double, Double>?, accuracyM: Float?): String {
@@ -294,13 +357,15 @@ internal fun formatLocation(loc: Pair<Double, Double>?, accuracyM: Float?): Stri
     return coord + acc
 }
 
-/** Off-screen 1080 px wide capture of [SnapshotCard] (height follows content). Density(1f) so 1 dp = 1 px. */
+/** Off-screen capture of [SnapshotCard] at its fixed pixel size. Density(1f) so 1 dp = 1 px. */
 @Composable
 fun SnapshotCaptureHost(
     snapshot: Snapshot,
     map: ImageBitmap?,
     takenAt: Long,
     includeLocation: Boolean = true,
+    includeDetails: Boolean = false,
+    includeDevice: Boolean = true,
     onCaptured: (ImageBitmap) -> Unit,
     onFailed: (String) -> Unit,
 ) {
@@ -309,8 +374,7 @@ fun SnapshotCaptureHost(
     CompositionLocalProvider(LocalDensity provides Density(1f, fontScale = 1f)) {
         Box(
             Modifier
-                .width(1080.dp)
-                .wrapContentHeight()
+                .size(SNAPSHOT_WIDTH_PX.dp, SNAPSHOT_HEIGHT_PX.dp)
                 .alpha(0.01f)
                 .drawWithContent {
                     graphicsLayer.record { this@drawWithContent.drawContent() }
@@ -318,11 +382,11 @@ fun SnapshotCaptureHost(
                 },
         ) {
             CellScopeTheme(darkTheme = true) {
-                SnapshotCard(snapshot, map, takenAt, includeLocation)
+                SnapshotCard(snapshot, map, takenAt, includeLocation, includeDetails, includeDevice)
             }
         }
     }
-    LaunchedEffect(snapshot, map, takenAt, includeLocation) {
+    LaunchedEffect(snapshot, map, takenAt, includeLocation, includeDetails, includeDevice) {
         repeat(8) { withFrameNanos { } }
         runCatching {
             val img = graphicsLayer.toImageBitmap()
