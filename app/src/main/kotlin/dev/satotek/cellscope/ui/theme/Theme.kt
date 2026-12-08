@@ -84,12 +84,23 @@ private val typography = Typography().let { t ->
 @Composable
 fun isDarkFor(mode: String): Boolean = when (mode) { "light" -> false; "dark" -> true; else -> isSystemInDarkTheme() }
 
-/** Everything Settings decides about the look: brightness, true black when dark, and where colour comes from. */
-data class Appearance(val mode: String = "system", val pureBlack: Boolean = true, val seed: Int = 0)
+/** Everything Settings decides about the look: brightness, true black when dark, accent and signal colours. */
+data class Appearance(
+    val mode: String = "system",
+    val pureBlack: Boolean = true,
+    val seed: Int = 0,
+    val thresholds: SignalThresholds = SignalThresholds.STANDARD,
+)
 
 @Composable
 fun CellScopeTheme(appearance: Appearance, content: @Composable () -> Unit) =
-    CellScopeTheme(darkTheme = isDarkFor(appearance.mode), black = appearance.pureBlack, seed = appearance.seed, content = content)
+    CellScopeTheme(
+        darkTheme = isDarkFor(appearance.mode),
+        black = appearance.pureBlack,
+        seed = appearance.seed,
+        thresholds = appearance.thresholds,
+        content = content,
+    )
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable

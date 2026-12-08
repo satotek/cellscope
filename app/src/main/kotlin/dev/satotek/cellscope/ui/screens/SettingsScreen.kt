@@ -40,6 +40,7 @@ import androidx.compose.material.icons.outlined.PhotoLibrary
 import androidx.compose.material.icons.outlined.PictureInPictureAlt
 import androidx.compose.material.icons.outlined.SettingsEthernet
 import androidx.compose.material.icons.outlined.Smartphone
+import androidx.compose.material.icons.outlined.SignalCellularAlt
 import androidx.compose.material.icons.outlined.Speed
 import androidx.compose.material.icons.outlined.Storage
 import androidx.compose.material.icons.outlined.Sync
@@ -93,6 +94,7 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.satotek.cellscope.MainViewModel
 import dev.satotek.cellscope.data.model.PrivilegeLevel
+import dev.satotek.cellscope.data.model.SignalThresholds
 import dev.satotek.cellscope.data.model.Snapshot
 import dev.satotek.cellscope.ui.components.InfoButton
 import dev.satotek.cellscope.ui.components.Tag
@@ -252,6 +254,29 @@ fun SettingsScreen(vm: MainViewModel, s: Snapshot, section: String) {
                         subtitle = stringResource(R.string.overlay_summary),
                         info = { InfoButton(stringResource(R.string.overlay), stringResource(R.string.overlay_p1), stringResource(R.string.overlay_p2)) },
                     )
+                    GroupDivider()
+                    SettingHeading(stringResource(R.string.signal_colours), Icons.Outlined.SignalCellularAlt) {
+                        InfoButton(stringResource(R.string.signal_colours), stringResource(R.string.signal_colours_p1), stringResource(R.string.signal_colours_p2))
+                    }
+                    ChoiceChips(
+                        listOf(
+                            SignalThresholds.STANDARD to stringResource(R.string.signal_preset_standard),
+                            SignalThresholds.STRICT to stringResource(R.string.signal_preset_strict),
+                            SignalThresholds.LENIENT to stringResource(R.string.signal_preset_lenient),
+                        ),
+                        appearance.thresholds,
+                        { vm.setSignalThresholds(it) },
+                    )
+                    UnderRow {
+                        val t = appearance.thresholds
+                        fun fmtDb(v: Int) = if (v < 0) "−${-v}" else "$v"
+                        Text(
+                            "RSRP ${fmtDb(t.rsrpGood)} / ${fmtDb(t.rsrpFair)} dBm · RSRQ ${fmtDb(t.rsrqGood)} / ${fmtDb(t.rsrqFair)} dB · SINR ${fmtDb(t.sinrGood)} / ${fmtDb(t.sinrFair)} dB",
+                            fontFamily = Mono,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = Palette.textDim,
+                        )
+                    }
                     GroupDivider()
                     SettingHeading(stringResource(R.string.group_screen), Icons.Outlined.Smartphone)
                     SwitchRow(

@@ -63,6 +63,12 @@
     <string name="group_screen">Screen</string>
     <string name="keep_screen_on">Keep screen on</string>
     <string name="keep_screen_on_summary">Prevents the screen from sleeping while the app is open.</string>
+    <string name="signal_colours">Signal colours</string>
+    <string name="signal_colours_p1">Sets the good / fair / poor boundaries used to colour RSRP, RSRQ and SINR across values, charts, the drive map and stats.</string>
+    <string name="signal_colours_p2">Strict suits urban 5G throughput checks; Lenient suits rural or indoor reception. RTT thresholds stay fixed at 50 / 120 ms.</string>
+    <string name="signal_preset_standard">Standard</string>
+    <string name="signal_preset_strict">Strict</string>
+    <string name="signal_preset_lenient">Lenient</string>
 
     <!-- settings: privilege -->
     <string name="group_privilege">Privilege</string>

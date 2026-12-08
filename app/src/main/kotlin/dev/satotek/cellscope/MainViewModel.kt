@@ -13,6 +13,7 @@ import dev.satotek.cellscope.data.model.NetworkState
 import dev.satotek.cellscope.data.model.ccSplit
 import dev.satotek.cellscope.data.model.PrivilegeLevel
 import dev.satotek.cellscope.data.model.SignalSample
+import dev.satotek.cellscope.data.model.SignalThresholds
 import dev.satotek.cellscope.data.model.Snapshot
 import dev.satotek.cellscope.data.root.PrivAppInstaller
 import dev.satotek.cellscope.data.root.RootProbe
@@ -185,11 +186,12 @@ class MainViewModel(private val dependencies: AppDependencies) : ViewModel() {
     fun writeSpeedCsv(dir: File) = speed.writeSpeedCsv(dir)
 
     /** Read by every CellScopeTheme host (activity, overlay). */
-    private val _appearance = MutableStateFlow(Appearance(settings.themeMode, settings.pureBlack, settings.accentSeed))
+    private val _appearance = MutableStateFlow(Appearance(settings.themeMode, settings.pureBlack, settings.accentSeed, settings.signalThresholds))
     val appearance: StateFlow<Appearance> = _appearance
     fun setThemeMode(mode: String) { _appearance.update { it.copy(mode = mode) }; settings.themeMode = mode; dependencies.applyThemeMode(mode) }
     fun setPureBlack(on: Boolean) { _appearance.update { it.copy(pureBlack = on) }; settings.pureBlack = on }
     fun setAccentSeed(argb: Int) { _appearance.update { it.copy(seed = argb) }; settings.accentSeed = argb }
+    fun setSignalThresholds(thresholds: SignalThresholds) { _appearance.update { it.copy(thresholds = thresholds) }; settings.signalThresholds = thresholds }
 
     /** Home gesture enters PiP. Default on; the header icon still works when this is off. */
     private val _pipAuto = MutableStateFlow(settings.pipAuto)
@@ -305,6 +307,7 @@ class MainViewModel(private val dependencies: AppDependencies) : ViewModel() {
         setThemeMode(settings.themeMode)
         setPureBlack(settings.pureBlack)
         setAccentSeed(settings.accentSeed)
+        setSignalThresholds(settings.signalThresholds)
         setPipAuto(settings.pipAuto)
         setKeepScreenOn(settings.keepScreenOn)
         setGpsEnabled(settings.gpsEnabled)

@@ -1,6 +1,7 @@
 package dev.satotek.cellscope.data.settings
 
 import android.content.Context
+import dev.satotek.cellscope.data.model.SignalThresholds
 import dev.satotek.cellscope.data.speed.SpeedResult
 import dev.satotek.cellscope.data.speed.SpeedResultStore
 import org.json.JSONArray
@@ -80,6 +81,9 @@ class SettingsStore(context: Context) : SpeedResultStore {
                 if (value == null) remove("root_enabled") else putBoolean("root_enabled", value)
             }.apply()
         }
+    var signalThresholds: SignalThresholds
+        get() = SignalThresholds.fromKey(prefs.getString("signal_thresholds", SignalThresholds.STANDARD.key))
+        set(value) { prefs.edit().putString("signal_thresholds", value.key).apply() }
 
     override fun load(): List<SpeedResult> {
         val raw = prefs.getString("speed_results", null) ?: return emptyList()
