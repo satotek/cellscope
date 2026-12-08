@@ -1,5 +1,6 @@
 package dev.satotek.cellscope.ui.screens
 
+import dev.satotek.cellscope.ui.LocalFabClearance
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
@@ -90,7 +91,7 @@ fun SignalScreen(s: Snapshot) {
     val zonesRsrq = listOf(Zone(-15, Palette.poor.copy(alpha = 0.07f)), Zone(-10, Palette.fair.copy(alpha = 0.06f)), Zone(0, Palette.good.copy(alpha = 0.05f)))
     val zonesSinr = listOf(Zone(0, Palette.poor.copy(alpha = 0.07f)), Zone(13, Palette.fair.copy(alpha = 0.06f)), Zone(40, Palette.good.copy(alpha = 0.05f)))
 
-    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(start = 16.dp, top = 16.dp, end = 16.dp, bottom = if (s.sims.size >= 2) 88.dp else 16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(start = 16.dp, top = 16.dp, end = 16.dp, bottom = 16.dp + LocalFabClearance.current), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         if (s.sims.size >= 2) item {
             Column {
                 standbyDdsLabel(s)?.let {

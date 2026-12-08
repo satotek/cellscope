@@ -1,5 +1,6 @@
 package dev.satotek.cellscope.ui.screens
 
+import dev.satotek.cellscope.ui.LocalFabClearance
 import dev.satotek.cellscope.ui.components.nrStatusLabel
 import dev.satotek.cellscope.ui.components.SimSummaries
 import dev.satotek.cellscope.ui.components.MeasurementGrid
@@ -82,7 +83,7 @@ fun OverviewScreen(
     onToggleRecording: () -> Unit = {},
 ) {
     val serving = s.serving
-    LazyColumn(Modifier.fillMaxSize(), contentPadding = androidx.compose.foundation.layout.PaddingValues(start = 16.dp, top = 16.dp, end = 16.dp, bottom = if (s.sims.size >= 2) 88.dp else 16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+    LazyColumn(Modifier.fillMaxSize(), contentPadding = androidx.compose.foundation.layout.PaddingValues(start = 16.dp, top = 16.dp, end = 16.dp, bottom = 16.dp + LocalFabClearance.current), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         item(key = "header") { Header(s, capturing, onEnterPip, onTakeSnapshot, recording, onToggleRecording) }
         if (s.sims.size >= 2) item(key = "sim_summaries") { SimSummaries(s, onSelectSub) }
         item(key = "serving") { ServingCard(serving, s) }

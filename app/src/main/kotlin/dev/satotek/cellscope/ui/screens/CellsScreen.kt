@@ -1,5 +1,6 @@
 package dev.satotek.cellscope.ui.screens
 
+import dev.satotek.cellscope.ui.LocalFabClearance
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Box
 import androidx.compose.material3.FilterChip
@@ -72,7 +73,7 @@ fun CellsScreen(s: Snapshot) {
     }
     val sections = listOf(R.string.cells_connected, R.string.cells_secondary, R.string.cell_neighbour)
     LazyColumn(Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(start = 16.dp, top = 16.dp, end = 16.dp, bottom = if (s.sims.size >= 2) 88.dp else 16.dp),
+        contentPadding = PaddingValues(start = 16.dp, top = 16.dp, end = 16.dp, bottom = 16.dp + LocalFabClearance.current),
         verticalArrangement = Arrangement.spacedBy(10.dp)) {
         item(key = "header") {
             Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {

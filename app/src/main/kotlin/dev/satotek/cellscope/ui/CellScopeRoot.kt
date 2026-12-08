@@ -2,6 +2,12 @@ package dev.satotek.cellscope.ui
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.compositionLocalOf
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.Dp
 import dev.satotek.cellscope.R
 import androidx.compose.ui.res.stringResource
 import androidx.compose.foundation.layout.Column
@@ -72,6 +78,15 @@ private enum class Tab(@param:StringRes val labelRes: Int, val icon: ImageVector
     COMMUNICATION(R.string.tab_communication, Icons.Outlined.Speed),
     MORE(R.string.tab_more, Icons.Outlined.MoreHoriz),
 }
+
+/**
+ * Extra bottom padding a scrolling screen needs so its last item can scroll clear of the floating
+ * SIM selector. Zero whenever the selector is not shown, so screens need not know when it is.
+ */
+val LocalFabClearance = compositionLocalOf { 0.dp }
+
+/** Content wider than this stops growing and centres: past it, cards of numbers only get sparser. */
+private val MaxContentWidth = 840.dp
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
@@ -180,49 +195,59 @@ fun CellScopeRoot(
             }
         },
     ) {
+        val fabShown = state.permissionsGranted && state.sims.size >= 2 &&
+            Tab.entries[tab] in listOf(Tab.OVERVIEW, Tab.CELLS, Tab.SIGNAL)
+        var fabHeightPx by remember { mutableIntStateOf(0) }
+        // The selector's own height (it grows with font scale) plus the scaffold's 16dp FAB margin
+        // and a gap, so the last card stops above it rather than under it.
+        val fabClearance: Dp = if (fabShown) with(LocalDensity.current) { fabHeightPx.toDp() } + 24.dp else 0.dp
         Scaffold(
             containerColor = Palette.bg,
             floatingActionButton = {
-                if (state.permissionsGranted && Tab.entries[tab] in listOf(Tab.OVERVIEW, Tab.CELLS, Tab.SIGNAL)) {
+                if (fabShown) Box(Modifier.onSizeChanged { fabHeightPx = it.height }) {
                     dev.satotek.cellscope.ui.components.SimSelector(state.sims, state.sim?.subId, selectSub)
                 }
             },
             snackbarHost = { SnackbarHost(snackbarHostState) },
         ) { pad ->
             Box(Modifier.fillMaxSize()) {
-                Box(Modifier.fillMaxSize().padding(pad)) {
-                    if (!state.permissionsGranted) {
-                        Column(Modifier.align(Alignment.Center).padding(32.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                            Text(stringResource(R.string.perm_title), style = MaterialTheme.typography.titleLarge, color = Palette.text, textAlign = TextAlign.Center)
-                            Spacer(Modifier.height(12.dp))
-                            Text(
-                                stringResource(R.string.perm_body),
-                                style = MaterialTheme.typography.bodyMedium, color = Palette.textDim, textAlign = TextAlign.Center,
-                            )
-                            Spacer(Modifier.height(20.dp))
-                            if (permanentlyDenied) {
-                                Text(stringResource(R.string.perm_denied_forever), style = MaterialTheme.typography.bodySmall, color = Palette.poor, textAlign = TextAlign.Center)
+                Box(Modifier.fillMaxSize().padding(pad), contentAlignment = Alignment.TopCenter) {
+                    Box(Modifier.widthIn(max = MaxContentWidth).fillMaxSize()) {
+                        if (!state.permissionsGranted) {
+                            Column(Modifier.align(Alignment.Center).padding(32.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                                Text(stringResource(R.string.perm_title), style = MaterialTheme.typography.titleLarge, color = Palette.text, textAlign = TextAlign.Center)
                                 Spacer(Modifier.height(12.dp))
-                                Button(onClick = onOpenSettings, shapes = ButtonDefaults.shapes()) { Text(stringResource(R.string.perm_open_settings)) }
-                            } else {
-                                Button(onClick = onRequestPermissions, shapes = ButtonDefaults.shapes()) { Text(stringResource(R.string.perm_grant)) }
+                                Text(
+                                    stringResource(R.string.perm_body),
+                                    style = MaterialTheme.typography.bodyMedium, color = Palette.textDim, textAlign = TextAlign.Center,
+                                )
+                                Spacer(Modifier.height(20.dp))
+                                if (permanentlyDenied) {
+                                    Text(stringResource(R.string.perm_denied_forever), style = MaterialTheme.typography.bodySmall, color = Palette.poor, textAlign = TextAlign.Center)
+                                    Spacer(Modifier.height(12.dp))
+                                    Button(onClick = onOpenSettings, shapes = ButtonDefaults.shapes()) { Text(stringResource(R.string.perm_open_settings)) }
+                                } else {
+                                    Button(onClick = onRequestPermissions, shapes = ButtonDefaults.shapes()) { Text(stringResource(R.string.perm_grant)) }
+                                }
+                            }
+                        } else CompositionLocalProvider(LocalFabClearance provides fabClearance) {
+                            when (Tab.entries[tab]) {
+                                Tab.OVERVIEW -> OverviewScreen(
+                                    state,
+                                    capturing = snapshotState is SnapshotState.Capturing,
+                                    onShowAllCells = { tab = Tab.CELLS.ordinal },
+                                    onSelectSub = selectSub,
+                                    onEnterPip = onEnterPip,
+                                    onTakeSnapshot = { vm.takeSnapshot() },
+                                    recording = recording,
+                                    onToggleRecording = { vm.toggleRecording() },
+                                )
+                                Tab.CELLS -> CellsScreen(state)
+                                Tab.SIGNAL -> SignalScreen(state)
+                                Tab.COMMUNICATION -> CommunicationScreen(vm, state)
+                                Tab.MORE -> MoreScreen(vm, state, onExit = onExit)
                             }
                         }
-                    } else when (Tab.entries[tab]) {
-                        Tab.OVERVIEW -> OverviewScreen(
-                            state,
-                            capturing = snapshotState is SnapshotState.Capturing,
-                            onShowAllCells = { tab = Tab.CELLS.ordinal },
-                            onSelectSub = selectSub,
-                            onEnterPip = onEnterPip,
-                            onTakeSnapshot = { vm.takeSnapshot() },
-                            recording = recording,
-                            onToggleRecording = { vm.toggleRecording() },
-                        )
-                        Tab.CELLS -> CellsScreen(state)
-                        Tab.SIGNAL -> SignalScreen(state)
-                        Tab.COMMUNICATION -> CommunicationScreen(vm, state)
-                        Tab.MORE -> MoreScreen(vm, state, onExit = onExit)
                     }
                 }
                 snapshotRender?.let { req ->
