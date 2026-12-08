@@ -19,10 +19,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.CellTower
 import androidx.compose.material.icons.outlined.Layers
-import androidx.compose.material3.AssistChip
-import androidx.compose.material3.AssistChipDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.FilterChip
@@ -86,12 +83,13 @@ private val MapWindows = listOf(5, 15, 60)
 fun MapScreen(vm: MainViewModel, s: Snapshot) {
     var minutes by rememberSaveable { mutableIntStateOf(MapWindows.last()) }
     var selectedT by remember { mutableStateOf<Long?>(null) }
-    var showSitesDialog by rememberSaveable { mutableStateOf(false) }
+    var selectedSiteKey by remember { mutableStateOf<String?>(null) }
     var showLayersSheet by rememberSaveable { mutableStateOf(false) }
     var overlayHeight by remember { mutableStateOf(0.dp) }
     val density = LocalDensity.current
 
     val metric by vm.mapTrackMetric.collectAsStateWithLifecycle()
+    val showSites by vm.mapShowSites.collectAsStateWithLifecycle()
     val showEvents by vm.mapShowEvents.collectAsStateWithLifecycle()
 
     val h = s.history
@@ -118,6 +116,14 @@ fun MapScreen(vm: MainViewModel, s: Snapshot) {
         val est = servingSite?.estimate ?: return@remember null
         SiteLocationEstimator.distanceMeters(lat, lon, est.lat, est.lon)
     }
+    val selectedSite = remember(estimated, selectedSiteKey) {
+        selectedSiteKey?.let { key -> estimated.firstOrNull { it.key == key } }
+    }
+    val selectedSiteDistanceM = remember(s.location, selectedSite) {
+        val (lat, lon) = s.location ?: return@remember null
+        val est = selectedSite?.estimate ?: return@remember null
+        SiteLocationEstimator.distanceMeters(lat, lon, est.lat, est.lon)
+    }
 
     val thresholds = LocalSignalThresholds.current
     val isDark = MaterialTheme.colorScheme.background.luminance() < 0.5f
@@ -134,7 +140,11 @@ fun MapScreen(vm: MainViewModel, s: Snapshot) {
 
     Box(Modifier.fillMaxSize()) {
         TrackMap(
-            points, events, selectedT, onSelect = { selectedT = it },
+            points, events, selectedT,
+            onSelect = {
+                selectedSiteKey = null
+                selectedT = it
+            },
             modifier = Modifier.fillMaxSize(),
             resetKey = s.sim?.subId to minutes,
             live = true,
@@ -148,6 +158,12 @@ fun MapScreen(vm: MainViewModel, s: Snapshot) {
             liveHasBearing = s.locationHasBearing,
             servingSite = servingSite,
             servingPosition = s.location,
+            sites = if (showSites) estimated else emptyList(),
+            selectedSiteKey = selectedSiteKey,
+            onSelectSite = { key ->
+                if (key != null) selectedT = null
+                selectedSiteKey = key
+            },
             accuracy = s.location?.let { (lat, lon) -> s.locationAccuracyM?.let { Triple(lat, lon, it) } },
         )
         Column(
@@ -177,22 +193,16 @@ fun MapScreen(vm: MainViewModel, s: Snapshot) {
                             colors = overlayChipColors(),
                         )
                     }
-                    if (estimated.isNotEmpty()) {
-                        AssistChip(
-                            onClick = { showSitesDialog = true },
-                            label = { Text(stringResource(R.string.map_sites, estimated.size)) },
-                            leadingIcon = { Icon(Icons.Outlined.CellTower, null) },
-                            colors = AssistChipDefaults.assistChipColors(
-                                containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
-                            ),
-                        )
-                    }
                 }
                 FilledTonalIconButton(
                     onClick = { showLayersSheet = true },
                     modifier = Modifier.size(38.dp),
                     colors = IconButtonDefaults.filledTonalIconButtonColors(
-                        containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                        containerColor = if (showSites || metric != TrackMetric.RSRP) {
+                            MaterialTheme.colorScheme.secondaryContainer
+                        } else {
+                            MaterialTheme.colorScheme.surfaceContainerHigh
+                        },
                     ),
                 ) {
                     Icon(Icons.Outlined.Layers, stringResource(R.string.map_layers), Modifier.size(20.dp))
@@ -210,26 +220,46 @@ fun MapScreen(vm: MainViewModel, s: Snapshot) {
             }
         }
 
-        // Bottom metric legend pill; sits above the bottom-end attribution and opens the metric sheet on tap.
-        MapMetricLegendBar(
-            metric = metric,
-            legend = legend,
-            onClick = { showLayersSheet = true },
-            modifier = Modifier
-                .align(Alignment.BottomStart)
-                .padding(start = 12.dp, end = 12.dp, bottom = 22.dp),
-        )
+        if (selectedSite != null) {
+            Box(
+                Modifier
+                    .align(Alignment.BottomCenter)
+                    .fillMaxWidth()
+                    .padding(start = 12.dp, end = 12.dp, bottom = 22.dp),
+            ) {
+                SelectedSitePanel(
+                    s = selectedSite,
+                    distanceMeters = selectedSiteDistanceM,
+                    onDismiss = { selectedSiteKey = null },
+                )
+            }
+        } else {
+            // Bottom metric legend pill; sits above the bottom-end attribution and opens the metric sheet on tap.
+            MapMetricLegendBar(
+                metric = metric,
+                legend = legend,
+                onClick = { showLayersSheet = true },
+                modifier = Modifier
+                    .align(Alignment.BottomStart)
+                    .padding(start = 12.dp, end = 12.dp, bottom = 22.dp),
+            )
+        }
     }
 
     selectedT?.let { t ->
         if (h.isNotEmpty()) SampleSheet(h, s.events, t, onDismiss = { selectedT = null }, live = true, liveEdgeMs = windowMs / 30)
     }
-    if (showSitesDialog) SitesMapDialog(sites = estimated, onDismiss = { showSitesDialog = false })
     if (showLayersSheet) {
         MapLayersSheet(
             metric = metric,
+            showSites = showSites,
+            estimatedSiteCount = estimated.size,
             showEvents = showEvents,
             onMetric = vm::setMapTrackMetric,
+            onShowSites = { on ->
+                vm.setMapShowSites(on)
+                if (!on && selectedSiteKey != servingSite?.key) selectedSiteKey = null
+            },
             onShowEvents = vm::setMapShowEvents,
             onDismiss = { showLayersSheet = false },
         )
@@ -312,8 +342,11 @@ private fun MapMetricLegendBar(
 @Composable
 private fun MapLayersSheet(
     metric: TrackMetric,
+    showSites: Boolean,
+    estimatedSiteCount: Int,
     showEvents: Boolean,
     onMetric: (TrackMetric) -> Unit,
+    onShowSites: (Boolean) -> Unit,
     onShowEvents: (Boolean) -> Unit,
     onDismiss: () -> Unit,
 ) {
@@ -369,6 +402,39 @@ private fun MapLayersSheet(
                 color = Palette.textDim,
             )
             Spacer(Modifier.height(8.dp))
+            Row(
+                Modifier
+                    .fillMaxWidth()
+                    .clickable { onShowSites(!showSites) }
+                    .padding(vertical = 6.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Column(Modifier.weight(1f)) {
+                    Text(
+                        stringResource(R.string.map_layer_sites),
+                        style = MaterialTheme.typography.bodyLarge,
+                        color = Palette.text,
+                    )
+                    Text(
+                        if (estimatedSiteCount > 0) stringResource(R.string.map_layer_sites_summary, estimatedSiteCount)
+                        else stringResource(R.string.map_layer_sites_empty),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = Palette.textDim,
+                    )
+                }
+                Spacer(Modifier.width(12.dp))
+                Switch(checked = showSites, onCheckedChange = onShowSites)
+            }
+            if (showSites && estimatedSiteCount > 0) {
+                FlowRow(
+                    modifier = Modifier.padding(bottom = 8.dp),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    Legend(Palette.nr, "5G NR")
+                    Legend(Palette.lte, "LTE")
+                    Legend(Palette.wcdma, "WCDMA")
+                }
+            }
             Row(
                 Modifier
                     .fillMaxWidth()

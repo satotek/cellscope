@@ -324,7 +324,6 @@
     <string name="map_speed">Speed</string>
     <string name="map_accuracy">Accuracy</string>
     <string name="map_site_distance">Site</string>
-    <string name="map_sites">Sites (%1$d)</string>
     <string name="map_layers">Layers &amp; metric</string>
     <string name="map_track_metric">Track colour</string>
     <string name="map_metric_rsrp">RSRP</string>
@@ -338,6 +337,9 @@
     <string name="map_metric_categorical_hint">Each value keeps a stable colour across sessions.</string>
     <string name="map_metric_throughput_hint">Good ≥ 20 Mbps · Fair ≥ 5 Mbps · Poor &lt; 5 Mbps</string>
     <string name="map_layers_section">Layers</string>
+    <string name="map_layer_sites">Estimated sites</string>
+    <string name="map_layer_sites_summary">%1$d estimated sites (markers &amp; confidence circles).</string>
+    <string name="map_layer_sites_empty">Needs at least 5 GPS observations per site to estimate.</string>
     <string name="map_layer_events">Cell changes</string>
     <string name="map_layer_events_summary">Mark handover, band and RAT changes on the track.</string>
     <string name="map_legend_more">+%1$d</string>

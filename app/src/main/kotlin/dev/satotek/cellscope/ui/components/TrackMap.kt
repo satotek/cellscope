@@ -101,11 +101,16 @@ private const val SRC_LIVE_ARROW = "cellscope-live-arrow-src"
 private const val SRC_SELECTED = "cellscope-selected-src"
 private const val SRC_ACCURACY = "cellscope-accuracy-src"
 private const val SRC_SERVING_LINK = "cellscope-serving-link-src"
+private const val SRC_SITE_CIRCLES = "cellscope-site-circles-src"
 private const val SRC_SITE_MARKERS = "cellscope-site-markers-src"
+private const val SRC_SITE_SELECTED = "cellscope-site-selected-src"
 private const val LAYER_ACCURACY_FILL = "cellscope-accuracy-fill"
 private const val LAYER_ACCURACY_LINE = "cellscope-accuracy-line"
+private const val LAYER_SITE_CIRCLES_FILL = "cellscope-site-circles-fill"
+private const val LAYER_SITE_CIRCLES_LINE = "cellscope-site-circles-line"
 private const val LAYER_SERVING_LINK = "cellscope-serving-link-layer"
 private const val LAYER_SITE_MARKERS = "cellscope-site-markers-layer"
+private const val LAYER_SITE_SELECTED = "cellscope-site-selected-layer"
 private const val LAYER_SITE_LABELS = "cellscope-site-labels-layer"
 
 private const val LAYER_TRACK_CASING = "cellscope-track-casing"
@@ -157,6 +162,10 @@ fun TrackMap(
     /** Estimated serving base station and current coordinates for drawing the dashed link line. */
     servingSite: SiteSummary? = null,
     servingPosition: Pair<Double, Double>? = null,
+    /** Estimated sites rendered as confidence circles + markers when the sites layer is enabled. */
+    sites: List<SiteSummary> = emptyList(),
+    selectedSiteKey: String? = null,
+    onSelectSite: ((String?) -> Unit)? = null,
     onExpand: (() -> Unit)? = null,
 ) {
     val context = LocalContext.current
@@ -196,8 +205,12 @@ fun TrackMap(
     val accuracyGeo = remember(accuracy) { accuracyCircle(accuracy) }
     val latestAccuracyGeo = rememberUpdatedState(accuracyGeo)
     val servingLinkGeo = remember(servingPosition, servingSite) { SiteMapGeoJson.servingLink(servingPosition, servingSite) }
-    val visibleSites = remember(servingSite) { SiteMapGeoJson.mergeVisibleSites(emptyList(), servingSite) }
+    val siteCirclesGeo = remember(sites) { SiteMapGeoJson.circles(sites) }
+    val visibleSites = remember(sites, servingSite) { SiteMapGeoJson.mergeVisibleSites(sites, servingSite) }
     val siteMarkersGeo = remember(visibleSites) { SiteMapGeoJson.markers(visibleSites) }
+    val siteSelectedGeo = remember(visibleSites, selectedSiteKey) {
+        SiteMapGeoJson.selectedMarker(visibleSites, selectedSiteKey)
+    }
     val showHeadingArrow = live && TrackGeoJson.shouldShowHeadingArrow(liveSpeedMps, liveHasBearing, liveBearing)
     val liveGeo = remember(points, live, showHeadingArrow) {
         TrackGeoJson.singlePoint(if (live && !showHeadingArrow) points.lastOrNull() else null)
@@ -228,7 +241,12 @@ fun TrackMap(
     val latestLiveArrowGeo = rememberUpdatedState(liveArrowGeo)
     val latestSelectedGeo = rememberUpdatedState(selectedGeo)
     val latestServingLinkGeo = rememberUpdatedState(servingLinkGeo)
+    val latestSiteCirclesGeo = rememberUpdatedState(siteCirclesGeo)
     val latestSiteMarkersGeo = rememberUpdatedState(siteMarkersGeo)
+    val latestSiteSelectedGeo = rememberUpdatedState(siteSelectedGeo)
+    val latestVisibleSites = rememberUpdatedState(visibleSites)
+    val latestSelectedSiteKey = rememberUpdatedState(selectedSiteKey)
+    val latestOnSelectSite = rememberUpdatedState(onSelectSite)
     val latestColours = rememberUpdatedState(TrackColours(noneArgb, accentArgb, casingArgb))
     val latestSiteColours = rememberUpdatedState(siteColours)
 
@@ -313,32 +331,61 @@ fun TrackMap(
                 }
             }
             map.addOnMapClickListener { latLng ->
-                val pts = latestPoints.value
-                if (pts.isEmpty()) return@addOnMapClickListener false
                 val projection = map.projection
-                val visible = projection.visibleRegion.latLngBounds
-                val padLat = (visible.latitudeSpan * 0.1).coerceAtLeast(0.001)
-                val padLon = (visible.longitudeSpan * 0.1).coerceAtLeast(0.001)
-                val minLat = visible.latitudeSouth - padLat
-                val maxLat = visible.latitudeNorth + padLat
-                val minLon = visible.longitudeWest - padLon
-                val maxLon = visible.longitudeEast + padLon
                 val tap = projection.toScreenLocation(latLng)
-                val maxDist = 32f * density
-                var bestIdx = -1
-                var bestDist = Float.MAX_VALUE
-                for (i in pts.indices) {
-                    val p = pts[i]
-                    if (p.lat < minLat || p.lat > maxLat || p.lon < minLon || p.lon > maxLon) continue
-                    val s = projection.toScreenLocation(LatLng(p.lat, p.lon))
-                    val d = hypot(s.x - tap.x, s.y - tap.y)
-                    if (d < bestDist) {
-                        bestDist = d
-                        bestIdx = i
+
+                val siteClickHandler = latestOnSelectSite.value
+                val siteList = latestVisibleSites.value
+                if (siteClickHandler != null && siteList.isNotEmpty()) {
+                    val maxSiteDist = 36f * density
+                    var bestSiteKey: String? = null
+                    var bestSiteDist = Float.MAX_VALUE
+                    for (site in siteList) {
+                        val est = site.estimate ?: continue
+                        val p = projection.toScreenLocation(LatLng(est.lat, est.lon))
+                        val d = hypot(p.x - tap.x, p.y - tap.y)
+                        if (d < bestSiteDist) {
+                            bestSiteDist = d
+                            bestSiteKey = site.key
+                        }
+                    }
+                    if (bestSiteKey != null && bestSiteDist <= maxSiteDist) {
+                        siteClickHandler(bestSiteKey)
+                        return@addOnMapClickListener true
                     }
                 }
-                if (bestIdx >= 0 && bestDist <= maxDist) {
-                    latestOnSelect.value(pts[bestIdx].t)
+
+                val pts = latestPoints.value
+                if (pts.isNotEmpty()) {
+                    val visible = projection.visibleRegion.latLngBounds
+                    val padLat = (visible.latitudeSpan * 0.1).coerceAtLeast(0.001)
+                    val padLon = (visible.longitudeSpan * 0.1).coerceAtLeast(0.001)
+                    val minLat = visible.latitudeSouth - padLat
+                    val maxLat = visible.latitudeNorth + padLat
+                    val minLon = visible.longitudeWest - padLon
+                    val maxLon = visible.longitudeEast + padLon
+                    val maxDist = 32f * density
+                    var bestIdx = -1
+                    var bestDist = Float.MAX_VALUE
+                    for (i in pts.indices) {
+                        val p = pts[i]
+                        if (p.lat < minLat || p.lat > maxLat || p.lon < minLon || p.lon > maxLon) continue
+                        val s = projection.toScreenLocation(LatLng(p.lat, p.lon))
+                        val d = hypot(s.x - tap.x, s.y - tap.y)
+                        if (d < bestDist) {
+                            bestDist = d
+                            bestIdx = i
+                        }
+                    }
+                    if (bestIdx >= 0 && bestDist <= maxDist) {
+                        siteClickHandler?.invoke(null)
+                        latestOnSelect.value(pts[bestIdx].t)
+                        return@addOnMapClickListener true
+                    }
+                }
+
+                if (siteClickHandler != null && latestSelectedSiteKey.value != null) {
+                    siteClickHandler(null)
                     true
                 } else {
                     false
@@ -378,7 +425,9 @@ fun TrackMap(
                 liveArrowGeo = latestLiveArrowGeo.value,
                 selectedGeo = latestSelectedGeo.value,
                 servingLinkGeo = latestServingLinkGeo.value,
+                siteCirclesGeo = latestSiteCirclesGeo.value,
                 siteMarkersGeo = latestSiteMarkersGeo.value,
+                siteSelectedGeo = latestSiteSelectedGeo.value,
                 colours = latestColours.value,
                 siteColours = latestSiteColours.value,
             )
@@ -387,14 +436,28 @@ fun TrackMap(
     }
 
     // Update GeoJSON sources in place as live points, events, or selection change without reloading the style.
-    LaunchedEffect(loadedStyle, trackGeo, eventsGeo, liveGeo, liveArrowGeo, selectedGeo, accuracyGeo, servingLinkGeo, siteMarkersGeo) {
+    LaunchedEffect(
+        loadedStyle,
+        trackGeo,
+        eventsGeo,
+        liveGeo,
+        liveArrowGeo,
+        selectedGeo,
+        accuracyGeo,
+        servingLinkGeo,
+        siteCirclesGeo,
+        siteMarkersGeo,
+        siteSelectedGeo,
+    ) {
         val style = loadedStyle ?: return@LaunchedEffect
         if (!style.isFullyLoaded) return@LaunchedEffect
         style.getSourceAs<GeoJsonSource>(SRC_ACCURACY)?.setGeoJson(accuracyGeo)
+        style.getSourceAs<GeoJsonSource>(SRC_SITE_CIRCLES)?.setGeoJson(siteCirclesGeo)
         style.getSourceAs<GeoJsonSource>(SRC_SERVING_LINK)?.setGeoJson(servingLinkGeo)
         style.getSourceAs<GeoJsonSource>(SRC_TRACK)?.setGeoJson(trackGeo)
         style.getSourceAs<GeoJsonSource>(SRC_EVENTS)?.setGeoJson(eventsGeo)
         style.getSourceAs<GeoJsonSource>(SRC_SITE_MARKERS)?.setGeoJson(siteMarkersGeo)
+        style.getSourceAs<GeoJsonSource>(SRC_SITE_SELECTED)?.setGeoJson(siteSelectedGeo)
         style.getSourceAs<GeoJsonSource>(SRC_LIVE)?.setGeoJson(liveGeo)
         style.getSourceAs<GeoJsonSource>(SRC_LIVE_ARROW)?.setGeoJson(liveArrowGeo)
         style.getSourceAs<GeoJsonSource>(SRC_SELECTED)?.setGeoJson(selectedGeo)
@@ -409,8 +472,11 @@ fun TrackMap(
         style.addImage(IMG_HEADING_ARROW, createHeadingArrowBitmap(colours.accent))
         style.getLayerAs<LineLayer>(LAYER_TRACK_CASING)?.setProperties(PropertyFactory.lineColor(colours.casing))
         style.getLayerAs<LineLayer>(LAYER_TRACK_LINE)?.setProperties(PropertyFactory.lineColor(trackColorExpression(colours)))
+        style.getLayerAs<FillLayer>(LAYER_SITE_CIRCLES_FILL)?.setProperties(PropertyFactory.fillColor(ratColor))
+        style.getLayerAs<LineLayer>(LAYER_SITE_CIRCLES_LINE)?.setProperties(PropertyFactory.lineColor(ratColor))
         style.getLayerAs<LineLayer>(LAYER_SERVING_LINK)?.setProperties(PropertyFactory.lineColor(ratColor))
         style.getLayerAs<CircleLayer>(LAYER_SITE_MARKERS)?.setProperties(PropertyFactory.circleColor(ratColor))
+        style.getLayerAs<CircleLayer>(LAYER_SITE_SELECTED)?.setProperties(PropertyFactory.circleStrokeColor(colours.accent))
         style.getLayerAs<SymbolLayer>(LAYER_SITE_LABELS)?.setProperties(
             PropertyFactory.textColor(siteColours.labelPrimary),
             PropertyFactory.textHaloColor(siteColours.labelHalo),
@@ -531,16 +597,20 @@ private fun installOverlayLayers(
     liveArrowGeo: org.maplibre.geojson.FeatureCollection,
     selectedGeo: org.maplibre.geojson.FeatureCollection,
     servingLinkGeo: org.maplibre.geojson.FeatureCollection,
+    siteCirclesGeo: org.maplibre.geojson.FeatureCollection,
     siteMarkersGeo: org.maplibre.geojson.FeatureCollection,
+    siteSelectedGeo: org.maplibre.geojson.FeatureCollection,
     colours: TrackColours,
     siteColours: SiteMapColours,
 ) {
     style.addImage(IMG_HEADING_ARROW, createHeadingArrowBitmap(colours.accent))
     style.addSource(GeoJsonSource(SRC_ACCURACY, accuracyGeo))
+    style.addSource(GeoJsonSource(SRC_SITE_CIRCLES, siteCirclesGeo))
     style.addSource(GeoJsonSource(SRC_SERVING_LINK, servingLinkGeo))
     style.addSource(GeoJsonSource(SRC_TRACK, trackGeo))
     style.addSource(GeoJsonSource(SRC_EVENTS, eventsGeo))
     style.addSource(GeoJsonSource(SRC_SITE_MARKERS, siteMarkersGeo))
+    style.addSource(GeoJsonSource(SRC_SITE_SELECTED, siteSelectedGeo))
     style.addSource(GeoJsonSource(SRC_LIVE, liveGeo))
     style.addSource(GeoJsonSource(SRC_LIVE_ARROW, liveArrowGeo))
     style.addSource(GeoJsonSource(SRC_SELECTED, selectedGeo))
@@ -559,6 +629,19 @@ private fun installOverlayLayers(
             PropertyFactory.lineColor(colours.accent),
             PropertyFactory.lineOpacity(0.55f),
             PropertyFactory.lineWidth(1.2f),
+        ),
+    )
+    style.addLayer(
+        FillLayer(LAYER_SITE_CIRCLES_FILL, SRC_SITE_CIRCLES).withProperties(
+            PropertyFactory.fillColor(ratColor),
+            PropertyFactory.fillOpacity(0.14f),
+        ),
+    )
+    style.addLayer(
+        LineLayer(LAYER_SITE_CIRCLES_LINE, SRC_SITE_CIRCLES).withProperties(
+            PropertyFactory.lineColor(ratColor),
+            PropertyFactory.lineWidth(1.5f),
+            PropertyFactory.lineOpacity(0.65f),
         ),
     )
     style.addLayer(
@@ -600,6 +683,14 @@ private fun installOverlayLayers(
             PropertyFactory.circleColor(ratColor),
             PropertyFactory.circleStrokeWidth(2.0f),
             PropertyFactory.circleStrokeColor(AndroidColor.WHITE),
+        ),
+    )
+    style.addLayer(
+        CircleLayer(LAYER_SITE_SELECTED, SRC_SITE_SELECTED).withProperties(
+            PropertyFactory.circleRadius(11.0f),
+            PropertyFactory.circleOpacity(0f),
+            PropertyFactory.circleStrokeWidth(3.0f),
+            PropertyFactory.circleStrokeColor(colours.accent),
         ),
     )
     style.addLayer(
