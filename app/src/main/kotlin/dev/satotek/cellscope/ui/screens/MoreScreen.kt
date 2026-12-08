@@ -849,7 +849,7 @@ private fun SelectedMark() =
     Icon(Icons.Filled.CheckCircle, null, Modifier.size(28.dp), tint = MaterialTheme.colorScheme.primary)
 
 /** Sends several files in one share sheet; one file still goes out as a plain single send. */
-private fun shareFiles(context: android.content.Context, files: List<File>, mime: String) {
+internal fun shareFiles(context: android.content.Context, files: List<File>, mime: String) {
     if (files.isEmpty()) return
     val uris = ArrayList(files.map { FileProvider.getUriForFile(context, FILE_AUTHORITY, it) })
     val send = if (uris.size == 1) Intent(Intent.ACTION_SEND).putExtra(Intent.EXTRA_STREAM, uris[0])
