@@ -257,4 +257,14 @@ class MonitorFormatterTest {
         assertEquals(2, MonitorFormatter.signalLevel(-104, t))
         assertEquals(1, MonitorFormatter.signalLevel(-115, t))
     }
+
+    @Test
+    fun metricsCarryRsrpSinrAndBand() {
+        val m = MonitorFormatter.formatMetrics(cell(rat = Rat.LTE, bands = listOf(19), rsrp = -108), labels)
+        assertEquals(listOf("RSRP", "SINR", "Band"), m.map { it.label })
+        assertEquals(-108, m[0].intValue)
+        assertEquals("dBm", m[0].unit)
+        assertEquals("B19", m[2].text)
+        assertTrue(MonitorFormatter.formatMetrics(null, labels).isEmpty())
+    }
 }

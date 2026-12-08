@@ -32,7 +32,14 @@ data class MonitorLabels(
     val good: String,
     val fair: String,
     val poor: String,
+    val band: String = "Band",
 )
+
+/**
+ * One value for Android 17's MetricStyle, which lays out up to three figures where a progress bar
+ * would go, including on the lock screen and always-on display. Either [intValue] or [text] is set.
+ */
+data class MetricSpec(val label: String, val intValue: Int? = null, val text: String? = null, val unit: String? = null)
 
 /** The RAT badge drawn as the notification's large icon, tinted by how good the signal is. */
 data class BadgeSpec(val rat: String, val quality: SignalQuality?)
@@ -63,6 +70,7 @@ data class MonitorNotificationContent(
     val iconSpec: StatusBarIconSpec?,
     /** 1–4 bars for the chip's icon, 0 without a reading; the chip text itself cannot be coloured. */
     val signalLevel: Int,
+    val metrics: List<MetricSpec>,
     val recordingStartedAtMs: Long?,
     val stopAction: StopAction,
     val requestLiveUpdate: Boolean,
@@ -107,6 +115,7 @@ object MonitorFormatter {
             shortCriticalText = shortCriticalText,
             iconSpec = iconSpec,
             signalLevel = signalLevel(cell?.rsrp, thresholds),
+            metrics = formatMetrics(cell, labels),
             recordingStartedAtMs = if (recording) recordingStartedAtMs else null,
             stopAction = stopAction,
             requestLiveUpdate = sessionActive,
@@ -159,6 +168,16 @@ object MonitorFormatter {
             cell.sinr?.let { "SINR ${fmtSigned(it)} dB" },
             rxBps?.takeIf { it > 0 }?.let { "↓ ${String.format(java.util.Locale.US, "%.1f", it / 1_000_000.0)} Mbps" },
         ).joinToString(" · ")
+    }
+
+    /** RSRP, SINR and band: what a glance at the lock screen should answer. */
+    internal fun formatMetrics(cell: CellEntry?, labels: MonitorLabels): List<MetricSpec> {
+        if (cell == null) return emptyList()
+        return listOfNotNull(
+            cell.rsrp?.let { MetricSpec("RSRP", intValue = it, unit = "dBm") },
+            cell.sinr?.let { MetricSpec("SINR", intValue = it, unit = "dB") },
+            primaryBand(cell)?.let { MetricSpec(labels.band, text = it) },
+        )
     }
 
     /** Splits the fair band in half so four bars carry more than the three quality colours do. */

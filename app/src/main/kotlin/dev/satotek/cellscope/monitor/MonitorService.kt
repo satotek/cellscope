@@ -96,6 +96,7 @@ class MonitorService : Service() {
             good = getString(R.string.quality_good),
             fair = getString(R.string.quality_fair),
             poor = getString(R.string.quality_poor),
+            band = getString(R.string.status_bar_band),
         )
         ensureChannel()
         running = true
@@ -448,7 +449,27 @@ class MonitorService : Service() {
             builder.setSmallIcon(R.drawable.ic_stat_hud)
         }
 
-        return builder.build()
+        val built = builder.build()
+        return if (requestPromoted) withMetricStyle(built, content.metrics) else built
+    }
+
+    /**
+     * NotificationCompat has no MetricStyle yet, so on Android 17.1+ the finished notification is
+     * reopened as a platform builder and its progress meter swapped for figures, which read better
+     * on the lock screen and always-on display. Anything unexpected keeps the compat version.
+     */
+    private fun withMetricStyle(notification: Notification, metrics: List<MetricSpec>): Notification {
+        if (metrics.isEmpty() || Build.VERSION.SDK_INT_FULL < Build.VERSION_CODES_FULL.CINNAMON_BUN_1) return notification
+        return runCatching {
+            val style = Notification.MetricStyle().setMetrics(
+                metrics.map { m ->
+                    val value = if (m.intValue != null) Notification.Metric.FixedInt(m.intValue, m.unit)
+                        else Notification.Metric.FixedText(m.text.orEmpty())
+                    Notification.Metric(value, m.label)
+                },
+            )
+            Notification.Builder.recoverBuilder(this, notification).setStyle(style).build()
+        }.getOrDefault(notification)
     }
 
     private fun meterStyle(m: MeterSpec): NotificationCompat.ProgressStyle {
