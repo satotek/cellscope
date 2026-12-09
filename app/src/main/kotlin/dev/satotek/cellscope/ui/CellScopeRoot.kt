@@ -336,7 +336,15 @@ fun CellScopeRoot(
                                             Tab.SIGNAL -> {
                                                 val history by vm.history.collectAsStateWithLifecycle()
                                                 val panels by vm.stackedPanels.collectAsStateWithLifecycle()
-                                                SignalScreen(state, history, panels, vm::setStackedPanels)
+                                                val hintSeen by vm.signalHintSeen.collectAsStateWithLifecycle()
+                                                SignalScreen(
+                                                    state,
+                                                    history,
+                                                    panels,
+                                                    vm::setStackedPanels,
+                                                    showGestureHint = !hintSeen,
+                                                    onGestureLearned = vm::markSignalHintSeen,
+                                                )
                                             }
 
                                             Tab.MAP -> {

@@ -35,6 +35,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.ToggleButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -90,6 +91,8 @@ fun SignalScreen(
     panels: List<String> = DEFAULT_STACKED_PANELS,
     onPanelsChange: (List<String>) -> Unit = {},
     initialCursorT: Long? = null,
+    showGestureHint: Boolean = true,
+    onGestureLearned: () -> Unit = {},
 ) {
     val h = history.samples
     val events = history.events
@@ -106,6 +109,10 @@ fun SignalScreen(
     // Right edge of a panned view; null follows the newest sample. Pinning an absolute time keeps
     // the view still while new samples keep arriving.
     var pinnedEnd by rememberSaveable(s.sim?.subId) { mutableStateOf<Long?>(null) }
+    // The gesture hint pushed the charts down on every visit; once a tap or pan shows the gestures
+    // are known, it is retired for good.
+    val usedGestures = cursorT != null || pinnedEnd != null
+    LaunchedEffect(usedGestures, showGestureHint) { if (usedGestures && showGestureHint) onGestureLearned() }
     val latest = h.lastOrNull()?.t ?: 0L
     val viewEnd = pinnedEnd ?: latest
     val range = pinnedEnd?.let { (it - windowMs)..it }
@@ -233,7 +240,10 @@ fun SignalScreen(
                                 Text(stringResource(R.string.signal_go_live))
                             }
                         }
-                    } ?: Text(stringResource(R.string.signal_pan_hint), fontSize = 11.sp, color = Palette.textDim, modifier = Modifier.padding(top = 4.dp))
+                    }
+                    if (pinnedEnd == null && showGestureHint) {
+                        Text(stringResource(R.string.signal_pan_hint), fontSize = 11.sp, color = Palette.textDim, modifier = Modifier.padding(top = 4.dp))
+                    }
                 }
             }
             item {

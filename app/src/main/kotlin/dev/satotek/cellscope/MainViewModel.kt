@@ -343,6 +343,11 @@ class MainViewModel(private val dependencies: AppDependencies) : ViewModel() {
         settings.stackedPanels.value = panels
     }
 
+    val signalHintSeen: StateFlow<Boolean> = settings.signalHintSeen.flow
+    fun markSignalHintSeen() {
+        settings.signalHintSeen.value = true
+    }
+
     private fun applyRetentionPolicy() {
         val retentionMs = RetentionPolicy.retentionMsForDays(settings.retentionDays.value)
         val capBytes = RetentionPolicy.sizeCapBytesForMb(settings.sizeCapMb.value)
