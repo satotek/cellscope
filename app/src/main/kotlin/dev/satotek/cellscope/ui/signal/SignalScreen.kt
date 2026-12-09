@@ -55,6 +55,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.composed
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.runtime.rememberUpdatedState
@@ -207,28 +209,34 @@ fun SignalScreen(
         }
         item {
             ChartPanel("RSRP", "dBm", last?.rsrp, Palette.rsrp(last?.rsrp), hasNr, last?.nrRsrp, servingColor = servingColor) {
+                val description = stringResource(R.string.signal_chart_description, "RSRP")
                 SignalChart(h, events, listOfNotNull(
                     Series("serving", servingColor) { it.rsrp },
                     if (hasNr) Series("NR SCC", Palette.nr) { it.nrRsrp } else null,
-                ), -140, -60, 20, zonesRsrp, windowMs, heightDp = 140, cursorT = cursor?.t, onTapSample = onTap, range = range, modifier = pan,
+                ), -140, -60, 20, zonesRsrp, windowMs, heightDp = 140, cursorT = cursor?.t, onTapSample = onTap,
+                    range = range, modifier = pan.semantics { contentDescription = description },
                     scrubOnLongPress = true, onScrubbing = onScrub)
             }
         }
         item {
             ChartPanel("RSRQ", "dB", last?.rsrq, Palette.rsrq(last?.rsrq), hasNr, last?.nrRsrq, servingColor = servingColor) {
+                val description = stringResource(R.string.signal_chart_description, "RSRQ")
                 SignalChart(h, events, listOfNotNull(
                     Series("serving", servingColor) { it.rsrq },
                     if (hasNr) Series("NR SCC", Palette.nr) { it.nrRsrq } else null,
-                ), -25, 0, 5, zonesRsrq, windowMs, heightDp = 120, cursorT = cursor?.t, onTapSample = onTap, range = range, modifier = pan,
+                ), -25, 0, 5, zonesRsrq, windowMs, heightDp = 120, cursorT = cursor?.t, onTapSample = onTap,
+                    range = range, modifier = pan.semantics { contentDescription = description },
                     scrubOnLongPress = true, onScrubbing = onScrub)
             }
         }
         item {
             ChartPanel("SINR", "dB", last?.sinr, Palette.sinr(last?.sinr), hasNr, last?.nrSinr, servingColor = servingColor) {
+                val description = stringResource(R.string.signal_chart_description, "SINR")
                 SignalChart(h, events, listOfNotNull(
                     Series("serving", servingColor) { it.sinr },
                     if (hasNr) Series("NR SCC", Palette.nr) { it.nrSinr } else null,
-                ), -10, 30, 10, zonesSinr, windowMs, heightDp = 120, cursorT = cursor?.t, onTapSample = onTap, range = range, modifier = pan,
+                ), -10, 30, 10, zonesSinr, windowMs, heightDp = 120, cursorT = cursor?.t, onTapSample = onTap,
+                    range = range, modifier = pan.semantics { contentDescription = description },
                     scrubOnLongPress = true, onScrubbing = onScrub)
             }
         }
@@ -246,10 +254,12 @@ fun SignalScreen(
                 if (keys.isEmpty()) Text(stringResource(R.string.signal_neighbours_empty),
                     style = MaterialTheme.typography.bodySmall, color = Palette.textDim)
                 Spacer(Modifier.height(6.dp))
+                val description = stringResource(R.string.signal_chart_description, stringResource(R.string.signal_neighbours_short))
                 SignalChart(h, events,
                     listOf(Series("serving", servingColor) { it.rsrp }) + keys.map { k ->
                         Series(k, neighbourColor(k)) { smp -> smp.neighbours.firstOrNull { it.key == k }?.rsrp }
-                    }, -140, -60, 20, zonesRsrp, windowMs, heightDp = 150, pillsFor = 1, cursorT = cursor?.t, onTapSample = onTap, range = range, modifier = pan,
+                    }, -140, -60, 20, zonesRsrp, windowMs, heightDp = 150, pillsFor = 1, cursorT = cursor?.t, onTapSample = onTap,
+                    range = range, modifier = pan.semantics { contentDescription = description },
                     scrubOnLongPress = true, onScrubbing = onScrub)
                 
             }

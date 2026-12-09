@@ -488,6 +488,7 @@
     <string name="signal_scrub_hint">グラフをなぞって時刻を選択 · 過去を選ぶと一時停止</string>
     <string name="signal_paused_hint">グラフをなぞって時刻を選択 · 一時停止中</string>
     <string name="signal_inspect_chart">%1$sグラフ、選択時刻 %2$s</string>
+    <string name="signal_chart_description">%1$sグラフ</string>
     <string name="signal_previous_sample">前の測定</string>
     <string name="signal_details">詳細</string>
     <string name="signal_clear_cursor">カーソルを外す</string>

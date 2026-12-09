@@ -508,6 +508,7 @@
     <string name="signal_scrub_hint">Drag the chart to select a time · Picking the past pauses</string>
     <string name="signal_paused_hint">Drag the chart to select a time · Paused</string>
     <string name="signal_inspect_chart">%1$s chart, selected time %2$s</string>
+    <string name="signal_chart_description">%1$s chart</string>
     <string name="signal_previous_sample">Previous sample</string>
     <string name="signal_details">Details</string>
     <string name="signal_clear_cursor">Clear cursor</string>
