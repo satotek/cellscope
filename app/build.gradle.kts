@@ -88,6 +88,8 @@ android {
         installOptions += "-g"
     }
     testOptions {
+        // Robolectric-based Compose UI tests need the merged resources (strings, themes).
+        unitTests.isIncludeAndroidResources = true
         screenshotTests.create("screenshotTest") {
             engineVersion = libs.versions.screenshotValidation.get()
             targetVariants.add("debug")
@@ -140,6 +142,9 @@ androidComponents {
 dependencies {
     testImplementation("junit:junit:4.13.2")
     testImplementation(libs.kotlinx.coroutines.test)
+    testImplementation(platform(libs.androidx.compose.bom))
+    testImplementation(libs.androidx.compose.ui.test.junit4)
+    testImplementation(libs.robolectric)
     implementation(libs.androidx.core.ktx)
     implementation(libs.androidx.activity.compose)
     implementation(libs.androidx.lifecycle.runtime.compose)
@@ -152,6 +157,7 @@ dependencies {
     implementation(libs.androidx.compose.material3.navigation.suite)
     implementation(libs.androidx.compose.icons.extended)
     debugImplementation(libs.androidx.compose.ui.tooling)
+    debugImplementation(libs.androidx.compose.ui.test.manifest)
     implementation(libs.okhttp)
     implementation(libs.material.color.utilities)
     implementation(libs.maplibre)
