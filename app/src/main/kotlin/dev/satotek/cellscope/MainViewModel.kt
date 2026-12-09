@@ -275,6 +275,11 @@ class MainViewModel(private val dependencies: AppDependencies) : ViewModel() {
         settings.keepScreenOn.value = on
     }
 
+    val homePattern: StateFlow<Boolean> = settings.homePattern.flow
+    fun setHomePattern(on: Boolean) {
+        settings.homePattern.value = on
+    }
+
     val overlayEnabled: StateFlow<Boolean> = settings.overlayEnabled.flow
     fun setOverlayEnabled(on: Boolean) {
         settings.overlayEnabled.value = on

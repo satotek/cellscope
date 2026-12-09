@@ -91,6 +91,8 @@ import java.util.Locale
 fun OverviewScreen(
     s: Snapshot,
     history: HistoryWindow = HistoryWindow.EMPTY,
+    /** The faint drawing behind the serving reading; some find it busy, so it can be turned off. */
+    pattern: Boolean = true,
     capturing: Boolean = false,
     onShowAllCells: () -> Unit = {},
     onSelectSub: (Int) -> Unit = {},
@@ -110,7 +112,7 @@ fun OverviewScreen(
     LazyColumn(Modifier.fillMaxSize(), contentPadding = androidx.compose.foundation.layout.PaddingValues(start = 16.dp, top = 16.dp, end = 16.dp, bottom = 16.dp + LocalFabClearance.current), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         item(key = "header") { Header(s, capturing, onEnterPip, onTakeSnapshot, recording, recordingSince, onToggleRecording, onSaveRecent, nowMillis, updateAvailable, onOpenSettings) }
         if (s.sims.size >= 2) item(key = "sim_summaries") { Box(Modifier.animateItem()) { SimSummaries(s, onSelectSub) } }
-        item(key = "serving") { ServingHero(serving, s, history) }
+        item(key = "serving") { ServingHero(serving, s, history, pattern) }
         item(key = "network") { Box(Modifier.animateItem()) { NetworkChips(s) } }
         if (history.events.isNotEmpty()) item(key = "ticker") { Box(Modifier.animateItem()) { EventTicker(history) } }
         val cc = s.root.physicalChannels

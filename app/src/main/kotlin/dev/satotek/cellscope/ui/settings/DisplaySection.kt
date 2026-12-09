@@ -28,6 +28,7 @@ import androidx.compose.material.icons.outlined.AspectRatio
 import androidx.compose.material.icons.outlined.BrightnessAuto
 import androidx.compose.material.icons.outlined.BrightnessHigh
 import androidx.compose.material.icons.outlined.DarkMode
+import androidx.compose.material.icons.outlined.Grain
 import androidx.compose.material.icons.outlined.Home
 import androidx.compose.material.icons.outlined.Layers
 import androidx.compose.material.icons.outlined.LightMode
@@ -87,6 +88,7 @@ internal fun LazyListScope.displaySection(vm: MainViewModel) {
         val pipAuto by vm.pipAuto.collectAsStateWithLifecycle()
         val overlayOn by vm.overlayEnabled.collectAsStateWithLifecycle()
         val keepScreenOn by vm.keepScreenOn.collectAsStateWithLifecycle()
+        val homePattern by vm.homePattern.collectAsStateWithLifecycle()
         val hudSize by vm.hudSize.collectAsStateWithLifecycle()
         val hudOpacity by vm.hudOpacity.collectAsStateWithLifecycle()
         Column {
@@ -102,6 +104,13 @@ internal fun LazyListScope.displaySection(vm: MainViewModel) {
                 { vm.setPureBlack(it) },
                 subtitle = stringResource(R.string.pure_black_summary),
                 enabled = appearance.mode != "light",
+            )
+            SwitchRow(
+                stringResource(R.string.home_pattern),
+                Icons.Outlined.Grain,
+                homePattern,
+                { vm.setHomePattern(it) },
+                subtitle = stringResource(R.string.home_pattern_summary),
             )
             GroupDivider()
             // Per-app locale (API 33+): setting it recreates the activity, so no state of our own.

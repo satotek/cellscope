@@ -162,6 +162,7 @@ class SettingsStore internal constructor(
     val overlayEnabled = boolPref("overlay", false)
 
     val keepScreenOn = boolPref("keep_screen_on", false)
+    val homePattern = boolPref("home_pattern", true)
 
     val signalHintSeen = boolPref("signal_hint_seen", false)
 

@@ -311,9 +311,11 @@ fun CellScopeRoot(
                                         when (shown) {
                                             Tab.OVERVIEW -> {
                                                 val history by vm.history.collectAsStateWithLifecycle()
+                                                val homePattern by vm.homePattern.collectAsStateWithLifecycle()
                                                 OverviewScreen(
                                                     state,
                                                     history = history,
+                                                    pattern = homePattern,
                                                     capturing = snapshotState is SnapshotState.Capturing,
                                                     onShowAllCells = { tab = Tab.CELLS.ordinal },
                                                     onSelectSub = selectSub,
