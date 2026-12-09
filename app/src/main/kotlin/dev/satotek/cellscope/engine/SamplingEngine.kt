@@ -91,6 +91,9 @@ class SamplingEngine(
     private var lastSimRefresh = 0L
     @Volatile private var lastRtt: Double? = null
 
+    // The NR check compares cell timestamps with "now"; taking it from the injected clock keeps it testable.
+    private fun Snapshot.nrChecked() = withNrConnection(elapsedRealtime() * 1_000_000L)
+
     /** Set once the user touches the selector: their pick then outranks a data-SIM change. */
     private var subPickedByUser = false
 
@@ -198,7 +201,7 @@ class SamplingEngine(
 
     private fun bindRepoFlows() {
         val r = repo
-        repoJobs += scope.launch { r.cells.collect { cells -> _state.update { it.copy(cells = cells).withNrConnection() } } }
+        repoJobs += scope.launch { r.cells.collect { cells -> _state.update { it.copy(cells = cells).nrChecked() } } }
         repoJobs += scope.launch {
             r.network.collect { n ->
                 _state.update {
@@ -210,14 +213,14 @@ class SamplingEngine(
                         imsRegistered = n.imsRegistered ?: previous.imsRegistered,
                         imsTransport = n.imsTransport ?: previous.imsTransport,
                         nrAnchorPci = if (sameRadio) previous.nrAnchorPci else n.nrAnchorPci,
-                    )).withNrConnection()
+                    )).nrChecked()
                 }
             }
         }
         repoJobs += scope.launch {
             r.physicalChannels.collect { pcc ->
                 if (r.physicalChannelCallbackActive) _state.update {
-                    it.copy(root = it.root.copy(physicalChannels = pcc, physicalChannelsSource = "callback", physicalChannelsReadAt = elapsedRealtime()), privilege = PrivilegeLevel.PRIV_APP).withNrConnection()
+                    it.copy(root = it.root.copy(physicalChannels = pcc, physicalChannelsSource = "callback", physicalChannelsReadAt = elapsedRealtime()), privilege = PrivilegeLevel.PRIV_APP).nrChecked()
                 }
             }
         }
@@ -360,7 +363,7 @@ class SamplingEngine(
             historyStore.addRecord(sim.subId, passiveRecord, passiveSample)
         }
         _history.value = historyStore.window(sub)
-        _state.update { it.copy(lastUpdate = now, updateCount = it.updateCount + 1).withNrConnection() }
+        _state.update { it.copy(lastUpdate = now, updateCount = it.updateCount + 1).nrChecked() }
         if (visits != null) visitSamples.trySend(_state.value)
     }
 
@@ -398,7 +401,7 @@ class SamplingEngine(
                 it.copy(privilege = if (it.privilege == PrivilegeLevel.ROOT) PrivilegeLevel.NORMAL else it.privilege,
                     root = if (repo.physicalChannelCallbackActive) it.root else it.root.copy(
                         physicalChannels = emptyList(), physicalChannelsSource = "", physicalChannelsReadAt = 0L),
-                ).withNrConnection()
+                ).nrChecked()
             }
             return
         }
@@ -431,7 +434,7 @@ class SamplingEngine(
                                 nrAnchorPci = log?.anchorNrPci ?: it.network.nrAnchorPci,
                             ),
                             privilege = if (it.privilege == PrivilegeLevel.PRIV_APP) it.privilege else PrivilegeLevel.ROOT,
-                        ).withNrConnection()
+                        ).nrChecked()
                     }
                 }.onFailure { e -> _state.update { it.copy(root = it.root.copy(lastError = e.message)) } }
                 n++

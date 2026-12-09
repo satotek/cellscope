@@ -83,11 +83,6 @@ android {
         compose = true
         buildConfig = true
     }
-    testOptions {
-        // The engine calls SystemClock indirectly through model helpers; local unit tests need
-        // defaults there instead of the android.jar stubs that throw.
-        unitTests.isReturnDefaultValues = true
-    }
     // installDebug/installRelease grant the runtime permissions up front, as `adb install -g` did.
     installation {
         installOptions += "-g"
