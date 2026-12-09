@@ -66,6 +66,8 @@ import dev.satotek.cellscope.data.model.SignalThresholds
 import dev.satotek.cellscope.ui.components.SignalChart
 import dev.satotek.cellscope.ui.components.Series
 import dev.satotek.cellscope.ui.components.Zone
+import dev.satotek.cellscope.ui.components.fmtMbps
+import dev.satotek.cellscope.ui.components.fmtMs
 
 /**
  * The speed test with its result history. It lives under More: it is run now and then, while the
@@ -281,6 +283,3 @@ private fun SpeedBlock(
 private fun fmtSpeed(mbps: Double): String =
     if (mbps >= 10) String.format(Locale.US, "%.1f", mbps) else String.format(Locale.US, "%.1f", mbps)
 
-
-private fun fmtMs(v: Double?): String = v?.let { String.format(Locale.US, "%.0f", it) } ?: "—"
-private fun fmtMbps(b: Long?): String = b?.let { String.format(Locale.US, "%.1f", it / 1_000_000.0) } ?: "—"

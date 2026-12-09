@@ -59,6 +59,9 @@ import dev.satotek.cellscope.ui.theme.LocalSignalThresholds
 import dev.satotek.cellscope.ui.theme.Mono
 import dev.satotek.cellscope.ui.theme.Palette
 import java.util.Locale
+import dev.satotek.cellscope.ui.components.fmtMbps
+import dev.satotek.cellscope.ui.components.fmtMs
+import dev.satotek.cellscope.ui.components.fmtSpan
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
@@ -77,7 +80,7 @@ fun StatsScreen(s: Snapshot) {
                     Column(Modifier.weight(1f)) {
                         Text(stringResource(R.string.tab_stats), style = MaterialTheme.typography.headlineMedium, color = Palette.text)
                         Text(
-                            "${agg.sampleCount} samples · ${fmtDur(agg.caTotal)}",
+                            "${agg.sampleCount} samples · ${fmtSpan(agg.caTotal)}",
                             style = MaterialTheme.typography.bodySmall, color = Palette.textDim,
                         )
                     }
@@ -131,7 +134,7 @@ private fun BandSharePanel(agg: StatsAgg) {
                 Spacer(Modifier.width(10.dp))
                 Text(b.label, fontFamily = Mono, fontWeight = FontWeight.Bold, style = MaterialTheme.typography.bodyMedium, color = colors[i], modifier = Modifier.width(64.dp))
                 Text(b.rat.label, style = MaterialTheme.typography.bodySmall, color = Palette.textDim, modifier = Modifier.weight(1f))
-                Text(fmtDur(b.ms), fontFamily = Mono, style = MaterialTheme.typography.bodySmall, color = Palette.textDim)
+                Text(fmtSpan(b.ms), fontFamily = Mono, style = MaterialTheme.typography.bodySmall, color = Palette.textDim)
                 Spacer(Modifier.width(14.dp))
                 Text(pct(b.ms, agg.bandTotal), fontFamily = Mono, fontWeight = FontWeight.SemiBold, style = MaterialTheme.typography.bodyMedium, color = Palette.text, modifier = Modifier.width(44.dp), textAlign = TextAlign.End)
             }
@@ -317,15 +320,5 @@ private fun StackedBar(fractions: List<Float>, colors: List<Color>) {
     }
 }
 
-private fun fmtDur(ms: Long): String {
-    val s = ms / 1000
-    return if (s >= 3600) String.format(Locale.US, "%dh %02dm", s / 3600, s % 3600 / 60)
-    else if (s >= 60) String.format(Locale.US, "%dm %02ds", s / 60, s % 60)
-    else "${s}s"
-}
-
 private fun pct(part: Long, total: Long): String =
     if (total <= 0L) "—" else String.format(Locale.US, "%.0f%%", part * 100.0 / total)
-
-private fun fmtMbps(v: Double?): String = v?.let { String.format(Locale.US, "%.1f", it / 1_000_000.0) } ?: "—"
-private fun fmtMs(v: Double?): String = v?.let { String.format(Locale.US, "%.0f", it) } ?: "—"

@@ -61,6 +61,9 @@ import java.util.Date
 import java.util.Locale
 import kotlin.math.abs
 import kotlin.math.hypot
+import dev.satotek.cellscope.ui.components.fmtMbps
+import dev.satotek.cellscope.ui.components.fmtMs
+import dev.satotek.cellscope.ui.components.fmtSpan
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
@@ -312,12 +315,3 @@ private fun ReplayBody(data: ReplayData, fileName: String) {
     }
 }
 
-private fun fmtMs(v: Double?): String = v?.let { String.format(Locale.US, "%.0f", it) } ?: "—"
-private fun fmtMbps(b: Long?): String = b?.let { String.format(Locale.US, "%.1f", it / 1_000_000.0) } ?: "—"
-
-private fun fmtSpan(ms: Long): String {
-    val sec = ms / 1000
-    return if (sec >= 3600) String.format(Locale.US, "%dh %02dm", sec / 3600, sec % 3600 / 60)
-    else if (sec >= 60) String.format(Locale.US, "%dm %02ds", sec / 60, sec % 60)
-    else "${sec}s"
-}

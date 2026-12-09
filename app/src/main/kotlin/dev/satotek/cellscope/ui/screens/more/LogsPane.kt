@@ -74,6 +74,7 @@ import dev.satotek.cellscope.ui.components.ExportSessionDialog
 import dev.satotek.cellscope.ui.components.Panel
 import dev.satotek.cellscope.ui.components.SaveRecentDialog
 import dev.satotek.cellscope.ui.components.Tag
+import dev.satotek.cellscope.ui.components.fmtDuration
 import dev.satotek.cellscope.ui.components.savedRangeMessage
 import dev.satotek.cellscope.ui.theme.Mono
 import dev.satotek.cellscope.ui.theme.Palette
@@ -472,15 +473,6 @@ private fun formatSessionRange(
         "${fmtHms.format(startDate)} – ${fmtHms.format(endDate)}"
     } else {
         "${fmtMdHm.format(startDate)} – ${fmtMdHm.format(endDate)}"
-    }
-}
-
-private fun fmtDuration(ms: Long): String {
-    val sec = (ms / 1000L).coerceAtLeast(0L)
-    return when {
-        sec >= 3600 -> String.format(Locale.US, "%dh %02dm", sec / 3600, (sec % 3600) / 60)
-        sec >= 60 -> String.format(Locale.US, "%dm %02ds", sec / 60, sec % 60)
-        else -> "${sec}s"
     }
 }
 

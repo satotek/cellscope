@@ -99,6 +99,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.util.Locale
+import dev.satotek.cellscope.ui.components.fmtDuration
 
 /** Short live windows backed by in-memory history. */
 private val MapWindows = listOf(5, 15, 60)
@@ -794,7 +795,7 @@ private fun MapSessionPickerSheet(
                                     }
                                     Spacer(Modifier.height(2.dp))
                                     Text(
-                                        "${formatSessionDuration(session.durationMs())} · ${pluralStringResource(R.plurals.session_samples_count, session.sampleCount, session.sampleCount)}",
+                                        "${fmtDuration(session.durationMs())} · ${pluralStringResource(R.plurals.session_samples_count, session.sampleCount, session.sampleCount)}",
                                         fontFamily = Mono,
                                         style = MaterialTheme.typography.bodySmall,
                                         color = Palette.textDim,
@@ -810,15 +811,6 @@ private fun MapSessionPickerSheet(
                 }
             }
         }
-    }
-}
-
-private fun formatSessionDuration(ms: Long): String {
-    val sec = (ms / 1000L).coerceAtLeast(0L)
-    return when {
-        sec >= 3600L -> String.format(Locale.US, "%dh %02dm", sec / 3600L, (sec % 3600L) / 60L)
-        sec >= 60L -> String.format(Locale.US, "%dm %02ds", sec / 60L, sec % 60L)
-        else -> "${sec}s"
     }
 }
 

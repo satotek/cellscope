@@ -17,6 +17,7 @@ import dev.satotek.cellscope.data.model.SignalSample
 import dev.satotek.cellscope.ui.components.Series
 import dev.satotek.cellscope.ui.theme.Mono
 import dev.satotek.cellscope.ui.theme.Palette
+import dev.satotek.cellscope.ui.components.fmtMbps
 
 /**
  * Everything one chartable metric needs in the inspector sheet and the full-screen stack: what it
@@ -48,8 +49,6 @@ internal fun neighbourColor(key: String): Color {
     val colors = listOf(Palette.wcdma, Color(0xFFB39DFF), Color(0xFFFF8AD8), Color(0xFF6EE7F0), Color(0xFFFFA36E), Color(0xFFC7F464))
     return colors[Math.floorMod(key.hashCode(), colors.size)]
 }
-
-private fun fmtMbps(b: Long?): String = b?.let { String.format(java.util.Locale.US, "%.1f", it / 1_000_000.0) } ?: "—"
 
 /** The neighbours heard most often in [visible], strongest presence first. */
 internal fun topNeighbours(visible: List<SignalSample>, limit: Int): List<String> {
