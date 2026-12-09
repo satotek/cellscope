@@ -109,9 +109,10 @@
     <string name="session_export_gpx">GPX 軌跡</string>
     <string name="gps">GPS</string>
     <string name="gps_always">常時</string>
+    <string name="gps_moving">移動中のみ</string>
     <string name="gps_off">オフ</string>
     <string name="gps_summary">ログ・軌跡・スナップショットに付ける位置情報です。</string>
-    <string name="gps_p1">動作中は 2 秒おきに GPS で測位します。オフにすると測位を止め、ログやスナップショットに座標を入れません。</string>
+    <string name="gps_p1">動作中は 2 秒おきに GPS で測位します。「移動中のみ」では、同じ場所に約 3 分とどまるか測位できない状態が続くと GPS を止め、動きセンサーか新しい接続セルで移動を検知すると再開します。止めている間のサンプルには最後の測位位置を使います。オフにすると測位を止め、ログやスナップショットに座標を入れません。</string>
     <string name="gps_p2">GPS をオフにしても、Android の仕様上セル ID や PCI の取得には位置情報の権限が必要です。</string>
     <string name="snapshot_include_location">地図と座標を含める</string>
     <string name="snapshot_include_location_summary">スナップショット画像と JSON に地図と位置情報を入れます。</string>

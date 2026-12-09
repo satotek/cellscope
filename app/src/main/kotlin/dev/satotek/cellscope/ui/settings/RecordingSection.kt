@@ -46,6 +46,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.core.app.NotificationManagerCompat
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import dev.satotek.cellscope.GpsMode
 import dev.satotek.cellscope.MainViewModel
 import dev.satotek.cellscope.R
 import dev.satotek.cellscope.data.storage.RetentionPolicy
@@ -73,7 +74,7 @@ internal fun LazyListScope.recordSection(
     onConfirm: (String) -> Unit,
 ) {
     item {
-        val gpsEnabled by vm.gpsEnabled.collectAsStateWithLifecycle()
+        val gpsMode by vm.gpsMode.collectAsStateWithLifecycle()
         val snapshotIncludeLocation by vm.snapshotIncludeLocation.collectAsStateWithLifecycle()
         val snapshotSaveGallery by vm.snapshotSaveGallery.collectAsStateWithLifecycle()
         val snapshotIncludeDetails by vm.snapshotIncludeDetails.collectAsStateWithLifecycle()
@@ -191,9 +192,13 @@ internal fun LazyListScope.recordSection(
                 trailing = { InfoButton(stringResource(R.string.gps), stringResource(R.string.gps_p1), stringResource(R.string.gps_p2)) },
             )
             ChoiceChips(
-                listOf(true to stringResource(R.string.gps_always), false to stringResource(R.string.gps_off)),
-                gpsEnabled,
-                { vm.setGpsEnabled(it) },
+                listOf(
+                    GpsMode.MOVING to stringResource(R.string.gps_moving),
+                    GpsMode.ALWAYS to stringResource(R.string.gps_always),
+                    GpsMode.OFF to stringResource(R.string.gps_off),
+                ),
+                gpsMode,
+                { vm.setGpsMode(it) },
             )
             GroupDivider()
             SettingHeading(stringResource(R.string.group_monitoring), Icons.Outlined.NotificationsActive)

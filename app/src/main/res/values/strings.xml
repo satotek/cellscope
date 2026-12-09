@@ -119,9 +119,10 @@
     <string name="session_export_gpx">GPX track</string>
     <string name="gps">GPS</string>
     <string name="gps_always">Always</string>
+    <string name="gps_moving">While moving</string>
     <string name="gps_off">Off</string>
     <string name="gps_summary">Location fixes for logs, tracks and snapshots.</string>
-    <string name="gps_p1">Requests GPS fixes every 2 seconds while running. Turn off to stop GPS updates; logs and snapshots will omit coordinates.</string>
+    <string name="gps_p1">Requests GPS fixes every 2 seconds while running. While moving pauses GPS after about 3 minutes in one place (or without a fix) and resumes it when the motion sensor or a new serving cell shows you are on the move; samples keep the last fix meanwhile. Off stops GPS updates; logs and snapshots will omit coordinates.</string>
     <string name="gps_p2">Android still requires the Location permission to read cell IDs and PCIs even when GPS is off.</string>
     <string name="snapshot_include_location">Include map and coordinates</string>
     <string name="snapshot_include_location_summary">Adds the map and location to snapshot images and JSON.</string>

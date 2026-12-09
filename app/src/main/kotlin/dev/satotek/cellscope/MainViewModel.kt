@@ -623,6 +623,15 @@ class MainViewModel(private val dependencies: AppDependencies) : ViewModel() {
         settings.gpsEnabled.value = on
     }
 
+    // Two prefs rather than one enum so the existing on/off pref keeps its meaning for upgrades.
+    val gpsMode: StateFlow<GpsMode> = combine(settings.gpsEnabled.flow, settings.gpsPauseWhenStill.flow, ::gpsModeOf)
+        .stateIn(viewModelScope, SharingStarted.Eagerly, gpsModeOf(settings.gpsEnabled.value, settings.gpsPauseWhenStill.value))
+
+    fun setGpsMode(mode: GpsMode) {
+        if (mode != GpsMode.OFF) settings.gpsPauseWhenStill.value = mode == GpsMode.MOVING
+        settings.gpsEnabled.value = mode != GpsMode.OFF
+    }
+
     private val _recordingFlow = MutableStateFlow(false)
     val recordingFlow: StateFlow<Boolean> = _recordingFlow
     private val _recordingStartedAtMs = MutableStateFlow<Long?>(null)
@@ -830,3 +839,11 @@ data class SessionExportResult(
     val files: List<File>,
     val gpsPoints: Int = 0,
 )
+
+enum class GpsMode { MOVING, ALWAYS, OFF }
+
+private fun gpsModeOf(enabled: Boolean, pauseWhenStill: Boolean) = when {
+    !enabled -> GpsMode.OFF
+    pauseWhenStill -> GpsMode.MOVING
+    else -> GpsMode.ALWAYS
+}
