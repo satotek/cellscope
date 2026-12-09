@@ -17,11 +17,17 @@ data class QualityShare(val poorMs: Long, val fairMs: Long, val goodMs: Long) {
 }
 data class NeighbourShare(val label: String, val avgRsrp: Double?, val ms: Long)
 
+/**
+ * Consecutive changes that bounce between the same two cells, newest first. [latest] is the most
+ * recent change; [count] is 1 for an ordinary change.
+ */
+data class EventRun(val latest: CellEvent, val count: Int, val since: Long)
+
 data class StatsAgg(
     val bands: List<BandShare>,
     val bandTotal: Long,
     val kindCounts: Map<CellEventKind, Int>,
-    val recent: List<CellEvent>,
+    val recent: List<EventRun>,
     val rsrp: List<DistBin>,
     val sinr: List<DistBin>,
     val caLte: LongArray, // 1CC, 2CC, 3CC, 4CC+
@@ -173,7 +179,7 @@ object StatsAggregator {
             bands = bands,
             bandTotal = bandTotal,
             kindCounts = visEvents.groupingBy { it.kind }.eachCount(),
-            recent = visEvents.asReversed().take(10),
+            recent = pingPongRuns(visEvents.asReversed()).take(10),
             rsrp = List(RSRP_BINS) { i -> DistBin(binMid(i, -140, -44, 10), rsrp[i]) },
             sinr = List(SINR_BINS) { i -> DistBin(binMid(i, -10, 30, 5), sinr[i]) },
             caLte = caLte,
@@ -268,3 +274,26 @@ private fun percentiles(values: List<Pair<Double, Long>>): Percentiles? {
     val p90 = StatsAggregator.weightedPercentile(values, 0.90) ?: return null
     return Percentiles(p10, med, p90)
 }
+
+/**
+ * Folds a newest-first event list into runs. A phone sitting between two cells can flip dozens of
+ * times in a few minutes; listed one per row, that buried every other change in the window.
+ */
+internal fun pingPongRuns(newestFirst: List<CellEvent>): List<EventRun> {
+    val runs = ArrayList<EventRun>()
+    var previous: CellEvent? = null
+    for (e in newestFirst) {
+        val p = previous
+        val last = runs.lastOrNull()
+        // Walking back in time, each older change must be the newer one reversed.
+        if (p != null && last != null && e.to.cellKey() == p.from.cellKey() && e.from.cellKey() == p.to.cellKey()) {
+            runs[runs.lastIndex] = last.copy(count = last.count + 1, since = e.t)
+        } else {
+            runs += EventRun(e, 1, e.t)
+        }
+        previous = e
+    }
+    return runs
+}
+
+private fun SignalSample.cellKey() = Triple(rat, band, pci)

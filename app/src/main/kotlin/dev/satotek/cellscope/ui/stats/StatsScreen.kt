@@ -39,6 +39,7 @@ import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -76,16 +77,12 @@ fun StatsScreen(history: HistoryWindow) {
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         item {
             Column {
-                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                    Column(Modifier.weight(1f)) {
-                        Text(stringResource(R.string.tab_stats), style = MaterialTheme.typography.headlineMedium, color = Palette.text)
-                        Text(
-                            "${agg.sampleCount} samples · ${durationText(agg.caTotal)}",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = Palette.textDim,
-                        )
-                    }
-                }
+                // The sub-screen's top bar already names the page.
+                Text(
+                    pluralStringResource(R.plurals.session_samples_count, agg.sampleCount, agg.sampleCount) + " · " + durationText(agg.caTotal),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = Palette.textDim,
+                )
                 Spacer(Modifier.height(10.dp))
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(ButtonGroupDefaults.ConnectedSpaceBetween)) {
                     ChartWindows.minutes.forEachIndexed { i, m ->
@@ -173,7 +170,7 @@ private fun CellChangesPanel(agg: StatsAgg) {
             Spacer(Modifier.height(8.dp))
             HorizontalDivider(color = Palette.outline)
             Spacer(Modifier.height(4.dp))
-            agg.recent.forEach { EventRow(it) }
+            agg.recent.forEach { EventRow(it.latest, count = it.count) }
         }
     }
 }

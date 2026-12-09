@@ -129,8 +129,9 @@ fun fmt(v: Long?): String = v?.toString() ?: "—"
 fun fmtMhz(v: Double?): String = v?.let { String.format(Locale.US, "%.1f", it) } ?: "—"
 fun fmtBw(khz: Int?): String = khz?.let { if (it % 1000 == 0) "${it / 1000} MHz" else "${it / 1000.0} MHz" } ?: "—"
 
+/** [count] above one marks a run bouncing between the same two cells, shown with ⇄ and the flip count. */
 @Composable
-fun EventRow(e: CellEvent) {
+fun EventRow(e: CellEvent, count: Int = 1) {
     val fmtT = SimpleDateFormat("HH:mm:ss", Locale.US)
     Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
         Text(fmtT.format(Date(e.t)), fontFamily = Mono, style = MaterialTheme.typography.bodySmall, color = Palette.textDim)
@@ -145,9 +146,13 @@ fun EventRow(e: CellEvent) {
         )
         Spacer(Modifier.width(8.dp))
         Text("${e.from.band} PCI ${fmt(e.from.pci)}", fontFamily = Mono, style = MaterialTheme.typography.bodySmall, color = Palette.rat(e.from.rat))
-        Text("  →  ", fontFamily = Mono, style = MaterialTheme.typography.bodySmall, color = Palette.textDim)
+        Text(if (count > 1) "  ⇄  " else "  →  ", fontFamily = Mono, style = MaterialTheme.typography.bodySmall, color = Palette.textDim)
         Text("${e.to.band} PCI ${fmt(e.to.pci)}", fontFamily = Mono, style = MaterialTheme.typography.bodySmall, color = Palette.rat(e.to.rat), fontWeight = FontWeight.SemiBold)
         Spacer(Modifier.weight(1f))
-        Text("${fmt(e.from.rsrp)}→${fmt(e.to.rsrp)}", fontFamily = Mono, fontSize = 11.sp, color = Palette.textDim)
+        if (count > 1) {
+            Tag("×$count", Palette.poor)
+        } else {
+            Text("${fmt(e.from.rsrp)}→${fmt(e.to.rsrp)}", fontFamily = Mono, fontSize = 11.sp, color = Palette.textDim)
+        }
     }
 }
