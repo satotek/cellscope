@@ -117,7 +117,7 @@ object Ndt7Client {
 
     private data class Endpoints(val download: String, val upload: String, val label: String)
 
-    private fun speedError(e: Exception): Pair<SpeedErrorKind, String?> = when (e) {
+    internal fun speedError(e: Exception): Pair<SpeedErrorKind, String?> = when (e) {
         is UnknownHostException -> SpeedErrorKind.DNS to null
         is java.net.SocketTimeoutException -> SpeedErrorKind.TIMEOUT to null
         is java.net.ConnectException -> SpeedErrorKind.CONNECT to null
@@ -291,7 +291,7 @@ object Ndt7Client {
         }
     }
 
-    private fun parseTcp(text: String, minRtt: AtomicReference<Double?>, serverBytes: AtomicLong) {
+    internal fun parseTcp(text: String, minRtt: AtomicReference<Double?>, serverBytes: AtomicLong) {
         val _ = runCatching {
             val o = JSONObject(text)
             val tcp = o.optJSONObject("TCPInfo") ?: return
@@ -311,7 +311,7 @@ object Ndt7Client {
         }
     }
 
-    private fun mbps(bytes: Long, ms: Long): Double {
+    internal fun mbps(bytes: Long, ms: Long): Double {
         if (ms <= 0L || bytes <= 0L) return 0.0
         return bytes * 8.0 / ms / 1_000.0
     }
