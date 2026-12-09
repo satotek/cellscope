@@ -2,6 +2,12 @@ package dev.satotek.cellscope.ui.components
 
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalHapticFeedback
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.launch
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.runtime.rememberUpdatedState
@@ -58,6 +64,7 @@ fun SignalChart(
     scrubEnabled: Boolean = false,
     onScrubbing: (Boolean) -> Unit = {},
     timeLabels: Boolean = true,      // off for charts stacked over one that already labels the shared axis
+    scrubOnLongPress: Boolean = false, // tap selects and a long press then drag scrubs, leaving plain drags to a parent pan
 ) {
     val tm = rememberTextMeasurer()
     val grid = Palette.outline; val dim = Palette.textDim; val hoColor = Palette.wcdma
@@ -69,8 +76,13 @@ fun SignalChart(
     val cursorColor = Palette.accent
     val selectSample = rememberUpdatedState(onTapSample)
     val scrubbing = rememberUpdatedState(onScrubbing)
-    val tapMod = if (onTapSample == null) Modifier else Modifier.pointerInput(samples, windowMs, range, scrubEnabled) {
+    val haptic = LocalHapticFeedback.current
+    // Read through state rather than keyed on: a live history changes every second, and restarting
+    // the gesture detector on each sample would cut a scrub short under the finger.
+    val geometry = rememberUpdatedState(Triple(samples, windowMs, range))
+    val tapMod = if (onTapSample == null) Modifier else Modifier.pointerInput(scrubEnabled, scrubOnLongPress) {
         fun select(x: Float) {
+            val (samples, windowMs, range) = geometry.value
             val now = samples.lastOrNull()?.t ?: return
             val leftPad = 34.dp.toPx(); val rightPad = chartRightPad(pillsFor, series.size).toPx()
             val w = (size.width - leftPad - rightPad).coerceAtLeast(1f)
@@ -94,6 +106,23 @@ fun SignalChart(
                     } while (event.changes.any { it.pressed })
                 } finally {
                     scrubbing.value(false)
+                }
+            }
+        } else if (scrubOnLongPress) {
+            // Undispatched so both detectors are listening before the first down is delivered; a
+            // plain launch starts them after it and the first tap on a fresh chart is lost.
+            coroutineScope {
+                launch(start = CoroutineStart.UNDISPATCHED) { detectTapGestures { select(it.x) } }
+                launch(start = CoroutineStart.UNDISPATCHED) {
+                    detectDragGesturesAfterLongPress(
+                        onDragStart = {
+                            haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                            scrubbing.value(true)
+                            select(it.x)
+                        },
+                        onDragEnd = { scrubbing.value(false) },
+                        onDragCancel = { scrubbing.value(false) },
+                    ) { change, _ -> change.consume(); select(change.position.x) }
                 }
             }
         } else {

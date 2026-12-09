@@ -102,9 +102,10 @@ fun SpeedTestPane(vm: MainViewModel, s: Snapshot) {
 fun ThroughputChartPanel(
     h: List<SignalSample>, events: List<CellEvent>, windowMs: Long,
     range: LongRange? = null, cursorT: Long? = null, onTapSample: ((SignalSample) -> Unit)? = null, chartModifier: Modifier = Modifier,
+    at: SignalSample? = null, scrubOnLongPress: Boolean = false, onScrubbing: (Boolean) -> Unit = {},
 ) {
     val vis = visibleSamples(h, windowMs, range)
-    val last = vis.lastOrNull() ?: h.lastOrNull()
+    val last = at ?: vis.lastOrNull() ?: h.lastOrNull()
     val maxMbps = (vis.maxOfOrNull { maxOf(it.rxBps ?: 0, it.txBps ?: 0) } ?: 0L) / 1_000_000.0
     val top = listOf(5, 10, 20, 50, 100, 200, 500, 1000, 2000).firstOrNull { it > maxMbps } ?: 4000
     ChartPanel(stringResource(R.string.stats_throughput), "Mbps", last?.rxBps?.let { (it / 1_000_000).toInt() }, Palette.text, false, null, subtitle = "▼ ${fmtMbps(last?.rxBps)}  ▲ ${fmtMbps(last?.txBps)} Mbps") {
@@ -112,7 +113,8 @@ fun ThroughputChartPanel(
             Series("rx", Palette.nr) { it.rxBps?.let { b -> (b / 100_000).toInt() } },
             Series("tx", Palette.wcdma) { it.txBps?.let { b -> (b / 100_000).toInt() } },
         ), 0, top * 10, top * 10 / 5, emptyList(), windowMs, heightDp = 140, yFormat = { (it / 10).toString() },
-            cursorT = cursorT, onTapSample = onTapSample, range = range, modifier = chartModifier)
+            cursorT = cursorT, onTapSample = onTapSample, range = range, modifier = chartModifier,
+            scrubOnLongPress = scrubOnLongPress, onScrubbing = onScrubbing)
     }
 }
 
@@ -120,6 +122,7 @@ fun ThroughputChartPanel(
 fun RttChartPanel(
     h: List<SignalSample>, events: List<CellEvent>, windowMs: Long,
     range: LongRange? = null, cursorT: Long? = null, onTapSample: ((SignalSample) -> Unit)? = null, chartModifier: Modifier = Modifier,
+    at: SignalSample? = null, scrubOnLongPress: Boolean = false, onScrubbing: (Boolean) -> Unit = {},
 ) {
     val vis = visibleSamples(h, windowMs, range)
     val rtts = vis.mapNotNull { it.rttMs }
@@ -127,7 +130,7 @@ fun RttChartPanel(
     val st = PingStats(rtts.size, rtts.count { it < 0 }, ok.minOrNull(), ok.average().takeIf { ok.isNotEmpty() }, ok.maxOrNull(),
         jitter = if (ok.size > 1) ok.zipWithNext { a, b -> kotlin.math.abs(a - b) }.average() else null)
     val top = listOf(50, 100, 200, 500, 1000, 2000).firstOrNull { it > (st.max ?: 0.0) } ?: 5000
-    val lastRtt = (vis.lastOrNull() ?: h.lastOrNull())?.rttMs
+    val lastRtt = (at ?: vis.lastOrNull() ?: h.lastOrNull())?.rttMs
     Panel {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
@@ -141,7 +144,8 @@ fun RttChartPanel(
         Spacer(Modifier.height(6.dp))
         SignalChart(h, events, listOf(Series("rtt", Palette.nr) { it.rttMs?.takeIf { r -> r >= 0 }?.toInt() }),
             0, top, top / 5, listOf(Zone(SignalThresholds.RTT_GOOD_MS, Palette.good.copy(alpha = 0.05f)), Zone(SignalThresholds.RTT_FAIR_MS, Palette.fair.copy(alpha = 0.06f)), Zone(top, Palette.poor.copy(alpha = 0.07f))), windowMs, heightDp = 140,
-            cursorT = cursorT, onTapSample = onTapSample, range = range, modifier = chartModifier)
+            cursorT = cursorT, onTapSample = onTapSample, range = range, modifier = chartModifier,
+            scrubOnLongPress = scrubOnLongPress, onScrubbing = onScrubbing)
     }
 }
 

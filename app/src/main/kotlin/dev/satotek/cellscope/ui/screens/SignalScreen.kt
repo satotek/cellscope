@@ -1,5 +1,17 @@
 package dev.satotek.cellscope.ui.screens
 
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.Surface
+import androidx.compose.ui.platform.LocalConfiguration
 import dev.satotek.cellscope.ui.LocalFabClearance
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -66,11 +78,13 @@ import dev.satotek.cellscope.ui.components.ChartWindows
 fun SignalScreen(s: Snapshot) {
     val h = s.history
     var minutes by rememberSaveable { mutableIntStateOf(ChartWindows.DEFAULT_MINUTES) }
-    // Tapped sample → inspector sheet. Kept as a time so it survives new samples arriving.
-    var selectedT by remember { mutableStateOf<Long?>(null) }
-    var selectedMetric by remember { mutableStateOf("RSRP") }
+    // One cursor shared by every chart on the tab: the charts already stack on a common time axis,
+    // so a tap reads all of them at that moment instead of opening a sheet that redraws one of
+    // them over the rest. Kept as a time so it survives new samples arriving.
+    var cursorT by rememberSaveable { mutableStateOf<Long?>(null) }
+    var detailsOpen by rememberSaveable { mutableStateOf(false) }
+    val scrubbing = remember { mutableStateOf(false) }
     var eventsExpanded by rememberSaveable { mutableStateOf(false) }
-    val onTap: (SignalSample) -> Unit = { selectedT = it.t }
     val windowMs = minutes * 60_000L
     // Right edge of a panned view; null follows the newest sample. Pinning an absolute time keeps
     // the view still while new samples keep arriving.
@@ -79,12 +93,32 @@ fun SignalScreen(s: Snapshot) {
     val viewEnd = pinnedEnd ?: latest
     val range = pinnedEnd?.let { (it - windowMs)..it }
     val vis = h.filter { it.t in (viewEnd - windowMs)..viewEnd }
-    val pan = Modifier.timePan(h, windowMs, pinnedEnd, onPan = { pinnedEnd = it }, onZoom = { step ->
+    val cursor = cursorT?.let { t -> h.minByOrNull { abs(it.t - t) } }
+    // Placing the cursor holds the view still, as pausing did in the sheet: a live window would
+    // carry the chosen moment off the left edge while it is being read.
+    fun place(t: Long) {
+        val end = pinnedEnd ?: latest
+        pinnedEnd = when {
+            t < end - windowMs -> (t + windowMs / 2).coerceAtMost(latest)
+            t > end -> t.coerceAtMost(latest)
+            else -> end
+        }
+        cursorT = t
+    }
+    val onTap: (SignalSample) -> Unit = { place(it.t) }
+    val onScrub: (Boolean) -> Unit = { scrubbing.value = it }
+    fun step(by: Int) {
+        val i = h.indexOfFirst { it.t == cursor?.t }.takeIf { it >= 0 } ?: return
+        h.getOrNull(i + by)?.let { place(it.t) }
+    }
+    fun clearCursor() { cursorT = null; detailsOpen = false; pinnedEnd = null }
+    val pan = Modifier.timePan(h, windowMs, pinnedEnd, blocked = { scrubbing.value }, onPan = { pinnedEnd = it }, onZoom = { step ->
         val i = ChartWindows.minutes.indexOf(minutes) + step
         if (i in ChartWindows.minutes.indices) minutes = ChartWindows.minutes[i]
     })
-    // The headline numbers belong to the right edge of what is on screen, which is not "now" once panned.
-    val last = vis.lastOrNull() ?: h.lastOrNull()
+    // The headline numbers belong to the cursor, or else to the right edge of what is on screen,
+    // which is not "now" once panned.
+    val last = cursor ?: vis.lastOrNull() ?: h.lastOrNull()
     val hasNr = vis.any { it.nrRsrp != null }
     val servingColor = Palette.rat(last?.rat ?: Rat.LTE)
 
@@ -93,7 +127,10 @@ fun SignalScreen(s: Snapshot) {
     val zonesRsrq = listOf(Zone(thresholds.rsrqFair, Palette.poor.copy(alpha = 0.07f)), Zone(thresholds.rsrqGood, Palette.fair.copy(alpha = 0.06f)), Zone(0, Palette.good.copy(alpha = 0.05f)))
     val zonesSinr = listOf(Zone(thresholds.sinrFair, Palette.poor.copy(alpha = 0.07f)), Zone(thresholds.sinrGood, Palette.fair.copy(alpha = 0.06f)), Zone(40, Palette.good.copy(alpha = 0.05f)))
 
-    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(start = 16.dp, top = 16.dp, end = 16.dp, bottom = 16.dp + LocalFabClearance.current), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+    Box(Modifier.fillMaxSize()) {
+    LazyColumn(Modifier.fillMaxSize(), userScrollEnabled = !scrubbing.value,
+        contentPadding = PaddingValues(start = 16.dp, top = 16.dp, end = 16.dp, bottom = 16.dp + LocalFabClearance.current + if (cursor != null) CURSOR_BAR_SPACE else 0.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp)) {
         if (s.sims.size >= 2) item {
             Column {
                 standbyDdsLabel(s)?.let {
@@ -133,7 +170,7 @@ fun SignalScreen(s: Snapshot) {
                     Row(Modifier.fillMaxWidth().padding(top = 6.dp), verticalAlignment = Alignment.CenterVertically) {
                         Text(stringResource(R.string.signal_viewing, fmt.format(java.util.Date(end - windowMs)), fmt.format(java.util.Date(end))),
                             fontFamily = Mono, style = MaterialTheme.typography.bodySmall, color = Palette.accent, modifier = Modifier.weight(1f))
-                        TextButton(onClick = { pinnedEnd = null }, contentPadding = ButtonDefaults.ExtraSmallContentPadding) {
+                        TextButton(onClick = { clearCursor() }, contentPadding = ButtonDefaults.ExtraSmallContentPadding) {
                             Text(stringResource(R.string.signal_go_live))
                         }
                     }
@@ -156,7 +193,8 @@ fun SignalScreen(s: Snapshot) {
                 SignalChart(h, s.events, listOfNotNull(
                     Series("serving", servingColor) { it.rsrp },
                     if (hasNr) Series("NR SCC", Palette.nr) { it.nrRsrp } else null,
-                ), -140, -60, 20, zonesRsrp, windowMs, heightDp = 140, cursorT = selectedT, onTapSample = { selectedMetric = "RSRP"; onTap(it) }, range = range, modifier = pan)
+                ), -140, -60, 20, zonesRsrp, windowMs, heightDp = 140, cursorT = cursor?.t, onTapSample = onTap, range = range, modifier = pan,
+                    scrubOnLongPress = true, onScrubbing = onScrub)
             }
         }
         item {
@@ -164,7 +202,8 @@ fun SignalScreen(s: Snapshot) {
                 SignalChart(h, s.events, listOfNotNull(
                     Series("serving", servingColor) { it.rsrq },
                     if (hasNr) Series("NR SCC", Palette.nr) { it.nrRsrq } else null,
-                ), -25, 0, 5, zonesRsrq, windowMs, heightDp = 120, cursorT = selectedT, onTapSample = { selectedMetric = "RSRQ"; onTap(it) }, range = range, modifier = pan)
+                ), -25, 0, 5, zonesRsrq, windowMs, heightDp = 120, cursorT = cursor?.t, onTapSample = onTap, range = range, modifier = pan,
+                    scrubOnLongPress = true, onScrubbing = onScrub)
             }
         }
         item {
@@ -172,7 +211,8 @@ fun SignalScreen(s: Snapshot) {
                 SignalChart(h, s.events, listOfNotNull(
                     Series("serving", servingColor) { it.sinr },
                     if (hasNr) Series("NR SCC", Palette.nr) { it.nrSinr } else null,
-                ), -10, 30, 10, zonesSinr, windowMs, heightDp = 120, cursorT = selectedT, onTapSample = { selectedMetric = "SINR"; onTap(it) }, range = range, modifier = pan)
+                ), -10, 30, 10, zonesSinr, windowMs, heightDp = 120, cursorT = cursor?.t, onTapSample = onTap, range = range, modifier = pan,
+                    scrubOnLongPress = true, onScrubbing = onScrub)
             }
         }
         item {
@@ -197,21 +237,22 @@ fun SignalScreen(s: Snapshot) {
                 SignalChart(h, s.events,
                     listOf(Series("serving", servingColor) { it.rsrp }) + keys.map { k ->
                         Series(k, neighbourColor(k)) { smp -> smp.neighbours.firstOrNull { it.key == k }?.rsrp }
-                    }, -140, -60, 20, zonesRsrp, windowMs, heightDp = 150, pillsFor = 1, cursorT = selectedT, onTapSample = onTap, range = range, modifier = pan)
+                    }, -140, -60, 20, zonesRsrp, windowMs, heightDp = 150, pillsFor = 1, cursorT = cursor?.t, onTapSample = onTap, range = range, modifier = pan,
+                    scrubOnLongPress = true, onScrubbing = onScrub)
                 
             }
         }
         // Moved here from the old Traffic tab: they are time series like the radio charts and
         // read best against the same window.
-        item { ThroughputChartPanel(h, s.events, windowMs, range, selectedT, onTap, pan) }
-        item { RttChartPanel(h, s.events, windowMs, range, selectedT, onTap, pan) }
+        item { ThroughputChartPanel(h, s.events, windowMs, range, cursor?.t, onTap, pan, at = cursor, scrubOnLongPress = true, onScrubbing = onScrub) }
+        item { RttChartPanel(h, s.events, windowMs, range, cursor?.t, onTap, pan, at = cursor, scrubOnLongPress = true, onScrubbing = onScrub) }
         item {
             // The same window as the charts above, so the map and the curves describe one stretch of time.
             val track = remember(vis) { Track.points(vis) }
             val following = pinnedEnd == null
             if (track.size >= 2) {
                 TrackPanel(stringResource(R.string.signal_map), track, s.events.filter { it.t >= (vis.firstOrNull()?.t ?: 0L) },
-                    selectedT, onSelect = { selectedT = it }, resetKey = s.sim?.subId to minutes, live = following)
+                    cursor?.t, onSelect = { place(it) }, resetKey = s.sim?.subId to minutes, live = following)
             } else Panel {
                 Text(stringResource(R.string.signal_map), style = MaterialTheme.typography.labelSmall, color = Palette.textDim)
                 Text(stringResource(R.string.signal_map_empty), style = MaterialTheme.typography.bodySmall, color = Palette.textDim)
@@ -229,12 +270,48 @@ fun SignalScreen(s: Snapshot) {
         }
         if (s.events.isEmpty()) item { Text("—", fontFamily = Mono, color = Palette.textDim) }
         items(shown, key = { "${it.t}:${it.to.rat}:${it.to.band}:${it.to.pci}" }) { event ->
-            TextButton(onClick = { selectedT = event.t }, contentPadding = PaddingValues(0.dp), modifier = Modifier.animateItem().fillMaxWidth()) {
+            TextButton(onClick = { place(event.t) }, contentPadding = PaddingValues(0.dp), modifier = Modifier.animateItem().fillMaxWidth()) {
                 EventRow(event)
             }
         }
     }
-    selectedT?.let { t -> if (h.isNotEmpty()) SampleSheet(h, s.events, t, onDismiss = { selectedT = null }, initialMetric = selectedMetric, live = true, liveEdgeMs = windowMs / 30) }
+    cursor?.let { smp ->
+        CursorBar(smp, onStep = ::step, onDetails = { detailsOpen = true }, onClose = ::clearCursor,
+            modifier = Modifier.align(Alignment.BottomCenter).padding(start = 16.dp, end = 16.dp, bottom = 12.dp + LocalFabClearance.current))
+        if (detailsOpen) SampleDetailsSheet(smp, s.events, onStep = ::step, onDismiss = { detailsOpen = false })
+    }
+    }
+}
+
+private val CURSOR_BAR_SPACE = 72.dp
+
+/**
+ * Where the cursor is and what can be done with it, kept on screen while the charts scroll under
+ * it: step a sample either way, open its numbers, or let go and follow the live edge again.
+ */
+@Composable
+private fun CursorBar(smp: SignalSample, onStep: (Int) -> Unit, onDetails: () -> Unit, onClose: () -> Unit, modifier: Modifier) {
+    val time = java.text.SimpleDateFormat("HH:mm:ss", LocalConfiguration.current.locales[0]).format(java.util.Date(smp.t))
+    Surface(modifier.widthIn(max = 560.dp).fillMaxWidth(), shape = RoundedCornerShape(20.dp), color = Palette.surfaceHi,
+        border = BorderStroke(1.dp, Palette.outline), shadowElevation = 8.dp) {
+        Row(Modifier.padding(start = 16.dp, end = 4.dp, top = 4.dp, bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text(time, fontFamily = Mono, style = MaterialTheme.typography.titleMedium, color = Palette.text)
+                Text("${smp.rat.label} · ${smp.band} · PCI ${smp.pci ?: "—"}", style = MaterialTheme.typography.labelSmall,
+                    color = Palette.textDim, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
+            IconButton(onClick = { onStep(-1) }) {
+                Icon(Icons.AutoMirrored.Filled.KeyboardArrowLeft, stringResource(R.string.signal_previous_sample), tint = Palette.text)
+            }
+            IconButton(onClick = { onStep(1) }) {
+                Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, stringResource(R.string.signal_next_sample), tint = Palette.text)
+            }
+            TextButton(onClick = onDetails) { Text(stringResource(R.string.signal_details)) }
+            IconButton(onClick = onClose) {
+                Icon(Icons.Filled.Close, stringResource(R.string.signal_clear_cursor), tint = Palette.textDim)
+            }
+        }
+    }
 }
 
 /**
@@ -243,6 +320,7 @@ fun SignalScreen(s: Snapshot) {
  */
 private fun Modifier.timePan(
     samples: List<SignalSample>, windowMs: Long, pinnedEnd: Long?,
+    blocked: () -> Boolean,
     onPan: (Long?) -> Unit, onZoom: (Int) -> Unit,
 ): Modifier = composed {
     val current = rememberUpdatedState(Triple(samples, windowMs, pinnedEnd))
@@ -257,6 +335,8 @@ private fun Modifier.timePan(
                 val event = awaitPointerEvent(PointerEventPass.Initial)
                 val pressed = event.changes.filter { it.pressed }
                 if (pressed.isEmpty()) break
+                // A long press has turned this gesture into a scrub, which the chart handles.
+                if (blocked() && !dragging) break
                 if (pressed.size >= 2) {
                     val span = (pressed[0].position - pressed[1].position).getDistance()
                     if (!pinching) { pinching = true; startSpan = span }

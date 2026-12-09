@@ -1,5 +1,8 @@
 package dev.satotek.cellscope.ui.screens
 
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import dev.satotek.cellscope.ui.components.ChartWindows
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -155,45 +158,81 @@ fun SampleSheet(samples: List<SignalSample>, events: List<CellEvent>, initialT: 
             chart(false)
             Spacer(Modifier.height(8.dp))
             Column(Modifier.weight(1f, fill = pinned).verticalScroll(rememberScrollState())) {
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                Metric("RSRP", fmt(smp.rsrp), "dBm", Palette.rsrp(smp.rsrp), big = true)
-                Metric("RSRQ", fmt(smp.rsrq), "dB", Palette.rsrq(smp.rsrq), big = true)
-                Metric("SINR", fmt(smp.sinr), "dB", Palette.sinr(smp.sinr), big = true)
-                Metric("RTT", smp.rttMs?.let { if (it < 0) "LOST" else it.toInt().toString() } ?: "—", "ms", big = true)
+                SampleDetails(smp, inspectedEvents)
             }
-            if (smp.nrRsrp != null) {
-                Spacer(Modifier.height(10.dp))
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                    Metric("NR SCC", "PCI ${fmt(smp.nrPci)}", color = Palette.nr)
-                    Metric("SS-RSRP", fmt(smp.nrRsrp), "dBm", Palette.rsrp(smp.nrRsrp))
-                    Metric("SS-RSRQ", fmt(smp.nrRsrq), "dB", Palette.rsrq(smp.nrRsrq))
-                    Metric("SS-SINR", fmt(smp.nrSinr), "dB", Palette.sinr(smp.nrSinr))
-                }
-            }
+        }
+    }
+}
+
+/**
+ * What one sample holds beyond the charted lines: every metric, the cell changes around it and the
+ * neighbours it heard. Shared by the inspector sheet and the Signal tab's cursor details.
+ */
+@Composable
+internal fun SampleDetails(smp: SignalSample, inspectedEvents: List<CellEvent>) {
+    Column(Modifier.fillMaxWidth()) {
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+            Metric("RSRP", fmt(smp.rsrp), "dBm", Palette.rsrp(smp.rsrp), big = true)
+            Metric("RSRQ", fmt(smp.rsrq), "dB", Palette.rsrq(smp.rsrq), big = true)
+            Metric("SINR", fmt(smp.sinr), "dB", Palette.sinr(smp.sinr), big = true)
+            Metric("RTT", smp.rttMs?.let { if (it < 0) "LOST" else it.toInt().toString() } ?: "—", "ms", big = true)
+        }
+        if (smp.nrRsrp != null) {
             Spacer(Modifier.height(10.dp))
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                Metric("▼", fmtMbps(smp.rxBps), "Mbps", Palette.nr); Metric("▲", fmtMbps(smp.txBps), "Mbps", Palette.wcdma)
-                Metric("CC", ccShort(smp.ccLte, smp.ccNr)); Metric(stringResource(R.string.signal_neighbours_short), smp.neighbours.size.toString())
+                Metric("NR SCC", "PCI ${fmt(smp.nrPci)}", color = Palette.nr)
+                Metric("SS-RSRP", fmt(smp.nrRsrp), "dBm", Palette.rsrp(smp.nrRsrp))
+                Metric("SS-RSRQ", fmt(smp.nrRsrq), "dB", Palette.rsrq(smp.nrRsrq))
+                Metric("SS-SINR", fmt(smp.nrSinr), "dB", Palette.sinr(smp.nrSinr))
             }
-            val near = inspectedEvents.filter { kotlin.math.abs(it.t - smp.t) <= 30_000 }
-            if (near.isNotEmpty()) {
-                Spacer(Modifier.height(12.dp)); HorizontalDivider(color = Palette.outline); Spacer(Modifier.height(6.dp))
-                Text(stringResource(R.string.signal_changes_near), style = MaterialTheme.typography.labelSmall, color = Palette.textDim)
-                near.forEach { EventRow(it) }
-            }
-            if (smp.neighbours.isNotEmpty()) {
-                Spacer(Modifier.height(12.dp)); HorizontalDivider(color = Palette.outline); Spacer(Modifier.height(6.dp))
-                Text(stringResource(R.string.signal_neighbours_short), style = MaterialTheme.typography.labelSmall, color = Palette.textDim)
-                smp.neighbours.sortedByDescending { it.rsrp ?: -999 }.forEach { nb ->
-                    Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                        RatChip(nb.rat, nb.rat.name, filled = false); Spacer(Modifier.width(8.dp))
-                        Text("${nb.band} PCI ${fmt(nb.pci)}", fontFamily = Mono, fontSize = 13.sp, color = Palette.rat(nb.rat), modifier = Modifier.width(120.dp))
-                        LevelBar(nb.rsrp, -140, -44, Palette.rsrp(nb.rsrp), Modifier.weight(1f)); Spacer(Modifier.width(8.dp))
-                        Text("${fmt(nb.rsrp)} · ${fmt(nb.rsrq)} · ${fmt(nb.sinr)}", fontFamily = Mono, style = MaterialTheme.typography.bodySmall, color = Palette.text)
-                    }
+        }
+        Spacer(Modifier.height(10.dp))
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+            Metric("▼", fmtMbps(smp.rxBps), "Mbps", Palette.nr); Metric("▲", fmtMbps(smp.txBps), "Mbps", Palette.wcdma)
+            Metric("CC", ccShort(smp.ccLte, smp.ccNr)); Metric(stringResource(R.string.signal_neighbours_short), smp.neighbours.size.toString())
+        }
+        val near = inspectedEvents.filter { kotlin.math.abs(it.t - smp.t) <= 30_000 }
+        if (near.isNotEmpty()) {
+            Spacer(Modifier.height(12.dp)); HorizontalDivider(color = Palette.outline); Spacer(Modifier.height(6.dp))
+            Text(stringResource(R.string.signal_changes_near), style = MaterialTheme.typography.labelSmall, color = Palette.textDim)
+            near.forEach { EventRow(it) }
+        }
+        if (smp.neighbours.isNotEmpty()) {
+            Spacer(Modifier.height(12.dp)); HorizontalDivider(color = Palette.outline); Spacer(Modifier.height(6.dp))
+            Text(stringResource(R.string.signal_neighbours_short), style = MaterialTheme.typography.labelSmall, color = Palette.textDim)
+            smp.neighbours.sortedByDescending { it.rsrp ?: -999 }.forEach { nb ->
+                Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                    RatChip(nb.rat, nb.rat.name, filled = false); Spacer(Modifier.width(8.dp))
+                    Text("${nb.band} PCI ${fmt(nb.pci)}", fontFamily = Mono, fontSize = 13.sp, color = Palette.rat(nb.rat), modifier = Modifier.width(120.dp))
+                    LevelBar(nb.rsrp, -140, -44, Palette.rsrp(nb.rsrp), Modifier.weight(1f)); Spacer(Modifier.width(8.dp))
+                    Text("${fmt(nb.rsrp)} · ${fmt(nb.rsrq)} · ${fmt(nb.sinr)}", fontFamily = Mono, style = MaterialTheme.typography.bodySmall, color = Palette.text)
                 }
             }
+        }
+    }
+}
+
+/** The Signal tab's cursor details: its charts already show the lines, so this holds only the numbers. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+internal fun SampleDetailsSheet(smp: SignalSample, events: List<CellEvent>, onStep: (Int) -> Unit, onDismiss: () -> Unit) {
+    val time = java.text.SimpleDateFormat("HH:mm:ss", androidx.compose.ui.platform.LocalConfiguration.current.locales[0]).format(java.util.Date(smp.t))
+    ModalBottomSheet(onDismissRequest = onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
+        Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp).padding(bottom = 16.dp)) {
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text(time, style = MaterialTheme.typography.titleLarge, fontFamily = Mono, color = Palette.text)
+                    Text("${smp.rat.label} · ${smp.band} · PCI ${smp.pci ?: "—"}", style = MaterialTheme.typography.bodySmall, color = Palette.textDim)
+                }
+                androidx.compose.material3.IconButton(onClick = { onStep(-1) }) {
+                    androidx.compose.material3.Icon(Icons.AutoMirrored.Filled.KeyboardArrowLeft, stringResource(R.string.signal_previous_sample))
+                }
+                androidx.compose.material3.IconButton(onClick = { onStep(1) }) {
+                    androidx.compose.material3.Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, stringResource(R.string.signal_next_sample))
+                }
             }
+            Spacer(Modifier.height(12.dp))
+            SampleDetails(smp, events)
         }
     }
 }

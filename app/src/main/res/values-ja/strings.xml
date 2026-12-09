@@ -489,6 +489,8 @@
     <string name="signal_paused_hint">グラフをなぞって時刻を選択 · 一時停止中</string>
     <string name="signal_inspect_chart">%1$sグラフ、選択時刻 %2$s</string>
     <string name="signal_previous_sample">前の測定</string>
+    <string name="signal_details">詳細</string>
+    <string name="signal_clear_cursor">カーソルを外す</string>
     <string name="signal_next_sample">次の測定</string>
     <string name="update_title">アップデート</string>
     <string name="update_check">更新を確認</string>
@@ -538,7 +540,7 @@
     <string name="signal_map">直近の軌跡 · RSRP</string>
     <string name="signal_map_empty">位置情報が得られると、ここに直近の軌跡が出ます。</string>
     <string name="signal_viewing">%1$s–%2$s を表示中</string>
-    <string name="signal_pan_hint">グラフを横になぞると過去へ、ピンチで表示幅を変更</string>
+    <string name="signal_pan_hint">タップでその時刻の値を表示 · 長押ししてなぞると時刻を移動 · 横スワイプで過去へ · ピンチで表示幅を変更</string>
 
     <string name="notif_channel_monitor">監視とHUD</string>
     <string name="notif_channel_monitor_desc">バックグラウンド計測・ログ記録・HUD表示中のライブ通知です。</string>

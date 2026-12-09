@@ -509,6 +509,8 @@
     <string name="signal_paused_hint">Drag the chart to select a time · Paused</string>
     <string name="signal_inspect_chart">%1$s chart, selected time %2$s</string>
     <string name="signal_previous_sample">Previous sample</string>
+    <string name="signal_details">Details</string>
+    <string name="signal_clear_cursor">Clear cursor</string>
     <string name="signal_next_sample">Next sample</string>
     <string name="update_title">Updates</string>
     <string name="update_check">Check for updates</string>
@@ -558,7 +560,7 @@
     <string name="signal_map">Recent track · RSRP</string>
     <string name="signal_map_empty">The recent track appears here once a location fix arrives.</string>
     <string name="signal_viewing">Showing %1$s–%2$s</string>
-    <string name="signal_pan_hint">Swipe a chart sideways to go back in time; pinch to change the span</string>
+    <string name="signal_pan_hint">Tap a chart to read every graph at that moment · long-press and slide to scrub · swipe sideways to go back · pinch to change the span</string>
 
     <!-- foreground monitoring notification -->
     <string name="notif_channel_monitor">Monitoring &amp; HUD</string>
