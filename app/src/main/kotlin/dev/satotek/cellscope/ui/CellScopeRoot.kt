@@ -58,6 +58,7 @@ import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -82,7 +83,10 @@ import androidx.window.core.layout.WindowSizeClass
 import dev.satotek.cellscope.MainViewModel
 import dev.satotek.cellscope.R
 import dev.satotek.cellscope.SnapshotState
+import dev.satotek.cellscope.data.map.SiteMapGeoJson
 import dev.satotek.cellscope.data.snapshot.SnapshotWriter
+import dev.satotek.cellscope.data.storage.LastFix
+import dev.satotek.cellscope.data.visits.SiteSummaries
 import dev.satotek.cellscope.ui.cells.CellsScreen
 import dev.satotek.cellscope.ui.components.NavBall
 import dev.satotek.cellscope.ui.components.NavBallClearance
@@ -94,6 +98,8 @@ import dev.satotek.cellscope.ui.components.savedRangeMessage
 import dev.satotek.cellscope.ui.hud.PipHud
 import dev.satotek.cellscope.ui.map.MapScreen
 import dev.satotek.cellscope.ui.more.MoreScreen
+import dev.satotek.cellscope.ui.overview.HomeCard
+import dev.satotek.cellscope.ui.overview.HomeLayout
 import dev.satotek.cellscope.ui.overview.OverviewScreen
 import dev.satotek.cellscope.ui.signal.SignalScreen
 import dev.satotek.cellscope.ui.snapshot.SnapshotCaptureHost
@@ -325,10 +331,35 @@ fun CellScopeRoot(
                                             Tab.OVERVIEW -> {
                                                 val history by vm.history.collectAsStateWithLifecycle()
                                                 val homePattern by vm.homePattern.collectAsStateWithLifecycle()
+                                                val homeCards by vm.homeCards.collectAsStateWithLifecycle()
+                                                val layout = remember(homeCards) { HomeLayout.parse(homeCards) }
+                                                val siteShown = layout.any { it.card == HomeCard.SITE && it.visible }
+                                                val visitedCells by vm.visitedCells.collectAsStateWithLifecycle()
+                                                val visitedSites by vm.visitedSites.collectAsStateWithLifecycle()
+                                                val gnbBits by vm.gnbBits.collectAsStateWithLifecycle()
+                                                // Only worked out while the compass is on Home; the join walks every visited cell.
+                                                val servingSite = remember(siteShown, state.serving, visitedCells, visitedSites, gnbBits) {
+                                                    if (!siteShown) {
+                                                        null
+                                                    } else {
+                                                        SiteMapGeoJson.findServingSite(
+                                                            state.serving,
+                                                            SiteSummaries.build(visitedCells, visitedSites, gnbBits).filter { it.estimate != null },
+                                                        )
+                                                    }
+                                                }
+                                                // Indoors GPS may never fix; the last recorded fix still points the needle, flagged as old.
+                                                val lastFix by produceState<LastFix?>(null, siteShown && servingSite != null && state.location == null) {
+                                                    value = if (siteShown && servingSite != null && state.location == null) vm.latestFix() else null
+                                                }
                                                 OverviewScreen(
                                                     state,
                                                     history = history,
                                                     pattern = homePattern,
+                                                    layout = layout,
+                                                    site = servingSite,
+                                                    here = state.location ?: lastFix?.let { it.lat to it.lon },
+                                                    hereFromLastFix = state.location == null && lastFix != null,
                                                     capturing = snapshotState is SnapshotState.Capturing,
                                                     onShowAllCells = { tab = Tab.CELLS.ordinal },
                                                     onSelectSub = selectSub,

@@ -83,3 +83,44 @@ fun OverviewNormalNarrow() {
         )
     }
 }
+
+/** Cards reordered so the compass sits under the reading, and the ticker hidden. */
+@PreviewTest
+@DarkLightPhonePreviews
+@Composable
+fun OverviewCustomLayoutWithCompass() {
+    val layout = dev.satotek.cellscope.ui.overview.HomeLayout.parse("serving,site,-ticker,network,ca,neighbours,sims")
+    val site = dev.satotek.cellscope.data.visits.SiteSummary(
+        key = "440-51:LTE:123456",
+        plmn = "440-51",
+        rat = "LTE",
+        siteId = 123456,
+        label = "eNB 123456",
+        bands = listOf("B3"),
+        pcis = listOf(179),
+        cellIds = listOf(123456789L),
+        simLabels = setOf("povo"),
+        bestRsrp = -80,
+        firstSeen = 0L,
+        lastSeen = 0L,
+        site = null,
+        estimate = dev.satotek.cellscope.data.visits.SiteLocationEstimate(
+            lat = 35.6830,
+            lon = 139.7700,
+            confidenceRadiusM = 120.0,
+            method = dev.satotek.cellscope.data.visits.EstimationMethod.TA_MULTILATERATION,
+            observationCount = 40,
+            taSampleCount = 12,
+        ),
+    )
+    ScreenshotFrame {
+        OverviewScreen(
+            s = PreviewData.snapshot,
+            history = PreviewData.historyWindow,
+            nowMillis = ScreenshotFixtures.nowMillis,
+            layout = layout,
+            site = site,
+            here = 35.6812 to 139.7671,
+        )
+    }
+}

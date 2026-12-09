@@ -115,6 +115,7 @@ internal fun LazyListScope.displaySection(vm: MainViewModel) {
                 { vm.setHomePattern(it) },
                 subtitle = stringResource(R.string.home_pattern_summary),
             )
+            HomeCardsEditor(vm)
             GroupDivider()
             // Per-app locale (API 33+): setting it recreates the activity, so no state of our own.
             val localeManager = context.getSystemService(LocaleManager::class.java)

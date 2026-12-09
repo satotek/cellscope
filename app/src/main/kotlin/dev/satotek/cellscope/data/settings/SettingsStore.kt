@@ -164,6 +164,9 @@ class SettingsStore internal constructor(
     val keepScreenOn = boolPref("keep_screen_on", false)
     val homePattern = boolPref("home_pattern", true)
 
+    /** Home's card order and visibility; see HomeLayout for the format. Empty means the default. */
+    val homeCards = stringPref("home_cards", "")
+
     /** "bar" (the default tab bar) or "ball" (a floating ball whose tabs fan out). */
     val navStyle = stringPref("nav_style", "bar")
 

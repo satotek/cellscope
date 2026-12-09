@@ -290,6 +290,11 @@ class MainViewModel(private val dependencies: AppDependencies) : ViewModel() {
         settings.navBallSide.value = side
     }
 
+    val homeCards: StateFlow<String> = settings.homeCards.flow
+    fun setHomeCards(stored: String) {
+        settings.homeCards.value = stored
+    }
+
     val overlayEnabled: StateFlow<Boolean> = settings.overlayEnabled.flow
     fun setOverlayEnabled(on: Boolean) {
         settings.overlayEnabled.value = on

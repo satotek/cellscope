@@ -64,6 +64,7 @@ import dev.satotek.cellscope.data.model.Rat
 import dev.satotek.cellscope.data.model.Snapshot
 import dev.satotek.cellscope.data.model.ccLong
 import dev.satotek.cellscope.data.model.ccSplit
+import dev.satotek.cellscope.data.visits.SiteSummary
 import dev.satotek.cellscope.ui.LocalFabClearance
 import dev.satotek.cellscope.ui.components.CellFreshness
 import dev.satotek.cellscope.ui.components.LevelBar
@@ -104,25 +105,47 @@ fun OverviewScreen(
     onSaveRecent: () -> Unit = {},
     /** Fixed wall-clock time for deterministic previews/tests; null reads the system clock. */
     nowMillis: Long? = null,
+    layout: List<HomeCardSlot> = HomeLayout.DEFAULT,
+    /** The serving cell's located site, for the compass; null until the site has an estimate. */
+    site: SiteSummary? = null,
+    /** Where the phone is, or was last seen when [hereFromLastFix]. */
+    here: Pair<Double, Double>? = null,
+    hereFromLastFix: Boolean = false,
 ) {
     val serving = s.serving
     LazyColumn(Modifier.fillMaxSize(), contentPadding = androidx.compose.foundation.layout.PaddingValues(start = 16.dp, top = 16.dp, end = 16.dp, bottom = 16.dp + LocalFabClearance.current), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         item(key = "header") { Header(s, capturing, onEnterPip, onTakeSnapshot, recording, recordingSince, onToggleRecording, onSaveRecent, nowMillis) }
-        if (s.sims.size >= 2) item(key = "sim_summaries") { Box(Modifier.animateItem()) { SimSummaries(s, onSelectSub) } }
-        item(key = "serving") { ServingHero(serving, s, history, pattern) }
-        item(key = "network") { Box(Modifier.animateItem()) { NetworkChips(s) } }
-        if (history.events.isNotEmpty()) item(key = "ticker") { Box(Modifier.animateItem()) { EventTicker(history) } }
-        val cc = s.root.physicalChannels
-        // With nothing to list, the "CA" field under network details already says enough.
-        // CA comes and goes with load and coverage; animating it keeps the cards below from jumping.
-        if (cc.isNotEmpty() || s.secondaries.isNotEmpty()) {
-            item(key = "ca") {
-                Box(Modifier.animateItem()) {
-                    if (cc.isNotEmpty()) CarrierAggregationCard(cc, s.privilege) else SecondaryCard(s.secondaries)
+        for (slot in layout) {
+            if (!slot.visible) continue
+            when (slot.card) {
+                HomeCard.SIMS -> if (s.sims.size >= 2) item(key = "sim_summaries") { Box(Modifier.animateItem()) { SimSummaries(s, onSelectSub) } }
+
+                HomeCard.SERVING -> item(key = "serving") { Box(Modifier.animateItem()) { ServingHero(serving, s, history, pattern) } }
+
+                HomeCard.NETWORK -> item(key = "network") { Box(Modifier.animateItem()) { NetworkChips(s) } }
+
+                HomeCard.TICKER -> if (history.events.isNotEmpty()) item(key = "ticker") { Box(Modifier.animateItem()) { EventTicker(history) } }
+
+                HomeCard.SITE -> if (site?.estimate != null && here != null) {
+                    item(key = "site") { Box(Modifier.animateItem()) { SiteCompassCard(site, here, hereFromLastFix) } }
                 }
+
+                HomeCard.CA -> {
+                    val cc = s.root.physicalChannels
+                    // With nothing to list, the "CA" field under network details already says enough.
+                    // CA comes and goes with load and coverage; animating it keeps the cards below from jumping.
+                    if (cc.isNotEmpty() || s.secondaries.isNotEmpty()) {
+                        item(key = "ca") {
+                            Box(Modifier.animateItem()) {
+                                if (cc.isNotEmpty()) CarrierAggregationCard(cc, s.privilege) else SecondaryCard(s.secondaries)
+                            }
+                        }
+                    }
+                }
+
+                HomeCard.NEIGHBOURS -> if (serving != null) item(key = "neighbours") { Box(Modifier.animateItem()) { NeighboursCard(s, onShowAllCells) } }
             }
         }
-        if (serving != null) item(key = "neighbours") { Box(Modifier.animateItem()) { NeighboursCard(s, onShowAllCells) } }
     }
 }
 

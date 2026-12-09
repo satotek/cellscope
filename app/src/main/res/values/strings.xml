@@ -677,4 +677,30 @@
     <string name="nav_ball_closed">Closed</string>
     <string name="nav_ball_left">Left</string>
     <string name="nav_ball_right">Right</string>
+    <string name="home_card_sims">SIMs</string>
+    <string name="home_card_serving">Serving cell</string>
+    <string name="home_card_network">Network status</string>
+    <string name="home_card_ticker">Latest cell change</string>
+    <string name="home_card_site">Site compass</string>
+    <string name="home_card_ca">Carrier aggregation</string>
+    <string name="home_card_neighbours">Neighbours</string>
+    <string name="home_cards_title">Home cards</string>
+    <string name="home_cards_up">Move %1$s up</string>
+    <string name="home_cards_down">Move %1$s down</string>
+    <string name="compass_title">Serving site</string>
+    <string name="compass_method_ta">from timing advance</string>
+    <string name="compass_method_centroid">from where it was seen</string>
+    <string name="compass_accuracy">±%1$s, %2$s</string>
+    <string name="compass_from_last_fix">from your last fix</string>
+    <string-array name="compass_points">
+        <item>N</item>
+        <item>NE</item>
+        <item>E</item>
+        <item>SE</item>
+        <item>S</item>
+        <item>SW</item>
+        <item>W</item>
+        <item>NW</item>
+    </string-array>
+    <string name="home_cards_always">Always</string>
 </resources>
