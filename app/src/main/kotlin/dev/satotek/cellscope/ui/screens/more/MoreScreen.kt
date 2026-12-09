@@ -184,7 +184,8 @@ fun MoreScreen(
                 val title = sessions.firstOrNull { it.id == sessionId }?.name ?: "#$sessionId"
                 SubScreen(title, onBack = goBack) {
                     if (vm != null) {
-                        ReplayScreen(sessionId, title) { id ->
+                        val panels by vm.stackedPanels.collectAsStateWithLifecycle()
+                        ReplayScreen(sessionId, title, panels, vm::setStackedPanels) { id ->
                             LogReader.fromRecords(vm.loadSessionSamples(id).second)
                         }
                     }

@@ -13,9 +13,6 @@ class CellScopeApp : Application() {
     private val dependencies by lazy { AppDependencies(this) }
     @Volatile private var vmCreated = false
 
-    /** Settings outlive any one activity, so screens without the view model can still read them. */
-    val settingsStore get() = dependencies.settings
-
     /** Process-wide VM so the overlay HUD keeps polling after the activity is backgrounded. */
     val vm: MainViewModel by lazy {
         vmCreated = true

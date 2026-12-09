@@ -8,10 +8,15 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.safeDrawingPadding
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import dev.satotek.cellscope.data.telephony.SimInfo
 import dev.satotek.cellscope.data.telephony.SimSummary
 import dev.satotek.cellscope.ui.screens.CellsScreen
+import dev.satotek.cellscope.ui.screens.DEFAULT_STACKED_PANELS
 import dev.satotek.cellscope.ui.screens.OverviewScreen
 import dev.satotek.cellscope.ui.screens.SignalScreen
 import dev.satotek.cellscope.ui.theme.CellScopeTheme
@@ -46,7 +51,10 @@ class DemoActivity : ComponentActivity() {
                 Box(Modifier.fillMaxSize().background(Palette.bg).safeDrawingPadding()) {
                     when (screen) {
                         "cells" -> CellsScreen(snapshot, PreviewData.historyWindow)
-                        "signal" -> SignalScreen(snapshot, PreviewData.historyWindow)
+                        "signal" -> {
+                            var panels by remember { mutableStateOf(DEFAULT_STACKED_PANELS) }
+                            SignalScreen(snapshot, PreviewData.historyWindow, panels, { panels = it })
+                        }
                         else -> OverviewScreen(snapshot, PreviewData.historyWindow)
                     }
                 }

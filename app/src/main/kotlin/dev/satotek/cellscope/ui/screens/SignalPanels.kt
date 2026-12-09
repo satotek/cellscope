@@ -93,6 +93,7 @@ internal fun ChartPanel(
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun SampleSheet(samples: List<SignalSample>, events: List<CellEvent>, initialT: Long, onDismiss: () -> Unit,
+                panels: List<String>, onPanelsChange: (List<String>) -> Unit,
                 initialMetric: String = "RSRP", live: Boolean = false, liveEdgeMs: Long = 0L,
                 pinned: Boolean = false) {
     // On the newest sample the sheet follows the live history. Anything older is inspected on a
@@ -129,6 +130,7 @@ fun SampleSheet(samples: List<SignalSample>, events: List<CellEvent>, initialT: 
     if (fullScreen) {
         FullScreenDialog(onDismiss = { fullScreen = false }) {
             StackedCharts(inspectedSamples, inspectedEvents, smp, inspectRange(inspectedSamples, minutes, anchorT), minutes,
+                panels = panels, onPanelsChange = onPanelsChange,
                 onMinutes = { minutes = it; anchor = smp.t }, onSelect = onSelect, onScrubbing = onScrubbing,
                 onStep = { by ->
                     val i = inspectedSamples.indexOf(smp)

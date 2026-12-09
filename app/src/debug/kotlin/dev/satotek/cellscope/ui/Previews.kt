@@ -4,6 +4,10 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.tooling.preview.Preview
@@ -29,6 +33,7 @@ import dev.satotek.cellscope.ui.screens.OverviewScreen
 import dev.satotek.cellscope.ui.screens.PipHud
 import dev.satotek.cellscope.ui.screens.RawScreen
 import dev.satotek.cellscope.ui.screens.SignalScreen
+import dev.satotek.cellscope.ui.screens.DEFAULT_STACKED_PANELS
 import dev.satotek.cellscope.data.HistoryStore
 import dev.satotek.cellscope.data.replay.ReplayData
 import dev.satotek.cellscope.ui.screens.ReplayScreen
@@ -104,7 +109,10 @@ object PreviewData {
 @Composable fun PreviewCells() = CellScopeTheme { CellsScreen(PreviewData.snapshot, PreviewData.historyWindow) }
 
 @Preview(name = "Signal", showBackground = true, backgroundColor = 0xFF0B0F14, heightDp = 2400)
-@Composable fun PreviewSignal() = CellScopeTheme { SignalScreen(PreviewData.snapshot, PreviewData.historyWindow) }
+@Composable fun PreviewSignal() = CellScopeTheme {
+    var panels by remember { mutableStateOf(DEFAULT_STACKED_PANELS) }
+    SignalScreen(PreviewData.snapshot, PreviewData.historyWindow, panels, { panels = it })
+}
 
 @Preview(name = "Raw", showBackground = true, backgroundColor = 0xFF0B0F14, heightDp = 1200)
 @Composable fun PreviewRaw() = CellScopeTheme { RawScreen(PreviewData.snapshot) }
@@ -132,5 +140,6 @@ object PreviewData {
 @Preview(name = "Replay", showBackground = true, backgroundColor = 0xFF0B0F14, heightDp = 2200)
 @Composable fun PreviewReplay() = CellScopeTheme {
     val h = PreviewData.history
-    ReplayScreen(ReplayData(h, HistoryStore.eventsFrom(h)), "cellscope-preview.jsonl")
+    var panels by remember { mutableStateOf(DEFAULT_STACKED_PANELS) }
+    ReplayScreen(ReplayData(h, HistoryStore.eventsFrom(h)), "cellscope-preview.jsonl", panels, { panels = it })
 }

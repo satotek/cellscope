@@ -1,6 +1,5 @@
 package dev.satotek.cellscope.ui.screens
 
-import android.content.Context
 import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
@@ -13,13 +12,10 @@ import androidx.compose.material.icons.filled.CloseFullscreen
 import androidx.compose.material.icons.filled.OpenInFull
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalConfiguration
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.contentDescription
@@ -28,12 +24,9 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
-import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import dev.satotek.cellscope.CellScopeApp
 import dev.satotek.cellscope.R
 import dev.satotek.cellscope.data.model.CellEvent
 import dev.satotek.cellscope.data.model.SignalSample
-import dev.satotek.cellscope.data.settings.SettingsStore
 import dev.satotek.cellscope.ui.components.ChartWindows
 import dev.satotek.cellscope.ui.components.SignalChart
 import dev.satotek.cellscope.ui.theme.Mono
@@ -97,13 +90,11 @@ internal fun SampleGraph(
 internal fun StackedCharts(
     samples: List<SignalSample>, events: List<CellEvent>, selected: SignalSample?,
     range: LongRange, minutes: Int,
+    panels: List<String>, onPanelsChange: (List<String>) -> Unit,
     onMinutes: (Int) -> Unit, onSelect: (SignalSample) -> Unit, onScrubbing: (Boolean) -> Unit,
     onStep: ((Int) -> Unit)?, onClose: () -> Unit,
     live: Boolean?, onGoLive: () -> Unit,
 ) {
-    val context = LocalContext.current
-    val settings = remember(context) { settingsStore(context) }
-    val panels by settings.stackedPanels.flow.collectAsStateWithLifecycle()
     val shownPanels = parsePanels(panels)
     val visible = samples.filter { it.t in range }
     val shown = selected ?: visible.lastOrNull() ?: samples.lastOrNull() ?: return
@@ -121,7 +112,7 @@ internal fun StackedCharts(
                 FilterChip(selected = on, label = { Text(x.label()) }, onClick = {
                     // At least one panel stays, or the screen would hold nothing to scrub.
                     val next = if (on) shownPanels - x else (shownPanels + x).sortedBy { it.ordinal }
-                    if (next.isNotEmpty()) settings.stackedPanels.value = next.map { it.name }
+                    if (next.isNotEmpty()) onPanelsChange(next.map { it.name })
                 })
             }
         }
@@ -214,11 +205,9 @@ private fun InspectChart(
         })
 }
 
-private val DEFAULT_PANELS = listOf(ChartMetric.RSRP, ChartMetric.SINR, ChartMetric.SPEED, ChartMetric.RTT)
+internal val DEFAULT_STACKED_PANELS = listOf("RSRP", "SINR", "SPEED", "RTT")
 
-/** The panel choice lives in SettingsStore (and so in backups); this only maps it to chart metrics. */
+/** The panel choice lives in settings (and so in backups); this only maps it to chart metrics. */
 private fun parsePanels(keys: List<String>): List<ChartMetric> =
-    keys.mapNotNull { key -> ChartMetric.entries.firstOrNull { it.name == key } }.ifEmpty { DEFAULT_PANELS }
-
-private fun settingsStore(context: Context): SettingsStore =
-    (context.applicationContext as CellScopeApp).settingsStore
+    keys.mapNotNull { key -> ChartMetric.entries.firstOrNull { it.name == key } }
+        .ifEmpty { DEFAULT_STACKED_PANELS.mapNotNull { key -> ChartMetric.entries.firstOrNull { it.name == key } } }

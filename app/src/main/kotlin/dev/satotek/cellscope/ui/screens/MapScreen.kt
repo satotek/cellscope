@@ -138,6 +138,7 @@ fun MapScreen(vm: MainViewModel, s: Snapshot, history: HistoryWindow = HistoryWi
     val showSites by vm.mapShowSites.collectAsStateWithLifecycle()
     val showEvents by vm.mapShowEvents.collectAsStateWithLifecycle()
     val sessions by vm.sessions.collectAsStateWithLifecycle()
+    val stackedPanels by vm.stackedPanels.collectAsStateWithLifecycle()
 
     // Database-backed range state for "Today" and picked sessions.
     var dbRange by remember { mutableStateOf<TrackRangeResult?>(null) }
@@ -487,6 +488,8 @@ fun MapScreen(vm: MainViewModel, s: Snapshot, history: HistoryWindow = HistoryWi
                 events = activeEvents,
                 initialT = t,
                 onDismiss = { selectedT = null },
+                panels = stackedPanels,
+                onPanelsChange = vm::setStackedPanels,
                 live = isLiveRange && periodKind == PERIOD_MIN,
                 liveEdgeMs = if (periodKind == PERIOD_MIN) windowMs / 30 else 0L,
                 pinned = periodKind != PERIOD_MIN,

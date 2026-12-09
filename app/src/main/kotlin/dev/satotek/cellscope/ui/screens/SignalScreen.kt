@@ -77,7 +77,10 @@ import dev.satotek.cellscope.ui.components.ChartWindows
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-fun SignalScreen(s: Snapshot, history: HistoryWindow = HistoryWindow.EMPTY) {
+fun SignalScreen(
+    s: Snapshot, history: HistoryWindow = HistoryWindow.EMPTY,
+    panels: List<String> = DEFAULT_STACKED_PANELS, onPanelsChange: (List<String>) -> Unit = {},
+) {
     val h = history.samples
     val events = history.events
     var minutes by rememberSaveable { mutableIntStateOf(ChartWindows.DEFAULT_MINUTES) }
@@ -279,6 +282,7 @@ fun SignalScreen(s: Snapshot, history: HistoryWindow = HistoryWindow.EMPTY) {
     }
     if (fullScreen && h.isNotEmpty()) FullScreenDialog(onDismiss = { fullScreen = false }) {
         StackedCharts(h, events, cursor, (viewEnd - windowMs)..viewEnd, minutes,
+            panels = panels, onPanelsChange = onPanelsChange,
             onMinutes = { minutes = it }, onSelect = onTap, onScrubbing = onScrub,
             onStep = if (cursor != null) ::step else null, onClose = { fullScreen = false },
             live = pinnedEnd == null && cursor == null, onGoLive = ::clearCursor)

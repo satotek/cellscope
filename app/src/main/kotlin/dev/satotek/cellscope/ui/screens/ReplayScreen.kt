@@ -67,7 +67,11 @@ import dev.satotek.cellscope.ui.components.fmtSpan
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-fun ReplayScreen(sessionId: Long, sessionName: String, loadSession: suspend (Long) -> ReplayData) {
+fun ReplayScreen(
+    sessionId: Long, sessionName: String,
+    panels: List<String>, onPanelsChange: (List<String>) -> Unit,
+    loadSession: suspend (Long) -> ReplayData,
+) {
     var data by remember(sessionId) { mutableStateOf<ReplayData?>(null) }
     var error by remember(sessionId) { mutableStateOf<String?>(null) }
     val failed = stringResource(R.string.replay_failed)
@@ -80,19 +84,25 @@ fun ReplayScreen(sessionId: Long, sessionName: String, loadSession: suspend (Lon
     when {
         error != null -> Text(error!!, fontFamily = Mono, color = Palette.poor, modifier = Modifier.padding(16.dp))
         data == null -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { LoadingIndicator() }
-        else -> ReplayBody(data!!, sessionName)
+        else -> ReplayBody(data!!, sessionName, panels, onPanelsChange)
     }
 }
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-fun ReplayScreen(data: ReplayData, fileName: String) {
-    ReplayBody(data, fileName)
+fun ReplayScreen(
+    data: ReplayData, fileName: String,
+    panels: List<String> = DEFAULT_STACKED_PANELS, onPanelsChange: (List<String>) -> Unit = {},
+) {
+    ReplayBody(data, fileName, panels, onPanelsChange)
 }
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-private fun ReplayBody(data: ReplayData, fileName: String) {
+private fun ReplayBody(
+    data: ReplayData, fileName: String,
+    panels: List<String>, onPanelsChange: (List<String>) -> Unit,
+) {
     val h = data.samples
     val track = remember(data) { Track.points(data) }
     val events = data.events
@@ -311,7 +321,8 @@ private fun ReplayBody(data: ReplayData, fileName: String) {
         items(events.asReversed().take(30)) { EventRow(it) }
     }
     selectedT?.let { t ->
-        if (h.isNotEmpty()) SampleSheet(h, events, t, onDismiss = { selectedT = null }, initialMetric = selectedMetric, pinned = true)
+        if (h.isNotEmpty()) SampleSheet(h, events, t, onDismiss = { selectedT = null },
+            panels = panels, onPanelsChange = onPanelsChange, initialMetric = selectedMetric, pinned = true)
     }
 }
 

@@ -283,6 +283,10 @@ class MainViewModel(private val dependencies: AppDependencies) : ViewModel() {
     val recordingFrame: StateFlow<Boolean> = settings.recordingFrame.flow
     fun setRecordingFrame(on: Boolean) { settings.recordingFrame.value = on }
 
+    /** Chart metrics of the full-screen signal stack, in display order. */
+    val stackedPanels: StateFlow<List<String>> = settings.stackedPanels.flow
+    fun setStackedPanels(panels: List<String>) { settings.stackedPanels.value = panels }
+
     private fun applyRetentionPolicy() {
         val retentionMs = RetentionPolicy.retentionMsForDays(settings.retentionDays.value)
         val capBytes = RetentionPolicy.sizeCapBytesForMb(settings.sizeCapMb.value)
