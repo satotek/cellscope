@@ -73,6 +73,7 @@ import dev.satotek.cellscope.data.model.SignalSample
 import dev.satotek.cellscope.data.model.Snapshot
 import dev.satotek.cellscope.data.stats.pingPongRuns
 import dev.satotek.cellscope.ui.components.CellFreshness
+import dev.satotek.cellscope.ui.components.GroupInner
 import dev.satotek.cellscope.ui.components.MeasurementGrid
 import dev.satotek.cellscope.ui.components.MeasurementValue
 import dev.satotek.cellscope.ui.components.Panel
@@ -81,6 +82,7 @@ import dev.satotek.cellscope.ui.components.Tag
 import dev.satotek.cellscope.ui.components.fmt
 import dev.satotek.cellscope.ui.components.fmtBw
 import dev.satotek.cellscope.ui.components.fmtMhz
+import dev.satotek.cellscope.ui.components.groupShape
 import dev.satotek.cellscope.ui.components.noServiceLabel
 import dev.satotek.cellscope.ui.components.nrStatusLabel
 import dev.satotek.cellscope.ui.theme.Code
@@ -95,17 +97,6 @@ import kotlin.math.roundToInt
 import kotlin.math.sin
 
 private const val TREND_WINDOW_MS = 5 * 60_000L
-
-/** Outer corners of a group of blocks; the seams between blocks stay tight so they read as one. */
-private val GroupOuter = 28.dp
-private val GroupInner = 6.dp
-
-internal fun groupShape(top: Boolean, bottom: Boolean) = RoundedCornerShape(
-    topStart = if (top) GroupOuter else GroupInner,
-    topEnd = if (top) GroupOuter else GroupInner,
-    bottomStart = if (bottom) GroupOuter else GroupInner,
-    bottomEnd = if (bottom) GroupOuter else GroupInner,
-)
 
 /**
  * The serving cell as one group of blocks: the reading and its band, five minutes of trend, every

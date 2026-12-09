@@ -26,6 +26,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import dev.satotek.cellscope.data.model.CellEvent
@@ -36,6 +37,23 @@ import dev.satotek.cellscope.ui.theme.Palette
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
+
+/**
+ * Outer corners of a group of blocks. The seams between blocks stay tight so a group reads as one
+ * unit, the way M3 Expressive joins list items and button groups.
+ */
+val GroupOuter = 28.dp
+val GroupInner = 6.dp
+
+fun groupShape(top: Boolean, bottom: Boolean, outer: Dp = GroupOuter) = RoundedCornerShape(
+    topStart = if (top) outer else GroupInner,
+    topEnd = if (top) outer else GroupInner,
+    bottomStart = if (bottom) outer else GroupInner,
+    bottomEnd = if (bottom) outer else GroupInner,
+)
+
+/** The shape of item [index] in a vertical group of [count]: round at the ends, tight between. */
+fun groupItemShape(index: Int, count: Int, outer: Dp = 20.dp) = groupShape(top = index == 0, bottom = index == count - 1, outer = outer)
 
 @Composable
 fun Panel(modifier: Modifier = Modifier, title: String? = null, accent: Color? = null, padding: androidx.compose.ui.unit.Dp = 18.dp, titleTrailing: (@Composable () -> Unit)? = null, content: @Composable ColumnScope.() -> Unit) {

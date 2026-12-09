@@ -19,6 +19,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
@@ -45,6 +46,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.platform.ClipEntry
 import androidx.compose.ui.platform.LocalClipboard
 import androidx.compose.ui.platform.LocalConfiguration
@@ -74,6 +76,7 @@ import dev.satotek.cellscope.ui.components.Tag
 import dev.satotek.cellscope.ui.components.fmt
 import dev.satotek.cellscope.ui.components.fmtBw
 import dev.satotek.cellscope.ui.components.fmtMhz
+import dev.satotek.cellscope.ui.components.groupItemShape
 import dev.satotek.cellscope.ui.components.standbyDdsLabel
 import dev.satotek.cellscope.ui.theme.Numeric
 import dev.satotek.cellscope.ui.theme.Palette
@@ -178,7 +181,8 @@ fun CellsScreen(
     LazyColumn(
         Modifier.fillMaxSize(),
         contentPadding = PaddingValues(start = 16.dp, top = 16.dp, end = 16.dp, bottom = 16.dp + LocalFabClearance.current),
-        verticalArrangement = Arrangement.spacedBy(6.dp),
+        // Rows in a section join with tight seams; the section labels carry the space between groups.
+        verticalArrangement = Arrangement.spacedBy(2.dp),
     ) {
         item(key = "header") {
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -254,10 +258,11 @@ fun CellsScreen(
                 }
                 // Slide only: neighbours come and go on every scan, and fading each one in would make
                 // the list shimmer, while a cell moving up the ranking is worth seeing move.
-                items(cells, key = ::cellKey) { c ->
+                itemsIndexed(cells, key = { _, c -> cellKey(c) }) { i, c ->
                     Box(Modifier.animateItem(fadeInSpec = null, fadeOutSpec = null)) {
                         CellRow(
                             c,
+                            shape = groupItemShape(i, cells.size),
                             role = index,
                             delta = if (index == 2) c.rsrp?.let { v -> servingRsrp?.let { v - it } } else null,
                             onOpen = { sheetKey.value = historyKey(c) },
@@ -268,9 +273,10 @@ fun CellsScreen(
         }
         if (lost.isNotEmpty() && lastT != null) {
             item(key = "lost-label") { SectionLabel("${stringResource(R.string.cells_lost)} · ${lost.size}") }
-            items(lost, key = { "lost-${it.band}/${it.pci}" }) { l ->
+            itemsIndexed(lost, key = { _, it -> "lost-${it.band}/${it.pci}" }) { i, l ->
                 LostRow(
                     l,
+                    shape = groupItemShape(i, lost.size),
                     ageS = ((lastT - l.lastSeen) / 1000).toInt(),
                     onOpen = { sheetKey.value = "${l.band}/${l.pci}" },
                     modifier = Modifier.animateItem(fadeInSpec = null, fadeOutSpec = null),
@@ -332,7 +338,7 @@ private fun CellSheetHost(
 
 @Composable
 private fun SectionLabel(text: String, modifier: Modifier = Modifier, trailing: String? = null) {
-    Row(modifier.fillMaxWidth().padding(top = 10.dp, bottom = 2.dp), verticalAlignment = Alignment.Bottom) {
+    Row(modifier.fillMaxWidth().padding(top = 16.dp, bottom = 6.dp), verticalAlignment = Alignment.Bottom) {
         Text(text, style = MaterialTheme.typography.titleSmall, color = Palette.textDim, modifier = Modifier.weight(1f))
         trailing?.let { Text(it, style = MaterialTheme.typography.labelSmall, color = Palette.textDim) }
     }
@@ -344,11 +350,11 @@ private fun SectionLabel(text: String, modifier: Modifier = Modifier, trailing: 
  * not the absolute value, decides whether a handover is near.
  */
 @Composable
-private fun CellRow(c: CellEntry, role: Int, delta: Int?, onOpen: () -> Unit) {
+private fun CellRow(c: CellEntry, shape: Shape, role: Int, delta: Int?, onOpen: () -> Unit) {
     val action = stringResource(R.string.cells_open_details)
     val candidate = delta != null && delta >= -CANDIDATE_DB
     Column(
-        Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp))
+        Modifier.fillMaxWidth().clip(shape)
             .background(if (role == 0) Palette.surfaceHi else Palette.surface)
             .clickable(role = Role.Button, onClickLabel = action, onClick = onOpen)
             .padding(start = 0.dp, end = 12.dp, top = 10.dp, bottom = 10.dp),
@@ -470,9 +476,9 @@ internal fun CellDetails(c: CellEntry, modifier: Modifier = Modifier) {
 }
 
 @Composable
-private fun LostRow(l: LostCell, ageS: Int, onOpen: () -> Unit, modifier: Modifier = Modifier) {
+private fun LostRow(l: LostCell, shape: Shape, ageS: Int, onOpen: () -> Unit, modifier: Modifier = Modifier) {
     Row(
-        modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(Palette.surface.copy(alpha = 0.5f))
+        modifier.fillMaxWidth().clip(shape).background(Palette.surface.copy(alpha = 0.5f))
             .clickable(role = Role.Button, onClick = onOpen)
             .padding(end = 12.dp, top = 8.dp, bottom = 8.dp),
         verticalAlignment = Alignment.CenterVertically,

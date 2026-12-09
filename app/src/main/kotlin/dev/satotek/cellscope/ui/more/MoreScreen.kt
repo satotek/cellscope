@@ -72,6 +72,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.stringResource
@@ -90,6 +91,7 @@ import dev.satotek.cellscope.data.update.UpdateState
 import dev.satotek.cellscope.ui.cells.VisitedCellsScreen
 import dev.satotek.cellscope.ui.comm.SpeedTestPane
 import dev.satotek.cellscope.ui.components.Panel
+import dev.satotek.cellscope.ui.components.groupItemShape
 import dev.satotek.cellscope.ui.raw.RawScreen
 import dev.satotek.cellscope.ui.replay.ReplayScreen
 import dev.satotek.cellscope.ui.settings.SettingsScreen
@@ -420,17 +422,16 @@ private fun MoreHome(
 private fun RowGroup(title: String?, rows: List<MoreRow>, onOpen: (String) -> Unit) {
     Column {
         if (title != null) Text(title, style = MaterialTheme.typography.labelLarge, color = Palette.accent, modifier = Modifier.padding(start = 16.dp, bottom = 6.dp))
-        Panel(padding = 0.dp) {
+        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
             rows.forEachIndexed { i, r ->
                 ListItem(
                     leadingContent = { Icon(r.icon, null, tint = Palette.textDim) },
                     trailingContent = { Icon(Icons.AutoMirrored.Outlined.KeyboardArrowRight, null, tint = Palette.textDim) },
-                    modifier = Modifier.clickable { onOpen(r.id) },
-                    colors = ListItemDefaults.colors(containerColor = Color.Transparent),
+                    modifier = Modifier.clip(groupItemShape(i, rows.size)).clickable { onOpen(r.id) },
+                    colors = ListItemDefaults.colors(containerColor = Palette.surface),
                 ) {
                     Text(stringResource(r.title))
                 }
-                if (i != rows.lastIndex) HorizontalDivider(color = Palette.outline)
             }
         }
     }
