@@ -70,6 +70,20 @@ class SignalScreenTest {
     }
 
     @Test
+    fun repeatedStepsKeepMovingTheCursor() {
+        setSignalScreen()
+
+        rsrpChart().performTouchInput { click(Offset(2f, center.y)) }
+        compose.waitForIdle()
+        val oldest = cursorTime()
+        repeat(3) {
+            compose.onNodeWithContentDescription(text(R.string.signal_next_sample)).performClick()
+            compose.waitForIdle()
+        }
+        assertEquals(3_000L, secondsBetween(oldest, cursorTime()))
+    }
+
+    @Test
     fun stepButtonsMoveOneSampleAndClearHidesCursor() {
         setSignalScreen()
 

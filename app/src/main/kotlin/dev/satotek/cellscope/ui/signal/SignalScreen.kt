@@ -110,13 +110,19 @@ fun SignalScreen(
     val range = pinnedEnd?.let { (it - windowMs)..it }
     val vis = h.filter { it.t in (viewEnd - windowMs)..viewEnd }
     val cursor = cursorT?.let { t -> h.minByOrNull { abs(it.t - t) } }
+    // Compose memoizes the callbacks handed to the cursor bar and sheets, so they may outlive this
+    // composition. They read history and the cursor through state at call time, not as captured
+    // values, or a second step would start again from the sample the callback was created with.
+    val samplesNow by rememberUpdatedState(h)
     // Placing the cursor holds the view still, as pausing did in the sheet: a live window would
     // carry the chosen moment off the left edge while it is being read.
     fun place(t: Long) {
-        val end = pinnedEnd ?: latest
+        val newest = samplesNow.lastOrNull()?.t ?: 0L
+        val span = minutes * 60_000L
+        val end = pinnedEnd ?: newest
         pinnedEnd = when {
-            t < end - windowMs -> (t + windowMs / 2).coerceAtMost(latest)
-            t > end -> t.coerceAtMost(latest)
+            t < end - span -> (t + span / 2).coerceAtMost(newest)
+            t > end -> t.coerceAtMost(newest)
             else -> end
         }
         cursorT = t
@@ -124,8 +130,10 @@ fun SignalScreen(
     val onTap: (SignalSample) -> Unit = { place(it.t) }
     val onScrub: (Boolean) -> Unit = { scrubbing.value = it }
     fun step(by: Int) {
-        val i = h.indexOfFirst { it.t == cursor?.t }.takeIf { it >= 0 } ?: return
-        h.getOrNull(i + by)?.let { place(it.t) }
+        val t = cursorT ?: return
+        val samples = samplesNow
+        val i = samples.indices.minByOrNull { abs(samples[it].t - t) } ?: return
+        samples.getOrNull(i + by)?.let { place(it.t) }
     }
     fun clearCursor() { cursorT = null; detailsOpen = false; pinnedEnd = null }
     val pan = Modifier.timePan(h, windowMs, pinnedEnd, blocked = { scrubbing.value }, onPan = { pinnedEnd = it }, onZoom = { step ->
