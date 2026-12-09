@@ -49,7 +49,7 @@ class AppDependencies(
     private val app = context.applicationContext
     val settings = SettingsStore(app)
     val sims = SimRepository(app)
-    val simSummaries = SimSummaryMonitor(app)
+    val simSummaries = SimSummaryMonitor(app) { settings.gnbBits.value }
     val speedStore = DbSpeedResultStore(database)
     val storage = MeasurementRepository(
         db = database,

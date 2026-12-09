@@ -1,5 +1,6 @@
 package dev.satotek.cellscope.data.storage
 
+import dev.satotek.cellscope.data.model.CellEntry
 import dev.satotek.cellscope.data.model.CellEvent
 import dev.satotek.cellscope.data.model.NbSample
 import dev.satotek.cellscope.data.model.Rat
@@ -137,6 +138,9 @@ data class SampleRecord(
             slot: Int?,
             simLabel: String?,
             accM: Float? = null,
+            cell: CellEntry? = null,
+            overrideType: String? = null,
+            nrState: String? = null,
         ): SampleRecord = SampleRecord(
             t = sample.t,
             subId = subId,
@@ -144,6 +148,18 @@ data class SampleRecord(
             simLabel = simLabel,
             passive = true,
             rat = sample.rat,
+            overrideType = overrideType,
+            nrState = nrState,
+            // Identity of the registered cell only: a standby SIM reports no TA, CQI or bandwidth worth keeping.
+            mcc = cell?.mcc,
+            mnc = cell?.mnc,
+            operator = cell?.operator,
+            cellId = cell?.cellId,
+            siteId = cell?.gnbOrEnb,
+            sectorId = cell?.sectorId,
+            tac = cell?.tac,
+            arfcn = cell?.arfcn,
+            dlMhz = cell?.dlMhz?.takeIf { it.isFinite() },
             band = sample.band,
             pci = sample.pci,
             rsrp = sample.rsrp,

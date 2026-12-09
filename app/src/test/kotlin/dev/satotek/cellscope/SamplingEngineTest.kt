@@ -6,6 +6,7 @@ import dev.satotek.cellscope.data.model.CellEntry
 import dev.satotek.cellscope.data.model.CellEventKind
 import dev.satotek.cellscope.data.model.Rat
 import dev.satotek.cellscope.data.storage.MeasurementRepository
+import dev.satotek.cellscope.data.storage.SampleRecord
 import dev.satotek.cellscope.data.telephony.SimInfo
 import dev.satotek.cellscope.data.telephony.SimSummary
 import dev.satotek.cellscope.engine.HistoryStore
@@ -439,6 +440,31 @@ class SamplingEngineTest {
             assertEquals(-105, passive.rsrp)
             assertEquals(1, h.engine.history.value.samples.size)
             assertTrue(h.history.window(2).events.isEmpty())
+        } finally {
+            h.close()
+        }
+    }
+
+    @Test
+    fun standbySampleCarriesTheRegisteredCell() = runTest {
+        val camped = servingCell(pci = 352, cellId = 161439556L)
+        val h = Harness(
+            this,
+            sims = listOf(sim(1, dds = true), sim(2)),
+            summaries = mapOf(2 to SimSummary(subId = 2, rat = "LTE", rsrp = -105, cell = camped)),
+        )
+        try {
+            h.repo(1).cells.value = listOf(servingCell(pci = 42))
+            h.start()
+            h.tick()
+
+            val passive = h.history.window(2).samples.single()
+            assertEquals(352, passive.pci)
+            assertEquals(camped.bandLabel, passive.band)
+            val record = SampleRecord.fromPassive(passive, subId = 2, slot = 1, simLabel = "B", cell = camped)
+            assertEquals(161439556L, record.cellId)
+            assertEquals(camped.gnbOrEnb, record.siteId)
+            assertEquals(camped.tac, record.tac)
         } finally {
             h.close()
         }

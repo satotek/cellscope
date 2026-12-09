@@ -79,7 +79,11 @@ fun SimSummaries(s: Snapshot, onSelect: (Int) -> Unit) {
                     }
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Text(
-                            summary?.rat?.takeUnless { it == "UNKNOWN" } ?: "—",
+                            // The band comes from the registration, so a standby SIM shows where it is camped too.
+                            listOfNotNull(
+                                summary?.rat?.takeUnless { it == "UNKNOWN" },
+                                summary?.cell?.bandLabel?.takeUnless { it == "—" },
+                            ).joinToString(" ").ifEmpty { "—" },
                             style = MaterialTheme.typography.labelMedium,
                             color = Palette.textDim,
                         )

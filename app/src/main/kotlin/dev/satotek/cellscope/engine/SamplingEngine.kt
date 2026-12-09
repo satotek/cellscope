@@ -417,7 +417,7 @@ class SamplingEngine(
             val sum = s.simSummaries[sim.subId] ?: return@forEach
             val passiveSample = SignalSample(
                 t = now, rat = Rat.entries.firstOrNull { it.name == sum.rat } ?: Rat.UNKNOWN,
-                band = "—", pci = null, rsrp = sum.rsrp, rsrq = sum.rsrq, sinr = sum.sinr,
+                band = sum.cell?.bandLabel ?: "—", pci = sum.cell?.pci, rsrp = sum.rsrp, rsrq = sum.rsrq, sinr = sum.sinr,
                 nrRsrp = sum.nrRsrp, nrRsrq = sum.nrRsrq, nrSinr = sum.nrSinr,
                 rxBps = rxBps, txBps = txBps, rttMs = sample.rttMs, passive = true, lat = sample.lat, lon = sample.lon,
             )
@@ -427,6 +427,9 @@ class SamplingEngine(
                 slot = sim.slotIndex,
                 simLabel = sim.label,
                 accM = s.locationAccuracyM,
+                cell = sum.cell,
+                overrideType = sum.override,
+                nrState = sum.nrState,
             )
             historyStore.addRecord(sim.subId, passiveRecord, passiveSample)
         }

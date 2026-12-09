@@ -1,5 +1,7 @@
 package dev.satotek.cellscope.data.telephony
 
+import android.telephony.CellIdentity
+import android.telephony.CellIdentityLte
 import android.telephony.CellIdentityNr
 import android.telephony.CellInfo
 import android.telephony.CellInfoGsm
@@ -34,6 +36,78 @@ class CellMapper(
             else -> null
         }
 
+        /**
+         * The registered cell as a signal-less entry, from a CellIdentity alone. A standby SIM in DSDS
+         * keeps its registration current in ServiceState while its CellInfo list can sit untouched for
+         * hours, so this is the only fresh source of which cell it is camped on. LTE and NR only: the
+         * other RATs never reach the standby summaries on the phones this targets.
+         */
+        fun registered(id: CellIdentity, gnbBits: Int = DEFAULT_GNB_BITS): CellEntry? = when (id) {
+            is CellIdentityLte -> {
+                val earfcn = id.earfcn.orNull()
+                val f = BandTables.lte(earfcn)
+                val eci = id.ci.orNull()?.toLong()
+                identityOnly(
+                    Rat.LTE, id, eci, eci?.let { it shr 8 }, eci?.let { (it and 0xFF).toInt() }, id.pci.orNull(), id.tac.orNull(),
+                    earfcn, id.bands.toList().ifEmpty { listOfNotNull(f.band) }, id.bandwidth.orNull(), f.dlMhz, f.ulMhz,
+                )
+            }
+
+            is CellIdentityNr -> {
+                val arfcn = id.nrarfcn.orNull()
+                val f = BandTables.nr(arfcn)
+                val nci = id.nci.orNull()
+                val (gnb, sector) = splitNci(nci, gnbBits)
+                identityOnly(
+                    Rat.NR, id, nci, gnb, sector, id.pci.orNull(), id.tac.orNull(),
+                    arfcn, id.bands.toList().ifEmpty { listOfNotNull(f.band) }, null, f.dlMhz, null,
+                )
+            }
+
+            else -> null
+        }
+
+        @Suppress("LongParameterList")
+        private fun identityOnly(
+            rat: Rat,
+            id: CellIdentity,
+            cellId: Long?,
+            site: Long?,
+            sector: Int?,
+            pci: Int?,
+            tac: Int?,
+            arfcn: Int?,
+            bands: List<Int>,
+            bwKhz: Int?,
+            dlMhz: Double?,
+            ulMhz: Double?,
+        ) = CellEntry(
+            rat = rat, registered = true, isPrimary = true, isSecondary = false,
+            mcc = identityMcc(id), mnc = identityMnc(id), operator = id.operatorAlphaLong?.toString(),
+            cellId = cellId, gnbOrEnb = site, sectorId = sector, pci = pci, tac = tac, arfcn = arfcn, bands = bands,
+            bandwidthKhz = bwKhz, dlMhz = dlMhz, ulMhz = ulMhz,
+            rssi = null, rsrp = null, rsrq = null, sinr = null, cqi = null, ta = null,
+            csiRsrp = null, csiRsrq = null, csiSinr = null, level = 0, asuLevel = null, timestampNanos = 0L,
+        )
+
+        private fun identityMcc(id: CellIdentity) = when (id) {
+            is CellIdentityLte -> id.mccString
+            is CellIdentityNr -> id.mccString
+            else -> null
+        }
+
+        private fun identityMnc(id: CellIdentity) = when (id) {
+            is CellIdentityLte -> id.mncString
+            is CellIdentityNr -> id.mncString
+            else -> null
+        }
+
+        // NCI = gNB id (22..32 bits, operator-specific) + cell id (the remaining 36 - n bits).
+        private fun splitNci(nci: Long?, gnbBits: Int): Pair<Long?, Int?> {
+            val cellBits = 36 - gnbBits.coerceIn(22, 32)
+            return nci?.let { it shr cellBits } to nci?.let { (it and ((1L shl cellBits) - 1)).toInt() }
+        }
+
         private fun connection(info: CellInfo): Pair<Boolean, Boolean> {
             val s = info.cellConnectionStatus
             return (s == CellInfo.CONNECTION_PRIMARY_SERVING) to (s == CellInfo.CONNECTION_SECONDARY_SERVING)
@@ -47,10 +121,7 @@ class CellMapper(
             val f = BandTables.nr(arfcn)
             val bands = id.bands.toList().ifEmpty { listOfNotNull(f.band) }
             val nci = id.nci.orNull()
-            // NCI = gNB id (22..32 bits, operator-specific) + cell id (the remaining 36 - n bits).
-            val cellBits = 36 - gnbBits.coerceIn(22, 32)
-            val gnb = nci?.let { it shr cellBits }
-            val sector = nci?.let { (it and ((1L shl cellBits) - 1)).toInt() }
+            val (gnb, sector) = splitNci(nci, gnbBits)
             val ta = runCatching { ss.timingAdvanceMicros.orNull() }.getOrNull()
             return CellEntry(
                 rat = Rat.NR, registered = info.isRegistered, isPrimary = p, isSecondary = s,

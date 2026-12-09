@@ -2,13 +2,16 @@ package dev.satotek.cellscope.data.telephony
 
 import android.annotation.SuppressLint
 import android.content.Context
+import android.telephony.AccessNetworkConstants
 import android.telephony.CellSignalStrengthLte
 import android.telephony.CellSignalStrengthNr
+import android.telephony.NetworkRegistrationInfo
 import android.telephony.ServiceState
 import android.telephony.SignalStrength
 import android.telephony.TelephonyCallback
 import android.telephony.TelephonyDisplayInfo
 import android.telephony.TelephonyManager
+import dev.satotek.cellscope.data.model.CellEntry
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.update
@@ -28,6 +31,11 @@ data class SimSummary(
     val nrRsrp: Int? = null,
     val nrRsrq: Int? = null,
     val nrSinr: Int? = null,
+    /**
+     * The cell the SIM is registered on, from ServiceState: identity only, no signal. Null when out of
+     * service or when the OS withholds it (no location permission).
+     */
+    val cell: CellEntry? = null,
 )
 
 /** Passive per-SIM signal summaries the sampling engine stores for standby SIMs. */
@@ -37,7 +45,10 @@ interface SimSummarySource {
     fun stop()
 }
 
-class SimSummaryMonitor(private val context: Context) : SimSummarySource {
+class SimSummaryMonitor(
+    private val context: Context,
+    private val gnbBits: () -> Int = { CellMapper.DEFAULT_GNB_BITS },
+) : SimSummarySource {
     private val _summaries = MutableStateFlow<Map<Int, SimSummary>>(emptyMap())
     override val summaries: StateFlow<Map<Int, SimSummary>> = _summaries
     private val listeners = mutableMapOf<Int, Pair<TelephonyManager, Listener>>()
@@ -85,6 +96,7 @@ class SimSummaryMonitor(private val context: Context) : SimSummarySource {
         private var endc: Boolean? = null
         private var available: Boolean? = null
         private var restricted: Boolean? = null
+        private var cell: CellEntry? = null
 
         private fun publish() {
             if (listeners[subId]?.second !== this) return
@@ -126,7 +138,7 @@ class SimSummaryMonitor(private val context: Context) : SimSummarySource {
                     NrConnection.state(rat, override, endc, available, restricted, inService = true),
                 )
             }
-            _summaries.update { it + (subId to summary) }
+            _summaries.update { it + (subId to summary.copy(cell = cell.takeIf { inService })) }
         }
 
         override fun onDisplayInfoChanged(info: TelephonyDisplayInfo) {
@@ -151,6 +163,7 @@ class SimSummaryMonitor(private val context: Context) : SimSummarySource {
             endc = flag("isEnDcAvailable")
             available = flag("isNrAvailable")
             restricted = flag("isDcNrRestricted")
+            cell = registeredCell(state)
             publish()
         }
         override fun onSignalStrengthsChanged(signal: SignalStrength) {
@@ -158,5 +171,17 @@ class SimSummaryMonitor(private val context: Context) : SimSummarySource {
             nr = signal.cellSignalStrengths.filterIsInstance<CellSignalStrengthNr>().firstOrNull()
             publish()
         }
+    }
+
+    /**
+     * Packet-switched registration first: it is the one that follows the data/idle camping cell, while
+     * the CS entry can lag on networks that keep voice on a different RAT.
+     */
+    private fun registeredCell(state: ServiceState): CellEntry? {
+        val infos = runCatching { state.networkRegistrationInfoList }.getOrNull().orEmpty()
+            .filter { it.transportType == AccessNetworkConstants.TRANSPORT_TYPE_WWAN }
+        val reg = infos.firstOrNull { it.isRegistered && (it.domain and NetworkRegistrationInfo.DOMAIN_PS) != 0 }
+            ?: infos.firstOrNull { it.isRegistered }
+        return reg?.cellIdentity?.let { CellMapper.registered(it, gnbBits()) }
     }
 }
