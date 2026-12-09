@@ -2,6 +2,7 @@ plugins {
     alias(libs.plugins.android.application) apply false
     alias(libs.plugins.kotlin.compose) apply false
     alias(libs.plugins.spotless)
+    alias(libs.plugins.aboutlibraries.android) apply false
 }
 
 // Same setup as Google's own Compose apps (Now in Android, compose-samples): ktlint through

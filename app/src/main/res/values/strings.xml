@@ -306,7 +306,8 @@
     <string name="about_oss">Open-source licenses</string>
     <string name="import_log">Import</string>
     <string name="oss_map">Map data</string>
-    <string name="oss_libraries">Libraries</string>
+    <string name="oss_libraries_count">Libraries (%1$d)</string>
+    <string name="oss_website">Website</string>
     <string name="oss_tile_policy">Tile usage policy</string>
     <string name="sim_data_badge">Data</string>
     <string name="sim_speed_on_dds">Speed test runs on the data SIM (%1$s).</string>

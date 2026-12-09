@@ -1,0 +1,13 @@
+{
+  "uniqueId": "org.publicsuffix:list",
+  "name": "Public Suffix List",
+  "website": "https://publicsuffix.org/",
+  "developers": [
+    {
+      "name": "Mozilla Foundation"
+    }
+  ],
+  "licenses": [
+    "MPL-2.0"
+  ]
+}

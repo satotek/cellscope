@@ -284,7 +284,8 @@
     <string name="about_oss">オープンソースライセンス</string>
     <string name="import_log">インポート</string>
     <string name="oss_map">地図データ</string>
-    <string name="oss_libraries">ライブラリ</string>
+    <string name="oss_libraries_count">ライブラリ（%1$d）</string>
+    <string name="oss_website">ウェブサイト</string>
     <string name="oss_tile_policy">タイル利用ポリシー</string>
     <string name="sim_data_badge">データ</string>
     <string name="sim_speed_on_dds">速度測定はデータ SIM（%1$s）で実行されます。</string>

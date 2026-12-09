@@ -1,10 +1,12 @@
 import com.android.build.api.artifact.SingleArtifact
 import org.gradle.testing.jacoco.plugins.JacocoTaskExtension
 import java.util.Properties
+import java.util.regex.Pattern
 
 plugins {
     alias(libs.plugins.android.application)
     alias(libs.plugins.kotlin.compose)
+    alias(libs.plugins.aboutlibraries.android)
 }
 
 // One version for the APK and the priv-app module; a release tag must match it.
@@ -148,6 +150,25 @@ androidComponents {
             isReproducibleFileOrder = true
         }
     }
+}
+
+// Generates R.raw.aboutlibraries from the runtime classpath, so the in-app notices follow the
+// dependency graph instead of a hand-kept list. Only the generated JSON ships; the app parses it
+// with org.json rather than pulling in aboutlibraries-core and kotlinx-serialization.
+aboutLibraries {
+    collect {
+        // POM licences resolve to SPDX templates with "<copyright holders>" left blank; MIT and
+        // BSD need the real notice, and OkHttp's bundled Public Suffix List has no POM at all.
+        configPath = file("aboutlibraries")
+    }
+    library {
+        // BOMs only pin versions; nothing from them ends up in the APK.
+        exclusionPatterns.add(Pattern.compile(".*-bom(-beta)?"))
+    }
+    export {
+        excludeFields.addAll("description", "scm", "funding", "organization", "metadata")
+    }
+    offlineMode = true
 }
 
 dependencies {

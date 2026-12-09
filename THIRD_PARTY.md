@@ -8,20 +8,18 @@ OpenFreeMap / OpenMapTiles / OpenStreetMap
   Schema: OpenMapTiles — https://www.openmaptiles.org/
   Data: Open Database License (ODbL) 1.0 — https://www.openstreetmap.org/copyright
 
-## Libraries (Apache License 2.0)
-Kotlin — JetBrains s.r.o.
-  https://github.com/JetBrains/kotlin
-AndroidX (core, activity, lifecycle) — The Android Open Source Project
-  https://android.googlesource.com/platform/frameworks/support
-Jetpack Compose (ui, foundation, material3) — The Android Open Source Project
-Material Symbols / Material Icons — Google LLC
-  https://github.com/google/material-design-icons
-OkHttp / Okio — Square, Inc.
-  https://github.com/square/okhttp
+## Libraries
+The full list of libraries in the APK, with versions and licence texts, is generated at build
+time from the dependency graph (AboutLibraries Gradle plugin) and shown in the app under
+More → About → Open-source licenses. Most are Apache License 2.0; the others are:
 
-## Libraries (BSD 2-Clause License)
-MapLibre Native — MapLibre contributors
-  https://github.com/maplibre/maplibre-native
+MapLibre Android, MapLibre Android Gestures — BSD 2-Clause License
+  app/src/main/assets/licenses/org.maplibre.gl_android-sdk/BSD-2-Clause.txt
+  app/src/main/assets/licenses/org.maplibre.gl_maplibre-android-gestures/BSD-2-Clause.txt
+MaterialKolor — MIT License (and Apache License 2.0)
+  app/src/main/assets/licenses/com.materialkolor_material-color-utilities/MIT.txt
+Public Suffix List (bundled in OkHttp) — Mozilla Public License 2.0
+  https://publicsuffix.org/ · app/src/main/assets/licenses/MPL-2.0.txt
 
 ## Speed test
 NDT7 protocol and default servers — Measurement Lab (M-Lab)

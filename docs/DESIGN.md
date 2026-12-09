@@ -167,7 +167,7 @@ Replay の `SampleSheet` は `pinned = true` で常に上端まで開く: なぞ
   見出しに件数・合計サイズと「すべて削除」。タップで共有 / 再生、長押しでも削除できる。
   ログは **インポート**（SAF、複数選択可。`.csv` / `.jsonl` を `logs/` にコピー、同名は `-1` 連番）で他端末のログも再生できる
 - Raw / **アプリ情報**（バージョン・端末・権限、作者 / ソース / ライセンス / OSS ライセンス。`AppInfo` に URL 等をまとめてある。
-  ライセンス本文は `assets/LICENSE`（ルートの `LICENSE` はそのシンボリックリンク）。OSS 一覧は `ossNotices`（`ui/more/AboutPane.kt`）— ルートの `THIRD_PARTY.md` と同期させること）
+  ライセンス本文は `assets/LICENSE`（ルートの `LICENSE` はそのシンボリックリンク）。OSS 一覧は AboutLibraries の Gradle プラグインがビルド時に依存グラフから生成する `R.raw.aboutlibraries` を `OssLibraries`（`org.json` で読む。実行時ライブラリは入れない）経由で `OssPane` に出す。ライセンス本文は `assets/licenses/<SPDX>.txt`、著作権表示が要る MIT / BSD は `assets/licenses/<group>_<artifact>/<SPDX>.txt` にプロジェクト自身の LICENSE を置く（プラグインの本文は著作者欄が空の SPDX テンプレートのため）。Maven に無い同梱物（OkHttp 内の Public Suffix List）は `app/aboutlibraries/libraries/` に定義する。本文の欠けは `OssLibrariesTest` が検出する。地図・速度測定の帰属表示は `OssPane` に手書き）
 - **終了**: `vm.shutdown()` → `finishAndRemoveTask()` → プロセス kill。ホームに戻るだけでは計測が続く（オーバーレイ HUD のため）
 
 サブ画面は `BackHandler` で戻る（Navigation ライブラリ無し）。`FileProvider` authority は `dev.satotek.cellscope.files`。
