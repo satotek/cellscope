@@ -60,6 +60,7 @@ class MonitorService : Service() {
     private var activeSessionTag: String? = null
     private var wasPromotedInSession = false
     private var demotedInSession = false
+    private var missedPromotions = 0
     private var dismissedInSession = false
     private var lastPostedKey: PostedKey? = null
 
@@ -243,6 +244,7 @@ class MonitorService : Service() {
             activeSessionTag = sessionTag
             wasPromotedInSession = false
             demotedInSession = false
+            missedPromotions = 0
             dismissedInSession = false
             lastPostedKey = null
         }
@@ -299,13 +301,18 @@ class MonitorService : Service() {
 
     private fun detectSystemOrUserDemotion() {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.BAKLAVA || demotedInSession || dismissedInSession) return
+        // Only a post that asked for promotion can tell us anything; an icon-style post is unpromoted by design.
+        if (lastPostedKey?.requestPromoted != true) return
         val active = runCatching { nm.activeNotifications.firstOrNull { it.id == NOTIF_ID } }.getOrNull() ?: return
         val isPromoted = (active.notification.flags and Notification.FLAG_PROMOTED_ONGOING) != 0
         if (isPromoted) {
             wasPromotedInSession = true
-        } else if (wasPromotedInSession) {
-            // System or user demoted a previously promoted Live Update; stop re-requesting it for
-            // this session rather than repeatedly fighting the user's preference.
+            missedPromotions = 0
+        } else if (wasPromotedInSession && ++missedPromotions >= DEMOTION_STRIKES) {
+            // The flag can drop for a moment around screen-off and lock-screen changes; giving up
+            // on the first miss left the chip gone for the rest of a recording. A user turning Live
+            // Updates off is caught by canPostPromotedNotifications(), so this only needs to stop
+            // fighting a system that keeps refusing.
             demotedInSession = true
         }
     }
@@ -510,6 +517,7 @@ class MonitorService : Service() {
         private const val ACTION_STOP_RECORDING = "dev.satotek.cellscope.monitor.STOP_RECORDING"
         private const val ACTION_STOP_MONITORING = "dev.satotek.cellscope.monitor.STOP_MONITORING"
         private const val ACTION_CLOSE_HUD = "dev.satotek.cellscope.monitor.CLOSE_HUD"
+        private const val DEMOTION_STRIKES = 3
         private const val ACTION_NOTIFICATION_DISMISSED = "dev.satotek.cellscope.monitor.NOTIF_DISMISSED"
 
         private const val REQ_OPEN = 1
