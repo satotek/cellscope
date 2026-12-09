@@ -45,6 +45,9 @@ import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.drawText
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -253,19 +256,24 @@ private fun CellTrend(h: CellHistory, fromT: Long, toT: Long, modifier: Modifier
     val cellColor = Palette.accent
     val servingColor = Palette.textDim
     val grid = Palette.outline
+    val tm = rememberTextMeasurer()
+    val axisStyle = TextStyle(fontFamily = Mono, fontSize = 9.sp, color = Palette.textDim)
     Canvas(modifier.clip(RoundedCornerShape(8.dp)).background(Palette.surface)) {
         val values = h.points.mapNotNull { it?.rsrp } + h.servingRsrp.mapNotNull { it.second }
         if (values.isEmpty()) return@Canvas
         val minV = (values.min() - 5).toFloat()
         val maxV = (values.max() + 5).toFloat()
+        // The range follows the data, so a guide's height means nothing until it carries its value.
+        val guides = generateSequence(Math.floorDiv(maxV.toInt(), 10) * 10) { it - 10 }.takeWhile { it > minV }
+            .map { it to tm.measure(it.toString(), axisStyle) }.toList()
+        val gap = 6.dp.toPx()
+        val left = (guides.maxOfOrNull { it.second.size.width } ?: 0) + gap * 2
         val span = (toT - fromT).coerceAtLeast(1L).toFloat()
-        fun x(t: Long) = ((t - fromT) / span) * size.width
+        fun x(t: Long) = left + ((t - fromT) / span) * (size.width - left)
         fun y(v: Int) = size.height - ((v - minV) / (maxV - minV)).coerceIn(0f, 1f) * size.height
-        // Horizontal guides every 10 dB give the two lines a scale without labels in the way.
-        var g = (Math.floorDiv(maxV.toInt(), 10) * 10)
-        while (g > minV) {
-            drawLine(grid.copy(alpha = 0.4f), Offset(0f, y(g)), Offset(size.width, y(g)), 1f)
-            g -= 10
+        for ((g, label) in guides) {
+            drawLine(grid.copy(alpha = 0.4f), Offset(left, y(g)), Offset(size.width, y(g)), 1f)
+            drawText(label, topLeft = Offset(left - gap - label.size.width, y(g) - label.size.height / 2))
         }
         fun line(points: List<Pair<Long, Int?>>, color: Color, width: Float, dashed: Boolean) {
             val path = Path()
