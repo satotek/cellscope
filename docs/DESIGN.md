@@ -6,32 +6,43 @@ README はアプリの説明にとどめ、実装の判断・落とし穴はこ�
 
 ```
 app/src/main/kotlin/dev/satotek/cellscope/
-├── CellScopeApp.kt / AppDependencies.kt  プロセス単位の依存生成・共有
-├── MainActivity.kt / MainViewModel.kt   権限、画面状態、ポーリング、root切替
-├── data/settings/SettingsStore.kt       設定・速度履歴の保存（既存バックアップ形式を維持）
-├── data/location/LocationRepository.kt   GPS権限確認、購読・解除
-├── data/DeviceRepository.kt             Contextが必要な端末APIの窓口
-├── data/speed/SpeedTestController.kt     速度測定セッション、履歴、CSV出力
-├── data/model/Models.kt                 CellEntry / CarrierComponent / NetworkState / Snapshot
-├── data/telephony/
-│   ├── TelephonyRepository.kt           TelephonyCallback + requestCellInfoUpdate、ServiceState文字列パース
-│   ├── CellMapper.kt                    CellInfo* → CellEntry（UNAVAILABLE→null 正規化、eNB/gNB分解）
-│   └── BandTables.kt                    EARFCN / NR-ARFCN / UARFCN → band・MHz（3GPP 36.101 / 38.101-1,-2 / 25.101 全バンド）
-├── data/root/
-│   ├── RootShell.kt                     su -c
-│   └── RootProbe.kt                     dumpsys telephony.registry / logcat -b radio / getprop パーサ
-├── data/LogRecorder.kt                  CSV（GPS付き）
-└── ui/                                  Compose: Home / Cells / Signal / Raw / Setup
+├── CellScopeApp.kt / AppDependencies.kt  プロセス単位の依存生成・共有（手動DI）
+├── MainActivity.kt / MainViewModel.kt   権限・画面操作の窓口。計測そのものは engine/ に委譲
+├── engine/
+│   ├── SamplingEngine.kt                ポーリング・サンプル生成・通信量・Ping・root取得・位置・SIM切替
+│   └── HistoryStore.kt                  SIMごと直近60分のメモリキャッシュ（DBへのバッチ書き込み元）
+├── data/
+│   ├── model/                           CellEntry / NetworkState / Snapshot / HistoryWindow（Android リソース非依存）
+│   ├── telephony/                       TelephonyCallback、CellInfo→CellEntry、バンド表、SIM、RAT固定
+│   ├── root/                            su、dumpsys / logcat パーサ、priv-app 自己導入
+│   ├── storage/                         SQLite（cellscope.db）、リポジトリ、書き出し。migration/ は旧形式の移行
+│   ├── settings/SettingsStore.kt        設定（SharedPreferences）。各値を Pref<T> として監視可能にする
+│   ├── speed/ stats/ map/ visits/ …     速度測定、統計、地図・軌跡、訪問セルと基地局推定
+│   └── backup/                          ZIP バックアップ・復元
+├── monitor/ overlay/ tile/              常駐サービスと通知、オーバーレイHUD、クイック設定タイル
+└── ui/
+    ├── CellScopeRoot.kt                 タブ構成。タブごとに必要な StateFlow だけを購読する
+    ├── overview/ cells/ signal/ map/    機能ごとの画面（comm/ replay/ stats/ hud/ raw/ snapshot/ も同様）
+    ├── more/ settings/                  その他タブと設定のサブ画面（1ペイン / 1セクション = 1ファイル）
+    ├── components/                      複数の機能で使う部品・フォーマッタ
+    └── theme/
 ksu-module/                              /system/priv-app + privapp-permissions allowlist
 ```
 
-`MainViewModel` は通常の `ViewModel` を継承し、`Application` / `Context` を直接保持しない。
-`CellScopeApp` が生成する `AppDependencies` からデータ層を渡す手動DI構成。
-Activityとオーバーレイの計測を共有するため、ViewModelの所有範囲は引き続きプロセス単位とする。
-設定キー・速度履歴JSON・バックアップ形式は維持する。
-速度測定はCoroutineScope・計測関数・保存先・時計を注入でき、実通信なしで
-SIM帰属、キャンセル、履歴上限・削除・再読み込み、CSVの単体テストを実行する。
-Composeの `ui-tooling` はdebugビルドに限定する。
+- **計測はエンジン、画面操作は ViewModel。** オーバーレイと常駐サービスがActivityなしでも計測を続けるため、
+  `SamplingEngine` は `AppDependencies` が持ち、独自の `CoroutineScope` で動く。`MainViewModel` も `CellScopeApp` が
+  プロセス単位で持ち、`Application` / `Context` は直接保持しない。エンジンは時計・通信量・Ping を注入できる。
+- **状態は分けて配信する。** `state`（セル・ネットワーク・root・位置）と `history`（`HistoryWindow`）は別の StateFlow。
+  毎ティック更新される履歴を全画面が受け取ると、履歴を使わない画面まで毎秒再コンポーズされるため。
+  `HistoryWindow` の等価判定は `version` で O(1)、サンプル列は128件単位のチャンクを共有するので毎ティックの全件コピーは無い。
+- **設定は SettingsStore が唯一の持ち主。** ViewModel は `Pref.flow` をそのまま公開し、副作用（ポーリング再起動、
+  テーマ適用、保持期間など）は flow を購読して起こす。バックアップ復元は同じ SharedPreferences に書くので変更リスナーが発火し、
+  手動変更と同じ経路で反映される。設定キー・バックアップ形式は維持する。
+- **グローバルな可変シングルトンを置かない。** `HistoryStore` / `CellMapper`（gNB ビット長）はインスタンスとして渡す。
+  純粋な計算だけの `object`（`BandTables`、`StatsAggregator` など）は可。
+- **data は Android リソースに依存しない。** 表示文字列は UI で解決する（例: `PrivilegeLevel.labelRes()`、`SpeedErrorKind`）。
+- 速度測定は CoroutineScope・計測関数・保存先・時計を注入でき、実通信なしで単体テストできる。
+- Compose の `ui-tooling` は debug ビルドに限定する。
 
 ## priv-app モジュール
 
@@ -79,8 +90,8 @@ PCIが無いのでセル変更イベントは出さず、統計のCA比率から
 選択中SIMの新しい登録済み接続セルを、PLMN / RAT / セルIDでまとめて端末内の `visits/` に保存する。
 近隣セル・非選択SIMは台帳には記録しない。ICCID・電話番号・加入者IDは取得しない。
 初回 / 最終観測、最高RSRP、観測回数、SIM名、メモを保持する。回数はセル変更・圏外からの復帰・プロセス起動後の最初の観測を数える。
-JSONはAtomicFileで保存し、既存ZIPバックアップにも含める。復元で重複した台帳は同一セルを統合し、回数は二重加算しない。
-基地局位置の推定・地図台帳はまだ含めない。
+`cellscope.db` に保存し、ZIPバックアップにも含める。復元で重複した台帳は同一セルを統合し、回数は二重加算しない。
+基地局位置は同じ観測から推定する（`data/visits/SiteLocationEstimator.kt`）。
 
 ## セル一覧タブ
 
@@ -94,10 +105,11 @@ JSONはAtomicFileで保存し、既存ZIPバックアップにも含める。復
 - RSRP / RSRQ / SINR: serving（青）と NR SCC（緑、NSA時）を同一軸に重ね描き、good/fair/poor の背景帯
 - 縦の破線 = セル変化（HO / BAND / RAT）。下に変化イベント一覧
 - 近隣セル別 RSRP 時系列: ウィンドウ内で出現回数上位6セル（band/PCI）を serving と重ね描き
-- グラフをタップ → その時点のサンプル詳細をボトムシートで表示（serving / NR SCC / RTT / スループット /
-  ±30s のセル変化 / 当時の近隣セル）。シート内の拡大グラフをなぞって時刻を選択し、数値と縦カーソルを連動。
-  RSRP / RSRQ / SINR と期間を切替可能。全画面表示は横向きにも対応し、戻っても選択状態を維持。
-  詳細を開いた時点の履歴を固定し、グラフ操作中はシートのドラッグを止める。
+- グラフをタップ → 全グラフ共通のカーソルを置き、各グラフの見出しがその時刻の値になる（表示範囲は固定）。
+  下のバーで1サンプルずつ移動・詳細シート・カーソル解除。長押ししてなぞると時刻を移動（パンはしない）。
+- 全画面: 選んだ指標（RSRP / RSRQ / SINR / スループット / RTT / 近隣）を縦に積み、カーソルを共有。
+  指標の定義（系列・軸・読み値）は `ui/signal/ChartMetrics.kt` の `ChartMetric` にまとめ、シートと全画面で共有する。
+  選んだパネルは設定（`stack_panels`）に保存されバックアップにも含まれる。
 
 ## 通信タブ
 
@@ -139,7 +151,7 @@ Home ヘッダーの 📷 で「今この場所でこう見えた」を 1 枚の
 
 ## ログ再生（Replay）
 
-記録は CSV（表計算用、serving のみ）と **JSONL**（1 行 = 1 `SignalSample`、近隣・NR SCC・スループット・RTT・位置込み）を並行して書く。
+計測は SQLite に常時追記し、記録はその時間範囲にセッションの印を付ける操作（詳細は `docs/STORAGE.md`）。旧形式の CSV / JSONL はインポートで取り込む。
 More → ログ → タップで Replay: Signal タブと同じパネル（`ui/signal/SignalPanels.kt` に共通化）を全区間で表示、
 **ピンチで時間軸ズーム・ドラッグでパン**（最小 10 秒）、タップで `SampleSheet`。CSV しか無い古いログは serving 系列だけで開く。
 Replay の `SampleSheet` は `pinned = true` で常に上端まで開く: なぞって時刻を選ぶとサンプルごとに近隣セル数が変わり、
@@ -187,4 +199,4 @@ APN / 種別 / 状態 / RAT / iface / IPアドレス / DNS / P-CSCF / MTU / QoS�
 - `PhysicalChannelConfigListener` は TelephonyRegistry 上 `READ_PRECISE_PHONE_STATE` グループ。これが無いと登録は
   黙って落ち、`notifyNow` の初回値だけ残る（CA 表示が更新されない症状）。allowlist に 3 権限とも入れること。
 - UI は英語（既定）と日本語。文言は `res/values{,-ja}/strings.xml`、システムのアプリ別言語設定にも対応（`localeConfig`）。
-- CSV は `Android/data/dev.satotek.cellscope/files/logs/` に出る。
+- セッションの CSV / JSONL / GPX 書き出しは `cacheDir/exports/` に作ってから共有シートで渡す（`files/logs/` は旧形式の移行元）。
