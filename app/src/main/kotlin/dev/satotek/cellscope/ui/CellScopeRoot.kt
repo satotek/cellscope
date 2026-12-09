@@ -239,6 +239,8 @@ fun CellScopeRoot(
         NavigationSuiteScaffoldDefaults.navigationSuiteType(adaptive)
     }
     val navStyle by vm.navStyle.collectAsStateWithLifecycle()
+    val navBallSide by vm.navBallSide.collectAsStateWithLifecycle()
+    val ballAtStart = navBallSide == "start"
     // The ball replaces a bottom bar only; a rail on a wide window already leaves the content whole.
     val ballNav = navStyle == "ball" && navType in listOf(
         NavigationSuiteType.ShortNavigationBarCompact,
@@ -279,8 +281,8 @@ fun CellScopeRoot(
             val fabClearance: Dp = if (ballNav) maxOf(simClearance, NavBallClearance) else simClearance
             Scaffold(
                 containerColor = Palette.bg,
-                // The ball owns the bottom-right corner, so the SIM selector moves to the other side.
-                floatingActionButtonPosition = if (ballNav) FabPosition.Start else FabPosition.End,
+                // The ball owns one bottom corner, so the SIM selector takes the other.
+                floatingActionButtonPosition = if (ballNav && !ballAtStart) FabPosition.Start else FabPosition.End,
                 floatingActionButton = {
                     if (fabShown) {
                         Box(Modifier.onSizeChanged { fabHeightPx = it.height }) {
@@ -438,6 +440,7 @@ fun CellScopeRoot(
                 items = Tab.entries.map { NavBallItem(stringResource(it.labelRes), it.icon) },
                 selected = tab,
                 onSelect = { tab = it },
+                atStart = ballAtStart,
                 modifier = Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Bottom + WindowInsetsSides.Horizontal)),
             )
         }

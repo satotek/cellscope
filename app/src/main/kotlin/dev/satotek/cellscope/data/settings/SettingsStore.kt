@@ -167,6 +167,9 @@ class SettingsStore internal constructor(
     /** "bar" (the default tab bar) or "ball" (a floating ball whose tabs fan out). */
     val navStyle = stringPref("nav_style", "bar")
 
+    /** Which bottom corner the ball sits in: "end" (right in LTR) or "start", for the left hand. */
+    val navBallSide = stringPref("nav_ball_side", "end")
+
     val signalHintSeen = boolPref("signal_hint_seen", false)
 
     /** Whether GPS updates are requested; location permission is still required by Android for cell info. */

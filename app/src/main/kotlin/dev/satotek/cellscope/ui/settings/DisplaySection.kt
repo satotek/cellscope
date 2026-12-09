@@ -91,6 +91,7 @@ internal fun LazyListScope.displaySection(vm: MainViewModel) {
         val keepScreenOn by vm.keepScreenOn.collectAsStateWithLifecycle()
         val homePattern by vm.homePattern.collectAsStateWithLifecycle()
         val navStyle by vm.navStyle.collectAsStateWithLifecycle()
+        val navBallSide by vm.navBallSide.collectAsStateWithLifecycle()
         val hudSize by vm.hudSize.collectAsStateWithLifecycle()
         val hudOpacity by vm.hudOpacity.collectAsStateWithLifecycle()
         Column {
@@ -204,6 +205,13 @@ internal fun LazyListScope.displaySection(vm: MainViewModel) {
                 color = Palette.textDim,
                 modifier = Modifier.padding(start = SettingTextStart, end = 16.dp, bottom = 8.dp),
             )
+            if (navStyle == "ball") {
+                ChoiceChips(
+                    listOf("start" to stringResource(R.string.nav_ball_left), "end" to stringResource(R.string.nav_ball_right)),
+                    navBallSide,
+                    { vm.setNavBallSide(it) },
+                )
+            }
             GroupDivider()
             SettingHeading(stringResource(R.string.group_screen), Icons.Outlined.Smartphone)
             SwitchRow(

@@ -675,4 +675,6 @@
     <string name="nav_ball">Navigation</string>
     <string name="nav_ball_open">Open</string>
     <string name="nav_ball_closed">Closed</string>
+    <string name="nav_ball_left">Left</string>
+    <string name="nav_ball_right">Right</string>
 </resources>

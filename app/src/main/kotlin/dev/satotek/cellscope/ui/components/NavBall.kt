@@ -5,6 +5,7 @@ import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.awaitEachGesture
@@ -74,7 +75,10 @@ private val ItemSize = 48.dp
 /** Far enough out that five 48dp items on a quarter circle keep a gap between them. */
 private val FanRadius = 144.dp
 
-/** The fan spans a quarter circle from straight left of the ball to straight above it. */
+/**
+ * The fan spans a quarter circle from straight beside the ball (towards the middle of the screen)
+ * to straight above it.
+ */
 private const val FAN_START_DEG = 180f
 private const val FAN_SWEEP_DEG = 90f
 
@@ -99,7 +103,7 @@ val NavBallClearance = BallSize + 32.dp
  * take touches.
  */
 @Composable
-fun NavBall(items: List<NavBallItem>, selected: Int, onSelect: (Int) -> Unit, modifier: Modifier = Modifier) {
+fun NavBall(items: List<NavBallItem>, selected: Int, onSelect: (Int) -> Unit, modifier: Modifier = Modifier, atStart: Boolean = false) {
     val haptics = LocalHapticFeedback.current
     var open by remember { mutableStateOf(false) }
     var dragging by remember { mutableStateOf(false) }
@@ -127,15 +131,20 @@ fun NavBall(items: List<NavBallItem>, selected: Int, onSelect: (Int) -> Unit, mo
     val density = LocalDensity.current
     val radiusPx = with(density) { FanRadius.toPx() }
     val step = FAN_SWEEP_DEG / (items.size - 1).coerceAtLeast(1)
-    val angles = items.indices.map { FAN_START_DEG + it * step }
+    // On the left the fan is the right-hand one mirrored: θ becomes 180° − θ.
+    val angles = items.indices.map { i -> (FAN_START_DEG + i * step).let { if (atStart) (540f - it) % 360f else it } }
+    val corner = if (atStart) Alignment.BottomStart else Alignment.BottomEnd
+
+    /** Degrees between two directions the short way round, so 350° and 10° are 20° apart. */
+    fun gap(a: Float, b: Float) = abs(((a - b + 540f) % 360f) - 180f)
 
     /** The tab a finger at [p] (relative to the ball's centre) points at, if any. */
     fun itemAt(p: Offset): Int? {
         if (hypot(p.x, p.y) < radiusPx * DEAD_ZONE) return null
         val deg = (Math.toDegrees(atan2(p.y, p.x).toDouble()).toFloat() + 360f) % 360f
-        val nearest = angles.indices.minBy { abs(angles[it] - deg) }
+        val nearest = angles.indices.minBy { gap(angles[it], deg) }
         // A little past each end still counts, so the first and last tabs are not hard to hit.
-        return nearest.takeIf { abs(angles[it] - deg) <= step / 2 + 12f }
+        return nearest.takeIf { gap(angles[it], deg) <= step / 2 + 12f }
     }
 
     Box(modifier) {
@@ -162,14 +171,15 @@ fun NavBall(items: List<NavBallItem>, selected: Int, onSelect: (Int) -> Unit, mo
                     hovered = i == hovered,
                     enabled = open && !dragging,
                     onClick = { pick(i) },
-                    modifier = Modifier.align(Alignment.BottomEnd)
-                        .padding(end = BallMargin + (BallSize - ItemSize) / 2, bottom = BallMargin + (BallSize - ItemSize) / 2)
+                    modifier = Modifier.align(corner)
+                        .padding(horizontal = BallMargin + (BallSize - ItemSize) / 2)
+                        .padding(bottom = BallMargin + (BallSize - ItemSize) / 2)
                         .offset { IntOffset(dx.roundToInt(), dy.roundToInt()) }
                         .alpha(t.coerceIn(0f, 1f)),
                 )
             }
         }
-        Box(Modifier.align(Alignment.BottomEnd).padding(end = BallMargin, bottom = BallMargin).size(BallSize)) {
+        Box(Modifier.align(corner).padding(horizontal = BallMargin).padding(bottom = BallMargin).size(BallSize)) {
             val current = items.getOrNull(selected)
             val navLabel = stringResource(R.string.nav_ball)
             val stateLabel = stringResource(if (open) R.string.nav_ball_open else R.string.nav_ball_closed)
@@ -256,6 +266,8 @@ private fun FanItem(item: NavBallItem, angleDeg: Float, selected: Boolean, hover
             color = container,
             contentColor = content,
             shadowElevation = 3.dp,
+            // A ring marks the open tab; the fill alone was too close to the other tabs to read.
+            border = if (selected && !hovered) BorderStroke(2.dp, colors.primary) else null,
             modifier = Modifier.size(ItemSize).scale(grow)
                 .semantics {
                     role = Role.Tab

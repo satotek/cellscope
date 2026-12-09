@@ -637,4 +637,6 @@
     <string name="nav_ball">ナビゲーション</string>
     <string name="nav_ball_open">開いています</string>
     <string name="nav_ball_closed">閉じています</string>
+    <string name="nav_ball_left">左下</string>
+    <string name="nav_ball_right">右下</string>
 </resources>
