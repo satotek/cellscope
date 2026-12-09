@@ -158,6 +158,7 @@ import dev.satotek.cellscope.data.storage.StructuredMigrationState
 import kotlinx.coroutines.flow.MutableStateFlow
 import dev.satotek.cellscope.ui.components.ExportSessionDialog
 import dev.satotek.cellscope.ui.components.KeyValueRow
+import dev.satotek.cellscope.ui.components.labelRes
 import dev.satotek.cellscope.ui.components.Panel
 import dev.satotek.cellscope.ui.components.SaveRecentDialog
 import dev.satotek.cellscope.ui.components.savedRangeMessage
@@ -1057,7 +1058,7 @@ private fun SnapshotsPane(vm: MainViewModel?) {
         val rec = recordByAbsPath[f.absolutePath]
         if (rec != null) {
             scope.launch(Dispatchers.IO) {
-                runCatching { SnapshotWriter.shareJson(context, rec) }
+                runCatching { SnapshotWriter.shareJson(context, rec, resources.getString(R.string.share)) }
             }
         }
     }
@@ -1118,7 +1119,7 @@ private fun SnapshotsPane(vm: MainViewModel?) {
             startIndex = start,
             title = { f -> fmtT.format(Date(recordByAbsPath[f.absolutePath]?.t ?: f.lastModified())) },
             onDismiss = { previewAt = null },
-            onShare = { SnapshotWriter.share(context, it) },
+            onShare = { SnapshotWriter.share(context, it, resources.getString(R.string.share)) },
             onCopy = copy,
             onJson = shareJson,
             onDelete = { deletes.stage(it) },
@@ -1432,7 +1433,7 @@ private fun AboutPane(
         }
         item {
             Panel {
-                KeyValueRow(stringResource(R.string.about_privilege), stringResource(state.privilege.labelRes))
+                KeyValueRow(stringResource(R.string.about_privilege), stringResource(state.privilege.labelRes()))
                 KeyValueRow(
                     stringResource(R.string.about_permissions),
                     stringResource(if (state.permissionsGranted) R.string.status_perm_ok else R.string.status_perm_missing),

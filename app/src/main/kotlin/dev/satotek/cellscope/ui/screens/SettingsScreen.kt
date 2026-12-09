@@ -126,6 +126,7 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 import dev.satotek.cellscope.ui.components.InfoButton
+import dev.satotek.cellscope.ui.components.labelRes
 import dev.satotek.cellscope.ui.components.SaveRecentDialog
 import dev.satotek.cellscope.ui.components.savedRangeMessage
 import dev.satotek.cellscope.ui.components.StartRecordingDialog
@@ -406,7 +407,7 @@ fun SettingsScreen(vm: MainViewModel, s: Snapshot, section: String) {
                 item {
                     val context = LocalContext.current
                     Row(Modifier.padding(start = SettingTextStart, end = 16.dp, top = 4.dp, bottom = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Tag(stringResource(s.privilege.labelRes), when (s.privilege) { PrivilegeLevel.PRIV_APP -> Palette.nr; PrivilegeLevel.ROOT -> Palette.lte; else -> Palette.textDim })
+                        Tag(stringResource(s.privilege.labelRes()), when (s.privilege) { PrivilegeLevel.PRIV_APP -> Palette.nr; PrivilegeLevel.ROOT -> Palette.lte; else -> Palette.textDim })
                         Tag(
                             if (s.permissionsGranted) stringResource(R.string.status_perm_ok) else stringResource(R.string.status_perm_missing),
                             if (s.permissionsGranted) Palette.nr else Palette.poor,

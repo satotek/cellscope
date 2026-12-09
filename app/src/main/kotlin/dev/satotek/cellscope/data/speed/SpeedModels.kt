@@ -4,6 +4,9 @@ import org.json.JSONObject
 
 enum class SpeedPhase { LOCATE, DOWNLOAD, UPLOAD, DONE, ERROR }
 
+/** Why a speed test failed; the UI turns it into display text. */
+enum class SpeedErrorKind { DNS, TIMEOUT, CONNECT, OTHER }
+
 data class SpeedProgress(
     val phase: SpeedPhase,
     val elapsedMs: Long = 0L,
@@ -12,7 +15,8 @@ data class SpeedProgress(
     val minRttMs: Double? = null,
     val server: String? = null,
     val viaCellular: Boolean = true,
-    val error: String? = null,
+    val errorKind: SpeedErrorKind? = null,
+    val errorDetail: String? = null,
     val result: SpeedResult? = null,
 )
 

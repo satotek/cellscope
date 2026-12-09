@@ -1,7 +1,6 @@
 package dev.satotek.cellscope.data.model
 
 import dev.satotek.cellscope.data.telephony.SimSummary
-import dev.satotek.cellscope.R
 import dev.satotek.cellscope.data.telephony.SimInfo
 
 /** Radio access technology of a cell. */
@@ -168,7 +167,7 @@ data class RootState(
     val physicalChannelsReadAt: Long = 0L,
 )
 
-enum class PrivilegeLevel(val labelRes: Int) { NORMAL(R.string.priv_normal), ROOT(R.string.priv_root), PRIV_APP(R.string.priv_privapp) }
+enum class PrivilegeLevel { NORMAL, ROOT, PRIV_APP }
 
 data class Snapshot(
     val cells: List<CellEntry> = emptyList(),

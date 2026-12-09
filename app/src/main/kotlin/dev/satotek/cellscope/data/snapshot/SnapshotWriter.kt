@@ -10,7 +10,6 @@ import android.content.Context
 import android.content.Intent
 import android.graphics.Bitmap
 import androidx.core.content.FileProvider
-import dev.satotek.cellscope.R
 import dev.satotek.cellscope.data.model.CarrierComponent
 import dev.satotek.cellscope.data.model.CellEntry
 import dev.satotek.cellscope.data.model.DataCall
@@ -141,27 +140,27 @@ object SnapshotWriter {
      * ACTION_SEND carries exactly one Uri in EXTRA_STREAM — receivers (Files, Photos, …) reject an
      * ArrayList there. So the PNG is shared alone; the JSON goes out through [shareJson].
      */
-    fun share(context: Context, png: File) = shareOne(context, png, "image/png")
+    fun share(context: Context, png: File, chooserTitle: String) = shareOne(context, png, "image/png", chooserTitle)
 
     fun copyImage(context: Context, png: File) {
-        require(png.isFile) { context.getString(R.string.snapshot_copy_failed) }
+        require(png.isFile) { "snapshot image missing: ${png.absolutePath}" }
         val uri = FileProvider.getUriForFile(context, AUTHORITY, png)
         // A content URI lets Android grant the paste target read access without embedding the bitmap.
         context.getSystemService(ClipboardManager::class.java)
             .setPrimaryClip(ClipData.newUri(context.contentResolver, png.name, uri))
     }
 
-    fun shareJson(context: Context, record: SnapshotRecord) {
+    fun shareJson(context: Context, record: SnapshotRecord, chooserTitle: String) {
         val png = resolveFile(context, record.filePath)
         val body = record.detailJson?.takeIf { it.isNotBlank() }
             ?: StructuredDataCodecs.fallbackSnapshotJson(record)
         val exportsDir = File(context.cacheDir, "exports").apply { mkdirs() }
         val jsonOut = File(exportsDir, png.nameWithoutExtension + ".json")
         jsonOut.writeText(body)
-        shareOne(context, jsonOut, "application/json")
+        shareOne(context, jsonOut, "application/json", chooserTitle)
     }
 
-    private fun shareOne(context: Context, file: File, mime: String) {
+    private fun shareOne(context: Context, file: File, mime: String, chooserTitle: String) {
         val uri = FileProvider.getUriForFile(context, AUTHORITY, file)
         val send = Intent(Intent.ACTION_SEND).apply {
             type = mime
@@ -169,7 +168,7 @@ object SnapshotWriter {
             clipData = ClipData.newUri(context.contentResolver, file.name, uri)
             addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
         }
-        context.startActivity(Intent.createChooser(send, context.getString(R.string.share)))
+        context.startActivity(Intent.createChooser(send, chooserTitle))
     }
 
     fun toJson(s: Snapshot, takenAt: Long, includeLocation: Boolean = true): JSONObject = JSONObject().apply {

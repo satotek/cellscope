@@ -2,7 +2,6 @@ package dev.satotek.cellscope.data.speed
 
 import android.content.Context
 import android.util.Log
-import dev.satotek.cellscope.R
 import dev.satotek.cellscope.data.model.CellEntry
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
@@ -107,7 +106,8 @@ object Ndt7Client {
             throw e
         } catch (e: Exception) {
             Log.e(TAG, "error viaCellular=${bound.viaCellular}", e)
-            trySend(SpeedProgress(SpeedPhase.ERROR, viaCellular = bound.viaCellular, error = errorLabel(context, e)))
+            val (kind, detail) = speedError(e)
+            trySend(SpeedProgress(SpeedPhase.ERROR, viaCellular = bound.viaCellular, errorKind = kind, errorDetail = detail))
         } finally {
             bound.close()
             runCatching { client.dispatcher.executorService.shutdown() }
@@ -117,11 +117,11 @@ object Ndt7Client {
 
     private data class Endpoints(val download: String, val upload: String, val label: String)
 
-    private fun errorLabel(context: Context, e: Exception): String = when (e) {
-        is UnknownHostException -> context.getString(R.string.speed_err_dns)
-        is java.net.SocketTimeoutException -> "timeout"
-        is java.net.ConnectException -> "connect"
-        else -> e.message?.take(80) ?: e.javaClass.simpleName
+    private fun speedError(e: Exception): Pair<SpeedErrorKind, String?> = when (e) {
+        is UnknownHostException -> SpeedErrorKind.DNS to null
+        is java.net.SocketTimeoutException -> SpeedErrorKind.TIMEOUT to null
+        is java.net.ConnectException -> SpeedErrorKind.CONNECT to null
+        else -> SpeedErrorKind.OTHER to (e.message?.take(80) ?: e.javaClass.simpleName)
     }
 
     private fun locate(client: OkHttpClient): Endpoints {

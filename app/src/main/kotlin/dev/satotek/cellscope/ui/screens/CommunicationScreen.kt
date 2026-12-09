@@ -39,6 +39,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import dev.satotek.cellscope.data.model.Snapshot
+import dev.satotek.cellscope.data.speed.SpeedErrorKind
 import dev.satotek.cellscope.data.speed.SpeedPhase
 import dev.satotek.cellscope.data.speed.SpeedProgress
 import dev.satotek.cellscope.data.speed.SpeedResult
@@ -193,6 +194,16 @@ private fun LiveCard(s: Snapshot) {
     }
 }
 
+/** Failure text for a speed test; the data layer only reports the reason. */
+@Composable
+private fun SpeedProgress.speedErrorText(): String = when (errorKind) {
+    SpeedErrorKind.DNS -> stringResource(R.string.speed_err_dns)
+    SpeedErrorKind.TIMEOUT -> "timeout"
+    SpeedErrorKind.CONNECT -> "connect"
+    SpeedErrorKind.OTHER -> errorDetail ?: "—"
+    null -> "—"
+}
+
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 private fun SpeedBlock(
@@ -239,7 +250,7 @@ private fun SpeedBlock(
             Text(stringResource(R.string.speed_test))
         }
         if (progress?.phase == SpeedPhase.ERROR) {
-            Text(progress.error ?: "—", fontFamily = Mono, style = MaterialTheme.typography.bodySmall, color = Palette.poor, modifier = Modifier.padding(top = 6.dp))
+            Text(progress.speedErrorText(), fontFamily = Mono, style = MaterialTheme.typography.bodySmall, color = Palette.poor, modifier = Modifier.padding(top = 6.dp))
         }
         val shown = progress?.result ?: last
         shown?.let { r ->
