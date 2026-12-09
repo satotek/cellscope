@@ -107,7 +107,7 @@ fun SignalScreen(s: Snapshot) {
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                     Text(stringResource(R.string.tab_signal), style = MaterialTheme.typography.headlineMedium,
                         color = Palette.text, modifier = Modifier.weight(1f))
-                    dev.satotek.cellscope.ui.components.CellFreshness(s.serving, s.sim?.isDds == false, compact = true)
+                    dev.satotek.cellscope.ui.components.CellFreshness(s.serving, s.sim?.isDds == false, compact = true, noService = s.network.noService)
                 }
                 Text(listOfNotNull(s.sim?.label, s.serving?.rat?.label, s.serving?.bandLabel,
                     s.serving?.pci?.let { "PCI $it" }).joinToString(" · "),

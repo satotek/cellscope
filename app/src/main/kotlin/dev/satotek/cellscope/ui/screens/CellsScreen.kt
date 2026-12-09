@@ -109,7 +109,7 @@ fun CellsScreen(s: Snapshot) {
             }
         }
         if (visible.isEmpty()) item(key = "empty") {
-            if (s.cells.isEmpty()) CellFreshness(null, standby)
+            if (s.cells.isEmpty()) CellFreshness(null, standby, noService = s.network.noService)
             else Text(stringResource(R.string.cells_filter_empty), color = Palette.textDim)
         }
     }

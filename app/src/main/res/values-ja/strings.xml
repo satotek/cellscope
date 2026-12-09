@@ -316,6 +316,11 @@
     <string name="home_collapse">ネットワーク詳細を閉じる</string>
     <string name="cell_pending">セル情報をまだ取得できていません。</string>
     <string name="cell_pending_standby">このSIMのセル情報は未取得です。待受側では測定情報が届かない場合があります。</string>
+    <string name="no_service_out">圏外です。どの基地局にもつながっていません。</string>
+    <string name="no_service_emergency">緊急通報のみ使えます。基地局に登録されていません。</string>
+    <string name="no_service_radio_off">モバイル通信の無線がオフです（機内モードなど）。</string>
+    <string name="no_service_radio_off_short">無線オフ</string>
+    <string name="no_service_chip">圏外</string>
     <string name="cell_age_unknown">測定時刻は不明です</string>
     <string name="cell_stale">古い測定値</string>
     <string name="cell_details">セル詳細</string>

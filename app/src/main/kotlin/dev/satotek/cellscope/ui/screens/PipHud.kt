@@ -41,6 +41,7 @@ import dev.satotek.cellscope.ui.components.EventRow
 import dev.satotek.cellscope.ui.components.RatChip
 import dev.satotek.cellscope.ui.components.Tag
 import dev.satotek.cellscope.ui.components.fmt
+import dev.satotek.cellscope.ui.components.noServiceLabel
 import dev.satotek.cellscope.ui.theme.Mono
 import dev.satotek.cellscope.ui.theme.Palette
 import java.util.Locale
@@ -168,6 +169,22 @@ private fun ThroughputHud(s: Snapshot, closeInset: Dp) {
 private fun ServingHeader(s: Snapshot, ca: CaInfo, closeInset: Dp = 0.dp) {
     val c = s.serving
     val rat = c?.rat ?: Rat.UNKNOWN
+    val noService = s.network.noService
+    if (c == null && noService != null) {
+        // A "?" badge with dashes reads as the HUD still loading; say what the modem reported.
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Text(
+                noServiceLabel(noService, compact = true),
+                fontWeight = FontWeight.Bold, fontSize = 22.sp, color = Palette.poor,
+                maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f),
+            )
+            s.network.operatorName.takeIf { it.isNotBlank() && it != "—" }?.let {
+                Text(it, style = MaterialTheme.typography.bodySmall, color = Palette.textDim, maxLines = 1)
+            }
+            Spacer(Modifier.width(closeInset))
+        }
+        return
+    }
     Column(Modifier.fillMaxWidth()) {
         // Row 1: RAT + band on the left, RSRP on the right.
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {

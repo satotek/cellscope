@@ -336,6 +336,11 @@
     <string name="home_collapse">Collapse network details</string>
     <string name="cell_pending">Cell information not received yet.</string>
     <string name="cell_pending_standby">No cell information received for this SIM. Standby measurements may be unavailable.</string>
+    <string name="no_service_out">Out of service. The phone is not connected to any cell.</string>
+    <string name="no_service_emergency">Emergency calls only. The phone is not registered to a cell.</string>
+    <string name="no_service_radio_off">The cellular radio is off (airplane mode or similar).</string>
+    <string name="no_service_radio_off_short">Radio off</string>
+    <string name="no_service_chip">No svc</string>
     <string name="cell_age_unknown">Sample time unavailable</string>
     <string name="cell_stale">Old sample</string>
     <string name="cell_details">Cell details</string>

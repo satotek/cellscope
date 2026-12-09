@@ -97,6 +97,10 @@ class MonitorService : Service() {
             fair = getString(R.string.quality_fair),
             poor = getString(R.string.quality_poor),
             band = getString(R.string.status_bar_band),
+            outOfService = getString(R.string.dashboard_out_of_service),
+            emergencyOnly = getString(R.string.dashboard_emergency),
+            radioOff = getString(R.string.no_service_radio_off_short),
+            noServiceChip = getString(R.string.no_service_chip),
         )
         ensureChannel()
         running = true

@@ -1,6 +1,7 @@
 package dev.satotek.cellscope
 
 import dev.satotek.cellscope.data.model.CellEntry
+import dev.satotek.cellscope.data.model.NetworkState
 import dev.satotek.cellscope.data.model.Rat
 import dev.satotek.cellscope.data.model.Snapshot
 import dev.satotek.cellscope.monitor.MonitorFormatter
@@ -185,6 +186,40 @@ class MonitorFormatterTest {
         assertNull(out.iconSpec)
         assertFalse(out.requestLiveUpdate)
         assertEquals(StopAction.CLOSE_HUD, out.stopAction)
+    }
+
+    @Test
+    fun outOfServiceSaysSoInsteadOfWaiting() {
+        val out = MonitorFormatter.format(
+            snapshot = Snapshot(network = NetworkState(serviceState = "OUT_OF_SERVICE", operatorName = "Rakuten")),
+            recording = false,
+            recordingStartedAtMs = null,
+            monitoring = true,
+            metric = StatusBarMetric.RAT_RSRP,
+            labels = labels,
+        )
+
+        assertEquals("Rakuten · Out of service", out.title)
+        assertEquals("", out.text)
+        assertEquals("No svc", out.shortCriticalText)
+        assertTrue(out.metrics.isEmpty())
+    }
+
+    @Test
+    fun aReportedCellWinsOverAnOutOfServiceState() {
+        val out = MonitorFormatter.format(
+            snapshot = Snapshot(
+                cells = listOf(cell(Rat.LTE, listOf(3), -100, 7)),
+                network = NetworkState(serviceState = "OUT_OF_SERVICE"),
+            ),
+            recording = true,
+            recordingStartedAtMs = 0L,
+            monitoring = false,
+            metric = StatusBarMetric.RAT_RSRP,
+            labels = labels,
+        )
+
+        assertEquals("4G −100", out.shortCriticalText)
     }
 
     @Test

@@ -1,6 +1,7 @@
 package dev.satotek.cellscope.monitor
 
 import dev.satotek.cellscope.data.model.CellEntry
+import dev.satotek.cellscope.data.model.NoService
 import dev.satotek.cellscope.data.model.Rat
 import dev.satotek.cellscope.data.model.SignalQuality
 import dev.satotek.cellscope.data.model.SignalThresholds
@@ -33,6 +34,11 @@ data class MonitorLabels(
     val fair: String,
     val poor: String,
     val band: String = "Band",
+    val outOfService: String = "Out of service",
+    val emergencyOnly: String = "Emergency only",
+    val radioOff: String = "Radio off",
+    /** Status chips allow about seven characters, too few for [outOfService] in English. */
+    val noServiceChip: String = "No svc",
 )
 
 /**
@@ -92,10 +98,18 @@ object MonitorFormatter {
         val cell = snapshot.serving
         val sessionActive = recording || monitoring
         val quality = cell?.rsrp?.let(thresholds::rsrpQuality)
-        val title = formatTitle(cell, snapshot.network.operatorName, quality, labels)
-        val text = formatBody(cell, snapshot.history.lastOrNull()?.rxBps, recording, monitoring, labels)
+        // ServiceState and CellInfo arrive separately, so they briefly disagree around attach and
+        // detach; a reported cell is the stronger evidence and wins.
+        val noService = snapshot.network.noService.takeIf { cell == null }
+        val title = noService?.let { formatNoServiceTitle(it, snapshot.network.operatorName, labels) }
+            ?: formatTitle(cell, snapshot.network.operatorName, quality, labels)
+        val text = if (noService != null) "" else formatBody(cell, snapshot.history.lastOrNull()?.rxBps, recording, monitoring, labels)
         val rxBps = snapshot.history.lastOrNull()?.rxBps
-        val shortCriticalText = if (sessionActive) formatShortCriticalText(cell, metric, rxBps) else null
+        val shortCriticalText = when {
+            !sessionActive -> null
+            noService != null -> labels.noServiceChip
+            else -> formatShortCriticalText(cell, metric, rxBps)
+        }
         val iconSpec = if (sessionActive) formatIconSpec(cell, metric, rxBps) else null
         val stopAction = when {
             recording -> StopAction.STOP_RECORDING
@@ -132,6 +146,15 @@ object MonitorFormatter {
 
     /** Uses a true minus sign (U+2212) to match the rest of the UI and stay legible at small sizes. */
     internal fun fmtSigned(value: Int): String = if (value < 0) "−${-value}" else "$value"
+
+    private fun formatNoServiceTitle(reason: NoService, operator: String, labels: MonitorLabels): String {
+        val state = when (reason) {
+            NoService.OUT_OF_SERVICE -> labels.outOfService
+            NoService.EMERGENCY_ONLY -> labels.emergencyOnly
+            NoService.RADIO_OFF -> labels.radioOff
+        }
+        return listOfNotNull(operator.takeIf { it.isNotBlank() && it != "—" }, state).joinToString(" · ")
+    }
 
     /** Carrier, band and RSRP with its verdict: what someone glancing at the shade wants first. */
     private fun formatTitle(cell: CellEntry?, operator: String, quality: SignalQuality?, labels: MonitorLabels): String {

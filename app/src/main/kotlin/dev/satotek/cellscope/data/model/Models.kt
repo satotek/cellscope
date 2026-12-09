@@ -96,7 +96,20 @@ data class NetworkState(
     val voNrEnabled: Boolean? = null,
     val callState: String = "IDLE",
     val rawServiceState: String = "",
-)
+) {
+    /**
+     * Why no serving cell can appear, when the modem has said so. Without it an out-of-service
+     * phone reads as "still loading", and for a measurement app "no coverage here" is a result.
+     */
+    val noService: NoService? get() = when (serviceState) {
+        "OUT_OF_SERVICE" -> NoService.OUT_OF_SERVICE
+        "EMERGENCY_ONLY" -> NoService.EMERGENCY_ONLY
+        "POWER_OFF" -> NoService.RADIO_OFF
+        else -> null
+    }
+}
+
+enum class NoService { OUT_OF_SERVICE, EMERGENCY_ONLY, RADIO_OFF }
 
 /** Time-series sample for the chart. Serving-cell metrics plus the NR SCC (NSA) and throughput. */
 data class SignalSample(

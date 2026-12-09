@@ -199,10 +199,10 @@ private fun formatElapsed(ms: Long): String {
 private fun ServingCard(c: CellEntry?, s: Snapshot) {
     val rat = c?.rat ?: Rat.UNKNOWN
     Panel(accent = Palette.rat(rat), title = stringResource(R.string.dashboard_serving),
-        titleTrailing = { CellFreshness(c, standby = s.sim?.isDds == false, compact = true) },
+        titleTrailing = { CellFreshness(c, standby = s.sim?.isDds == false, compact = true, noService = s.network.noService) },
     ) {
         if (c == null) {
-            CellFreshness(null, standby = s.sim?.isDds == false)
+            CellFreshness(null, standby = s.sim?.isDds == false, noService = s.network.noService)
             return@Panel
         }
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -265,23 +265,30 @@ private fun NetworkDetails(s: Snapshot) {
     val disconnected = stringResource(R.string.dashboard_disconnected)
     fun available(value: Boolean?) = value?.let { if (it) yes else no } ?: "—"
     fun enabled(value: Boolean?) = value?.let { if (it) on else off } ?: "—"
+    val service = MeasurementValue(stringResource(R.string.dashboard_service), when(n.serviceState) {
+        "IN_SERVICE" -> stringResource(R.string.dashboard_in_service)
+        "OUT_OF_SERVICE" -> stringResource(R.string.dashboard_out_of_service)
+        "POWER_OFF" -> off
+        "EMERGENCY_ONLY" -> stringResource(R.string.dashboard_emergency)
+        else -> n.serviceState
+    }, color = if (n.noService != null) Palette.poor else Color.Unspecified)
+    val data = MeasurementValue(stringResource(R.string.dashboard_data_state), when(n.dataState) {
+        "CONNECTED" -> connected; "DISCONNECTED" -> disconnected
+        "CONNECTING" -> stringResource(R.string.dashboard_connecting); else -> n.dataState
+    })
     Panel(title = stringResource(R.string.home_network_details)) {
+        // Without a cell, CA, EN-DC and the rest report defaults that read like measurements.
+        if (n.noService != null) {
+            MeasurementGrid(listOf(service, data))
+            return@Panel
+        }
         MeasurementGrid(listOf(
             MeasurementValue(stringResource(R.string.dashboard_data_rat), n.dataNetworkType),
             MeasurementValue("NR", nrStatusLabel(n.nrState, short = true), color = if (n.nrState == "CONNECTED" || n.nrState == "SA") Palette.nr else Palette.text),
             MeasurementValue("EN-DC", available(n.isEnDcAvailable)),
             MeasurementValue("CA", enabled(n.usingCarrierAggregation)),
-            MeasurementValue(stringResource(R.string.dashboard_service), when(n.serviceState) {
-                "IN_SERVICE" -> stringResource(R.string.dashboard_in_service)
-                "OUT_OF_SERVICE" -> stringResource(R.string.dashboard_out_of_service)
-                "POWER_OFF" -> off
-                "EMERGENCY_ONLY" -> stringResource(R.string.dashboard_emergency)
-                else -> n.serviceState
-            }),
-            MeasurementValue(stringResource(R.string.dashboard_data_state), when(n.dataState) {
-                "CONNECTED" -> connected; "DISCONNECTED" -> disconnected
-                "CONNECTING" -> stringResource(R.string.dashboard_connecting); else -> n.dataState
-            }),
+            service,
+            data,
             MeasurementValue("VoPS", available(n.vopsSupported)),
             // "15+15+15" over a shared unit stays on one line where "15 MHz + 15 MHz + …" took three.
             MeasurementValue(stringResource(R.string.dashboard_bandwidth),

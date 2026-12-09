@@ -13,6 +13,7 @@ import androidx.compose.runtime.produceState
 import androidx.compose.ui.res.stringResource
 import dev.satotek.cellscope.R
 import dev.satotek.cellscope.data.model.CellEntry
+import dev.satotek.cellscope.data.model.NoService
 import dev.satotek.cellscope.ui.theme.Palette
 import kotlinx.coroutines.delay
 
@@ -33,9 +34,10 @@ fun cellAgeSeconds(cell: CellEntry?): Long? {
 }
 
 @Composable
-fun CellFreshness(cell: CellEntry?, standby: Boolean = false, compact: Boolean = false) {
+fun CellFreshness(cell: CellEntry?, standby: Boolean = false, compact: Boolean = false, noService: NoService? = null) {
     val age = cellAgeSeconds(cell)
     val label = when {
+        cell == null && noService != null -> noServiceLabel(noService, compact)
         cell == null && compact -> stringResource(R.string.cell_pending_short)
         cell == null -> stringResource(if (standby) R.string.cell_pending_standby else R.string.cell_pending)
         age == null -> stringResource(if (compact) R.string.cell_age_unknown_short else R.string.cell_age_unknown)
@@ -45,5 +47,18 @@ fun CellFreshness(cell: CellEntry?, standby: Boolean = false, compact: Boolean =
     Text(label, modifier = if (compact) Modifier.widthIn(max = 140.dp) else Modifier,
         maxLines = if (compact) 1 else Int.MAX_VALUE, overflow = TextOverflow.Ellipsis,
         style = MaterialTheme.typography.bodySmall,
-        color = if (age != null && age >= 30) Palette.fair else Palette.textDim)
+        color = when {
+            cell == null && noService != null -> Palette.poor
+            age != null && age >= 30 -> Palette.fair
+            else -> Palette.textDim
+        })
 }
+
+@Composable
+fun noServiceLabel(reason: NoService, compact: Boolean): String = stringResource(
+    when (reason) {
+        NoService.OUT_OF_SERVICE -> if (compact) R.string.dashboard_out_of_service else R.string.no_service_out
+        NoService.EMERGENCY_ONLY -> if (compact) R.string.dashboard_emergency else R.string.no_service_emergency
+        NoService.RADIO_OFF -> if (compact) R.string.no_service_radio_off_short else R.string.no_service_radio_off
+    },
+)
