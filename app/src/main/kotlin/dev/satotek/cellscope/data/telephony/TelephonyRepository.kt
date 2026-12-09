@@ -5,6 +5,7 @@ import android.annotation.SuppressLint
 import android.content.Context
 import android.content.pm.PackageManager
 import android.os.Build
+import android.os.SystemClock
 import android.telephony.CellInfo
 import android.telephony.PhysicalChannelConfig
 import android.telephony.ServiceState
@@ -119,7 +120,28 @@ class TelephonyRepository(
         refresh()
     }
 
+    // Last ServiceState from the callback. Reading it from TelephonyManager every poll is a binder
+    // call that the system also records as a location access, stack trace and all, which made it
+    // one of the larger costs of sampling with the screen off.
+    @Volatile private var serviceState: ServiceState? = null
+
+    @Volatile private var serviceStateAt = 0L
+
+    // Only reached from refresh(), which returns early without the phone permissions.
+    @SuppressLint("MissingPermission")
+    private fun currentServiceState(): ServiceState? {
+        val now = SystemClock.elapsedRealtime()
+        serviceState?.takeIf { now - serviceStateAt < SERVICE_STATE_MAX_AGE_MS }?.let { return it }
+        return runCatching { tm.serviceState }.getOrNull()?.also { rememberServiceState(it) }
+    }
+
+    private fun rememberServiceState(ss: ServiceState) {
+        serviceState = ss
+        serviceStateAt = SystemClock.elapsedRealtime()
+    }
+
     override fun stop() {
+        serviceState = null
         physicalChannelCallbackActive = false
         callback?.let { val _ = runCatching { tm.unregisterTelephonyCallback(it) } }
         privCallback?.let { val _ = runCatching { tm.unregisterTelephonyCallback(it) } }
@@ -159,7 +181,7 @@ class TelephonyRepository(
 
     @SuppressLint("MissingPermission")
     private fun publishStatic() {
-        val ss: ServiceState? = runCatching { tm.serviceState }.getOrNull()
+        val ss: ServiceState? = currentServiceState()
         _network.update { n ->
             n.copy(
                 operatorName = tm.networkOperatorName.ifBlank { "—" },
@@ -253,6 +275,7 @@ class TelephonyRepository(
             refreshCached()
         }
         override fun onServiceStateChanged(serviceState: ServiceState) {
+            rememberServiceState(serviceState)
             _network.update { applyServiceState(it, serviceState) }
         }
         override fun onDisplayInfoChanged(telephonyDisplayInfo: TelephonyDisplayInfo) {
@@ -328,6 +351,9 @@ class TelephonyRepository(
 
     companion object {
         private const val TAG = "CellScope/Tel"
+
+        /** The callback carries every change; this re-read only covers one that never arrived. */
+        private const val SERVICE_STATE_MAX_AGE_MS = 10_000L
 
         fun networkTypeName(t: Int): String = when (t) {
             TelephonyManager.NETWORK_TYPE_NR -> "NR"
