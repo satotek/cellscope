@@ -13,13 +13,14 @@ import dev.satotek.cellscope.data.telephony.SimInfo
 import dev.satotek.cellscope.data.telephony.SimSummary
 import dev.satotek.cellscope.ui.screens.CellsScreen
 import dev.satotek.cellscope.ui.screens.OverviewScreen
+import dev.satotek.cellscope.ui.screens.SignalScreen
 import dev.satotek.cellscope.ui.theme.CellScopeTheme
 import dev.satotek.cellscope.ui.theme.Palette
 
 /**
  * Shows the home screen over [PreviewData] on a real device, for states the test phones cannot
  * produce on demand. `adb shell am start -n <pkg>/dev.satotek.cellscope.ui.DemoActivity --ez dual true`
- * (`--es screen cells` for the Cells tab).
+ * (`--es screen cells` or `signal` for those tabs).
  */
 class DemoActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -43,7 +44,11 @@ class DemoActivity : ComponentActivity() {
         setContent {
             CellScopeTheme {
                 Box(Modifier.fillMaxSize().background(Palette.bg).safeDrawingPadding()) {
-                    if (screen == "cells") CellsScreen(snapshot) else OverviewScreen(snapshot)
+                    when (screen) {
+                        "cells" -> CellsScreen(snapshot)
+                        "signal" -> SignalScreen(snapshot)
+                        else -> OverviewScreen(snapshot)
+                    }
                 }
             }
         }
