@@ -1,7 +1,5 @@
 package dev.satotek.cellscope.ui.more
 
-import dev.satotek.cellscope.ui.components.shareFiles
-
 import android.net.Uri
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -69,26 +67,27 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.satotek.cellscope.MainViewModel
 import dev.satotek.cellscope.R
 import dev.satotek.cellscope.data.storage.ExportFormat
-import dev.satotek.cellscope.data.storage.migration.MigrationState
 import dev.satotek.cellscope.data.storage.SessionKind
 import dev.satotek.cellscope.data.storage.SessionRecord
+import dev.satotek.cellscope.data.storage.migration.MigrationState
 import dev.satotek.cellscope.ui.components.ExportSessionDialog
 import dev.satotek.cellscope.ui.components.Panel
 import dev.satotek.cellscope.ui.components.SaveRecentDialog
 import dev.satotek.cellscope.ui.components.Tag
 import dev.satotek.cellscope.ui.components.fmtDuration
 import dev.satotek.cellscope.ui.components.savedRangeMessage
+import dev.satotek.cellscope.ui.components.shareFiles
 import dev.satotek.cellscope.ui.theme.Mono
 import dev.satotek.cellscope.ui.theme.Palette
-import java.io.File
-import java.text.SimpleDateFormat
-import java.util.Date
-import java.util.Locale
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import java.io.File
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 
 /** Gmail-style undoable delete for DB sessions. */
 private class PendingSessionDeletes(
@@ -182,7 +181,9 @@ internal fun LogsPane(
     val selection = remember { mutableStateListOf<Long>() }
     LaunchedEffect(visibleSessions) { selection.retainAll(visibleSessions.map { it.id }.toSet()) }
     val selecting = selection.isNotEmpty()
-    fun toggle(session: SessionRecord) { if (!selection.remove(session.id)) selection += session.id }
+    fun toggle(session: SessionRecord) {
+        if (!selection.remove(session.id)) selection += session.id
+    }
     BackHandler(enabled = selecting) { selection.clear() }
 
     var confirmAll by remember { mutableStateOf(false) }
@@ -207,10 +208,13 @@ internal fun LogsPane(
             val msg = when {
                 summary.imported > 0 && summary.failed == 0 ->
                     resources.getQuantityString(R.plurals.log_import_done, summary.imported, summary.imported)
+
                 summary.imported > 0 ->
                     resources.getString(R.string.log_import_partial, summary.imported, summary.failed)
+
                 summary.skipped > 0 && summary.failed == 0 ->
                     resources.getString(R.string.log_import_already_present)
+
                 else ->
                     resources.getString(R.string.log_import_failed)
             }
@@ -226,55 +230,65 @@ internal fun LogsPane(
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             item(key = "header") {
-                if (selecting) Row(
-                    Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    val chosen = visibleSessions.filter { it.id in selection }
-                    IconButton(onClick = { selection.clear() }) { Icon(Icons.Outlined.Close, stringResource(R.string.close)) }
-                    Text(
-                        pluralStringResource(R.plurals.selected_count, chosen.size, chosen.size),
-                        style = MaterialTheme.typography.titleSmall,
-                        color = Palette.text,
-                        modifier = Modifier.weight(1f),
-                    )
-                    IconButton(onClick = { selection.clear(); selection += visibleSessions.map { it.id } }) {
-                        Icon(Icons.Outlined.SelectAll, stringResource(R.string.select_all))
-                    }
-                    IconButton(onClick = { pendingExportIds = chosen.map { it.id } }) {
-                        Icon(Icons.Outlined.Share, stringResource(R.string.share))
-                    }
-                    IconButton(onClick = { deletes.stageAll(chosen.map { it.id }); selection.clear() }) {
-                        Icon(Icons.Outlined.Delete, stringResource(R.string.delete), tint = Palette.poor)
-                    }
-                } else Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                if (selecting) {
                     Row(
                         Modifier.fillMaxWidth(),
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween,
                     ) {
+                        val chosen = visibleSessions.filter { it.id in selection }
+                        IconButton(onClick = { selection.clear() }) { Icon(Icons.Outlined.Close, stringResource(R.string.close)) }
                         Text(
-                            pluralStringResource(R.plurals.session_count, visibleSessions.size, visibleSessions.size),
-                            fontFamily = Mono,
-                            style = MaterialTheme.typography.bodySmall,
-                            color = Palette.textDim,
+                            pluralStringResource(R.plurals.selected_count, chosen.size, chosen.size),
+                            style = MaterialTheme.typography.titleSmall,
+                            color = Palette.text,
+                            modifier = Modifier.weight(1f),
                         )
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            if (vm != null) {
-                                TextButton(onClick = { showSaveRecent = true }) {
-                                    Icon(Icons.Outlined.Save, null, Modifier.size(18.dp))
-                                    Spacer(Modifier.width(6.dp))
-                                    Text(stringResource(R.string.session_save_recent))
+                        IconButton(onClick = {
+                            selection.clear()
+                            selection += visibleSessions.map { it.id }
+                        }) {
+                            Icon(Icons.Outlined.SelectAll, stringResource(R.string.select_all))
+                        }
+                        IconButton(onClick = { pendingExportIds = chosen.map { it.id } }) {
+                            Icon(Icons.Outlined.Share, stringResource(R.string.share))
+                        }
+                        IconButton(onClick = {
+                            deletes.stageAll(chosen.map { it.id })
+                            selection.clear()
+                        }) {
+                            Icon(Icons.Outlined.Delete, stringResource(R.string.delete), tint = Palette.poor)
+                        }
+                    }
+                } else {
+                    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Row(
+                            Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                        ) {
+                            Text(
+                                pluralStringResource(R.plurals.session_count, visibleSessions.size, visibleSessions.size),
+                                fontFamily = Mono,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = Palette.textDim,
+                            )
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                if (vm != null) {
+                                    TextButton(onClick = { showSaveRecent = true }) {
+                                        Icon(Icons.Outlined.Save, null, Modifier.size(18.dp))
+                                        Spacer(Modifier.width(6.dp))
+                                        Text(stringResource(R.string.session_save_recent))
+                                    }
+                                    TextButton(onClick = { importLauncher.launch(arrayOf("text/*", "application/json", "application/octet-stream")) }) {
+                                        Icon(Icons.Outlined.FileOpen, null, Modifier.size(18.dp))
+                                        Spacer(Modifier.width(6.dp))
+                                        Text(stringResource(R.string.import_log))
+                                    }
                                 }
-                                TextButton(onClick = { importLauncher.launch(arrayOf("text/*", "application/json", "application/octet-stream")) }) {
-                                    Icon(Icons.Outlined.FileOpen, null, Modifier.size(18.dp))
-                                    Spacer(Modifier.width(6.dp))
-                                    Text(stringResource(R.string.import_log))
-                                }
-                            }
-                            if (visibleSessions.isNotEmpty()) {
-                                TextButton(onClick = { confirmAll = true }) {
-                                    Text(stringResource(R.string.delete_all), color = Palette.poor)
+                                if (visibleSessions.isNotEmpty()) {
+                                    TextButton(onClick = { confirmAll = true }) {
+                                        Text(stringResource(R.string.delete_all), color = Palette.poor)
+                                    }
                                 }
                             }
                         }
@@ -352,7 +366,10 @@ internal fun LogsPane(
                                 val selected = s.id in selection
                                 val clickable = Modifier.combinedClickable(
                                     onClick = { if (selecting) toggle(s) else onOpenSession(s) },
-                                    onLongClick = { haptic.performHapticFeedback(HapticFeedbackType.LongPress); toggle(s) },
+                                    onLongClick = {
+                                        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                        toggle(s)
+                                    },
                                 )
                                 SwipeToDelete(onDelete = { deletes.stage(s.id) }) {
                                     val range = formatSessionRange(s, fmtDay, fmtHms, fmtMdHm)
@@ -407,7 +424,10 @@ internal fun LogsPane(
             text = { Text(pluralStringResource(R.plurals.confirm_delete_all_logs_body, visibleSessions.size, visibleSessions.size), fontFamily = Mono) },
             confirmButton = {
                 Button(
-                    onClick = { confirmAll = false; deletes.deleteAll(visibleSessions.map { it.id }) },
+                    onClick = {
+                        confirmAll = false
+                        deletes.deleteAll(visibleSessions.map { it.id })
+                    },
                     colors = ButtonDefaults.buttonColors(containerColor = Palette.poor),
                     shapes = ButtonDefaults.shapes(),
                 ) { Text(stringResource(R.string.delete_all)) }

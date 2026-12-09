@@ -17,12 +17,6 @@ import androidx.test.core.app.ApplicationProvider
 import dev.satotek.cellscope.R
 import dev.satotek.cellscope.ui.PreviewData
 import dev.satotek.cellscope.ui.theme.CellScopeTheme
-import java.text.SimpleDateFormat
-import java.time.Duration
-import java.time.LocalTime
-import java.time.format.DateTimeFormatter
-import java.util.Date
-import java.util.Locale
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotEquals
 import org.junit.Rule
@@ -30,6 +24,12 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import java.text.SimpleDateFormat
+import java.time.Duration
+import java.time.LocalTime
+import java.time.format.DateTimeFormatter
+import java.util.Date
+import java.util.Locale
 
 /**
  * The Signal tab's cursor is the tab's main reading gesture: tap places it, the bar steps it one

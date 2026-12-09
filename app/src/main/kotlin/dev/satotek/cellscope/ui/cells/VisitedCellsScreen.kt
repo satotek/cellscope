@@ -53,10 +53,10 @@ import dev.satotek.cellscope.data.visits.SiteSummaries
 import dev.satotek.cellscope.data.visits.SiteSummary
 import dev.satotek.cellscope.data.visits.VisitedCell
 import dev.satotek.cellscope.data.visits.VisitedSite
-import dev.satotek.cellscope.ui.components.StructuredMigrationWarningPanel
-import dev.satotek.cellscope.ui.components.shareFiles
 import dev.satotek.cellscope.ui.components.KeyValueRow
 import dev.satotek.cellscope.ui.components.Panel
+import dev.satotek.cellscope.ui.components.StructuredMigrationWarningPanel
+import dev.satotek.cellscope.ui.components.shareFiles
 import dev.satotek.cellscope.ui.theme.Mono
 import dev.satotek.cellscope.ui.theme.Palette
 import kotlinx.coroutines.Dispatchers
@@ -97,23 +97,34 @@ fun VisitedCellsScreen(vm: MainViewModel) {
 
     val trimmed = query.trim()
     val cellRows = remember(all, trimmed, gnbBits) {
-        if (trimmed.isEmpty()) all
-        else all.filter { e ->
-            listOf(
-                e.plmn, e.rat, e.cellId.toString(), e.resolvedSiteId(gnbBits)?.toString().orEmpty(),
-                e.band, e.pci?.toString().orEmpty(), e.arfcn?.toString().orEmpty(),
-                e.note, e.simLabels.joinToString(),
-            ).any { it.contains(trimmed, ignoreCase = true) }
+        if (trimmed.isEmpty()) {
+            all
+        } else {
+            all.filter { e ->
+                listOf(
+                    e.plmn, e.rat, e.cellId.toString(), e.resolvedSiteId(gnbBits)?.toString().orEmpty(),
+                    e.band, e.pci?.toString().orEmpty(), e.arfcn?.toString().orEmpty(),
+                    e.note, e.simLabels.joinToString(),
+                ).any { it.contains(trimmed, ignoreCase = true) }
+            }
         }
     }
     val siteRows = remember(allSites, trimmed) {
-        if (trimmed.isEmpty()) allSites
-        else allSites.filter { s ->
-            listOf(
-                s.label, s.plmn, s.rat, s.siteId.toString(),
-                s.bands.joinToString(), s.pcis.joinToString(),
-                s.cellIds.joinToString(), s.simLabels.joinToString(),
-            ).any { it.contains(trimmed, ignoreCase = true) }
+        if (trimmed.isEmpty()) {
+            allSites
+        } else {
+            allSites.filter { s ->
+                listOf(
+                    s.label,
+                    s.plmn,
+                    s.rat,
+                    s.siteId.toString(),
+                    s.bands.joinToString(),
+                    s.pcis.joinToString(),
+                    s.cellIds.joinToString(),
+                    s.simLabels.joinToString(),
+                ).any { it.contains(trimmed, ignoreCase = true) }
+            }
         }
     }
 
@@ -131,7 +142,9 @@ fun VisitedCellsScreen(vm: MainViewModel) {
                     val stamp = SiteExporter.timestamp()
                     when (mode) {
                         ExportMode.KML -> listOf(SiteExporter.writeKml(dir, target, circles, stamp)) to SiteExporter.MIME_KML
+
                         ExportMode.GEOJSON -> listOf(SiteExporter.writeGeoJson(dir, target, stamp)) to SiteExporter.MIME_GEOJSON
+
                         ExportMode.BOTH -> listOf(
                             SiteExporter.writeKml(dir, target, circles, stamp),
                             SiteExporter.writeGeoJson(dir, target, stamp),
@@ -178,7 +191,10 @@ fun VisitedCellsScreen(vm: MainViewModel) {
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
                     OutlinedButton(
-                        onClick = { mapFocusKey = null; showMap = true },
+                        onClick = {
+                            mapFocusKey = null
+                            showMap = true
+                        },
                         enabled = estimatedSites.isNotEmpty(),
                         modifier = Modifier.weight(1f),
                     ) {
@@ -231,8 +247,13 @@ fun VisitedCellsScreen(vm: MainViewModel) {
                         s = summary,
                         date = date,
                         onShowMap = if (summary.estimate != null) {
-                            { mapFocusKey = summary.key; showMap = true }
-                        } else null,
+                            {
+                                mapFocusKey = summary.key
+                                showMap = true
+                            }
+                        } else {
+                            null
+                        },
                     )
                 }
             }
@@ -247,72 +268,91 @@ fun VisitedCellsScreen(vm: MainViewModel) {
             } else {
                 items(cellRows, key = { it.key }) { entry ->
                     val est = entry.resolvedSiteId(gnbBits)?.let { estimateBySiteKey[VisitedSite.keyOf(entry.plmn, entry.rat, it)] }
-                    VisitCard(entry, est, date, onEdit = { editing = entry.key; note = entry.note })
+                    VisitCard(entry, est, date, onEdit = {
+                        editing = entry.key
+                        note = entry.note
+                    })
                 }
             }
         }
     }
 
-    if (editing != null) AlertDialog(
-        onDismissRequest = { editing = null },
-        title = { Text(stringResource(R.string.visits_note)) },
-        text = {
-            OutlinedTextField(
-                value = note,
-                onValueChange = { note = it },
-                minLines = 3,
-                label = { Text(stringResource(R.string.visits_note)) },
-            )
-        },
-        confirmButton = {
-            TextButton(onClick = { editing?.let { vm.setVisitNote(it, note) }; editing = null }) {
-                Text(stringResource(R.string.visits_save))
-            }
-        },
-        dismissButton = {
-            TextButton(onClick = { editing = null }) { Text(stringResource(R.string.cancel)) }
-        },
-    )
-
-    if (showExport) AlertDialog(
-        onDismissRequest = { showExport = false },
-        title = { Text(stringResource(R.string.visits_export_title)) },
-        text = {
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Text(
-                    stringResource(R.string.visits_export_body, estimatedSites.size),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = Palette.textDim,
+    if (editing != null) {
+        AlertDialog(
+            onDismissRequest = { editing = null },
+            title = { Text(stringResource(R.string.visits_note)) },
+            text = {
+                OutlinedTextField(
+                    value = note,
+                    onValueChange = { note = it },
+                    minLines = 3,
+                    label = { Text(stringResource(R.string.visits_note)) },
                 )
-                Row(
-                    Modifier
-                        .fillMaxWidth()
-                        .clickable { includeCircles = !includeCircles },
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Checkbox(checked = includeCircles, onCheckedChange = { includeCircles = it })
-                    Spacer(Modifier.width(4.dp))
-                    Text(stringResource(R.string.visits_export_circles), style = MaterialTheme.typography.bodyMedium)
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    editing?.let { vm.setVisitNote(it, note) }
+                    editing = null
+                }) {
+                    Text(stringResource(R.string.visits_save))
                 }
-                Button(
-                    onClick = { showExport = false; exportSites(ExportMode.KML) },
-                    modifier = Modifier.fillMaxWidth(),
-                ) { Text(stringResource(R.string.visits_export_kml)) }
-                OutlinedButton(
-                    onClick = { showExport = false; exportSites(ExportMode.GEOJSON) },
-                    modifier = Modifier.fillMaxWidth(),
-                ) { Text(stringResource(R.string.visits_export_geojson)) }
-                OutlinedButton(
-                    onClick = { showExport = false; exportSites(ExportMode.BOTH) },
-                    modifier = Modifier.fillMaxWidth(),
-                ) { Text(stringResource(R.string.visits_export_both)) }
-            }
-        },
-        confirmButton = {},
-        dismissButton = {
-            TextButton(onClick = { showExport = false }) { Text(stringResource(R.string.cancel)) }
-        },
-    )
+            },
+            dismissButton = {
+                TextButton(onClick = { editing = null }) { Text(stringResource(R.string.cancel)) }
+            },
+        )
+    }
+
+    if (showExport) {
+        AlertDialog(
+            onDismissRequest = { showExport = false },
+            title = { Text(stringResource(R.string.visits_export_title)) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text(
+                        stringResource(R.string.visits_export_body, estimatedSites.size),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = Palette.textDim,
+                    )
+                    Row(
+                        Modifier
+                            .fillMaxWidth()
+                            .clickable { includeCircles = !includeCircles },
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Checkbox(checked = includeCircles, onCheckedChange = { includeCircles = it })
+                        Spacer(Modifier.width(4.dp))
+                        Text(stringResource(R.string.visits_export_circles), style = MaterialTheme.typography.bodyMedium)
+                    }
+                    Button(
+                        onClick = {
+                            showExport = false
+                            exportSites(ExportMode.KML)
+                        },
+                        modifier = Modifier.fillMaxWidth(),
+                    ) { Text(stringResource(R.string.visits_export_kml)) }
+                    OutlinedButton(
+                        onClick = {
+                            showExport = false
+                            exportSites(ExportMode.GEOJSON)
+                        },
+                        modifier = Modifier.fillMaxWidth(),
+                    ) { Text(stringResource(R.string.visits_export_geojson)) }
+                    OutlinedButton(
+                        onClick = {
+                            showExport = false
+                            exportSites(ExportMode.BOTH)
+                        },
+                        modifier = Modifier.fillMaxWidth(),
+                    ) { Text(stringResource(R.string.visits_export_both)) }
+                }
+            },
+            confirmButton = {},
+            dismissButton = {
+                TextButton(onClick = { showExport = false }) { Text(stringResource(R.string.cancel)) }
+            },
+        )
+    }
 
     if (showMap && estimatedSites.isNotEmpty()) {
         SitesMapDialog(
@@ -329,7 +369,9 @@ private enum class ExportMode { KML, GEOJSON, BOTH }
 private fun SiteCard(s: SiteSummary, date: SimpleDateFormat, onShowMap: (() -> Unit)?) {
     val mod = if (onShowMap != null) {
         Modifier.clickable(role = Role.Button, onClickLabel = stringResource(R.string.visits_site_show_on_map), onClick = onShowMap)
-    } else Modifier
+    } else {
+        Modifier
+    }
     Panel(mod) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Top) {
             Column(Modifier.weight(1f)) {
@@ -357,8 +399,11 @@ private fun SiteCard(s: SiteSummary, date: SimpleDateFormat, onShowMap: (() -> U
             KeyValueRow(
                 stringResource(R.string.visits_site_method),
                 stringResource(
-                    if (est.method == EstimationMethod.TA_MULTILATERATION) R.string.visits_method_ta
-                    else R.string.visits_method_centroid,
+                    if (est.method == EstimationMethod.TA_MULTILATERATION) {
+                        R.string.visits_method_ta
+                    } else {
+                        R.string.visits_method_centroid
+                    },
                 ),
             )
             KeyValueRow(
@@ -412,8 +457,11 @@ private fun VisitCard(
         KeyValueRow(stringResource(R.string.visits_period), period(e.firstSeen, e.lastSeen, date))
         if (estimate != null) {
             val methodShort = stringResource(
-                if (estimate.method == EstimationMethod.TA_MULTILATERATION) R.string.visits_method_ta_short
-                else R.string.visits_method_centroid_short,
+                if (estimate.method == EstimationMethod.TA_MULTILATERATION) {
+                    R.string.visits_method_ta_short
+                } else {
+                    R.string.visits_method_centroid_short
+                },
             )
             KeyValueRow(
                 stringResource(R.string.visits_site_coords),

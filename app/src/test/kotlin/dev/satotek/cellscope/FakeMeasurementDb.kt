@@ -30,10 +30,14 @@ class FakeMeasurementDb(
     val visitedSites = LinkedHashMap<String, VisitedSite>()
     val snapshots = LinkedHashMap<String, SnapshotRecord>()
 
-    var batchInsertCount = 0; private set
-    var reclaimSpaceCount = 0; private set
-    var visitUpsertCount = 0; private set
-    var noteUpdateCount = 0; private set
+    var batchInsertCount = 0
+        private set
+    var reclaimSpaceCount = 0
+        private set
+    var visitUpsertCount = 0
+        private set
+    var noteUpdateCount = 0
+        private set
     var walOverheadBytes = 0L
 
     override fun insertBatch(samples: List<SampleRecord>, events: List<EventRecord>) {
@@ -239,7 +243,9 @@ class FakeMeasurementDb(
                 cellsImported++
             } else {
                 val merged = existing.merge(incoming)
-                if (merged == existing) cellsSkipped++ else {
+                if (merged == existing) {
+                    cellsSkipped++
+                } else {
                     visitedCells[incoming.key] = merged
                     cellsImported++
                 }
@@ -252,7 +258,9 @@ class FakeMeasurementDb(
                 sitesImported++
             } else {
                 val merged = existing.merge(incoming)
-                if (merged == existing) sitesSkipped++ else {
+                if (merged == existing) {
+                    sitesSkipped++
+                } else {
                     visitedSites[incoming.key] = merged
                     sitesImported++
                 }

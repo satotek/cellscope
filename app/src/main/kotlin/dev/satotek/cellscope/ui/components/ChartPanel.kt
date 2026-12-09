@@ -23,18 +23,34 @@ import dev.satotek.cellscope.ui.theme.Palette
 
 @Composable
 internal fun ChartPanel(
-    title: String, unit: String, now: Int?, color: Color, hasNr: Boolean, nrNow: Int?,
-    subtitle: String? = null, servingColor: Color = Palette.lte, chart: @Composable () -> Unit,
+    title: String,
+    unit: String,
+    now: Int?,
+    color: Color,
+    hasNr: Boolean,
+    nrNow: Int?,
+    subtitle: String? = null,
+    servingColor: Color = Palette.lte,
+    chart: @Composable () -> Unit,
 ) {
     Panel {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
                 Text(title.uppercase(), style = MaterialTheme.typography.labelSmall, color = Palette.textDim)
-                if (subtitle != null) Text(subtitle, fontFamily = Mono, style = MaterialTheme.typography.bodySmall, color = Palette.text)
-                else Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) { Legend(servingColor, stringResource(R.string.signal_serving)); if (hasNr) Legend(Palette.nr, "NR SCC") }
+                if (subtitle != null) {
+                    Text(subtitle, fontFamily = Mono, style = MaterialTheme.typography.bodySmall, color = Palette.text)
+                } else {
+                    Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                        Legend(servingColor, stringResource(R.string.signal_serving))
+                        if (hasNr) Legend(Palette.nr, "NR SCC")
+                    }
+                }
             }
             if (subtitle == null) {
-                if (hasNr) { Metric("NR", fmt(nrNow), unit, Palette.nr); Spacer(Modifier.width(16.dp)) }
+                if (hasNr) {
+                    Metric("NR", fmt(nrNow), unit, Palette.nr)
+                    Spacer(Modifier.width(16.dp))
+                }
                 Text(fmt(now), fontFamily = Mono, fontWeight = FontWeight.Bold, style = MaterialTheme.typography.headlineSmall, color = color)
                 Text(" $unit", style = MaterialTheme.typography.bodySmall, color = Palette.textDim, modifier = Modifier.padding(top = 10.dp))
             }

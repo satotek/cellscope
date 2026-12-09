@@ -220,8 +220,11 @@ object MonitorFormatter {
                 val rsrp = cell.rsrp?.let(::fmtSigned)
                 if (rsrp != null) "$rat $rsrp" else rat
             }
+
             StatusBarMetric.RSRP -> cell.rsrp?.let(::fmtSigned) ?: compactRat(cell.rat)
+
             StatusBarMetric.BAND -> compactBand(cell, MAX_CRITICAL_TEXT_LEN) ?: compactRat(cell.rat)
+
             StatusBarMetric.BAND_RSRP -> {
                 val band = primaryBand(cell)
                 val rsrp = cell.rsrp?.let(::fmtSigned)
@@ -231,8 +234,11 @@ object MonitorFormatter {
                     else -> fitPair(band, rsrp) ?: band
                 }
             }
+
             StatusBarMetric.SINR -> cell.sinr?.let { fitPair("SINR", fmtSigned(it)) } ?: compactRat(cell.rat)
+
             StatusBarMetric.DOWNLINK -> "↓" + compactRate(rxBps)
+
             StatusBarMetric.PCI -> cell.pci?.let { fitPair("PCI", "$it") } ?: compactRat(cell.rat)
         }
         return raw.take(MAX_CRITICAL_TEXT_LEN)
@@ -246,19 +252,25 @@ object MonitorFormatter {
                 val rsrp = cell.rsrp?.let(::fmtSigned)
                 if (rsrp != null) StatusBarIconSpec(top = rat, bottom = rsrp) else StatusBarIconSpec(top = rat)
             }
+
             StatusBarMetric.RSRP -> {
                 StatusBarIconSpec(top = cell.rsrp?.let(::fmtSigned) ?: compactRat(cell.rat))
             }
+
             StatusBarMetric.BAND -> {
                 // Multi-band labels like "B1/B3" shrink too much in 24 dp; render the primary band.
                 StatusBarIconSpec(top = primaryBand(cell) ?: compactRat(cell.rat))
             }
+
             StatusBarMetric.BAND_RSRP -> StatusBarIconSpec(
                 top = primaryBand(cell) ?: compactRat(cell.rat),
                 bottom = cell.rsrp?.let(::fmtSigned),
             )
+
             StatusBarMetric.SINR -> StatusBarIconSpec(top = "SNR", bottom = cell.sinr?.let(::fmtSigned))
+
             StatusBarMetric.DOWNLINK -> StatusBarIconSpec(top = "↓", bottom = compactRate(rxBps))
+
             StatusBarMetric.PCI -> StatusBarIconSpec(top = "PCI", bottom = cell.pci?.toString())
         }
     }

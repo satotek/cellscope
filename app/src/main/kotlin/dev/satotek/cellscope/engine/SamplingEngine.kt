@@ -2,7 +2,6 @@ package dev.satotek.cellscope.engine
 
 import android.net.TrafficStats
 import android.os.SystemClock
-import dev.satotek.cellscope.engine.HistoryStore
 import dev.satotek.cellscope.data.Pinger
 import dev.satotek.cellscope.data.location.LocationSource
 import dev.satotek.cellscope.data.model.HistoryWindow
@@ -24,6 +23,7 @@ import dev.satotek.cellscope.data.telephony.SimSource
 import dev.satotek.cellscope.data.telephony.SimSummarySource
 import dev.satotek.cellscope.data.telephony.TelephonySource
 import dev.satotek.cellscope.data.visits.VisitedCellsSink
+import dev.satotek.cellscope.engine.HistoryStore
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -71,6 +71,7 @@ class SamplingEngine(
     // subId is transient, so every process starts on the default data SIM.
     private val _selectedSub = MutableStateFlow(defaultDataSubId())
     val selectedSub: StateFlow<Int> = _selectedSub
+
     @Volatile private var repo = telephonyFactory(_selectedSub.value)
     private val repoJobs = ArrayList<Job>()
 
@@ -89,6 +90,7 @@ class SamplingEngine(
     private var lastTx = -1L
     private var lastTrafficT = 0L
     private var lastSimRefresh = 0L
+
     @Volatile private var lastRtt: Double? = null
 
     // The NR check compares cell timestamps with "now"; taking it from the injected clock keeps it testable.
@@ -128,7 +130,9 @@ class SamplingEngine(
     fun isPrivileged(): Boolean = repo.isPrivileged()
     fun allowedNetworkTypes(): Long? = repo.allowedNetworkTypes()
     fun setRatLock(mode: RatLock.Mode): String? = repo.setRatLock(mode)
-    fun refreshTelephony() { scope.launch { repo.refresh() } }
+    fun refreshTelephony() {
+        scope.launch { repo.refresh() }
+    }
 
     /** Not persisted. Ignored when [subId] is not in the active list. */
     fun setSelectedSub(subId: Int) {
@@ -160,8 +164,9 @@ class SamplingEngine(
             ?: list.firstOrNull()?.subId
             ?: defaultDataSubId()
         _state.update { it.copy(sims = list) }
-        if (fallback != repo.subId) applySub(fallback)
-        else {
+        if (fallback != repo.subId) {
+            applySub(fallback)
+        } else {
             _state.update { it.copy(sim = list.firstOrNull { s -> s.subId == fallback }) }
             _history.value = historyStore.window(fallback)
         }
@@ -209,18 +214,22 @@ class SamplingEngine(
                     val sameRadio = previous.dataNetworkType == n.dataNetworkType &&
                         previous.overrideNetworkType == n.overrideNetworkType
                     // Public callbacks do not carry the fields supplied by the root probe.
-                    it.copy(network = n.copy(
-                        imsRegistered = n.imsRegistered ?: previous.imsRegistered,
-                        imsTransport = n.imsTransport ?: previous.imsTransport,
-                        nrAnchorPci = if (sameRadio) previous.nrAnchorPci else n.nrAnchorPci,
-                    )).nrChecked()
+                    it.copy(
+                        network = n.copy(
+                            imsRegistered = n.imsRegistered ?: previous.imsRegistered,
+                            imsTransport = n.imsTransport ?: previous.imsTransport,
+                            nrAnchorPci = if (sameRadio) previous.nrAnchorPci else n.nrAnchorPci,
+                        ),
+                    ).nrChecked()
                 }
             }
         }
         repoJobs += scope.launch {
             r.physicalChannels.collect { pcc ->
-                if (r.physicalChannelCallbackActive) _state.update {
-                    it.copy(root = it.root.copy(physicalChannels = pcc, physicalChannelsSource = "callback", physicalChannelsReadAt = elapsedRealtime()), privilege = PrivilegeLevel.PRIV_APP).nrChecked()
+                if (r.physicalChannelCallbackActive) {
+                    _state.update {
+                        it.copy(root = it.root.copy(physicalChannels = pcc, physicalChannelsSource = "callback", physicalChannelsReadAt = elapsedRealtime()), privilege = PrivilegeLevel.PRIV_APP).nrChecked()
+                    }
                 }
             }
         }
@@ -238,7 +247,10 @@ class SamplingEngine(
         val ok = repo.hasPermissions()
         _state.update { it.copy(permissionsGranted = ok, privilege = if (repo.isPrivileged()) PrivilegeLevel.PRIV_APP else it.privilege) }
         if (ok) {
-            simsRepo.start(); summaryMonitor.sync(simsRepo.sims.value); repo.start(); startPolling()
+            simsRepo.start()
+            summaryMonitor.sync(simsRepo.sims.value)
+            repo.start()
+            startPolling()
             if (gpsEnabled()) startLocation() else locationSource.stop()
             if (pingEnabled() && pingJob == null) startPing()
         }
@@ -259,8 +271,9 @@ class SamplingEngine(
     }
 
     fun onPingEnabledChanged(on: Boolean) {
-        if (on) startPing()
-        else {
+        if (on) {
+            startPing()
+        } else {
             pingJob?.cancel()
             pingJob = null
             lastRtt = null
@@ -293,8 +306,13 @@ class SamplingEngine(
                 // OnSubscriptionsChangedListener covers add/remove; this slow re-read only catches a
                 // default-data-SIM switch, which the listener does not always report.
                 val now = clock()
-                if (now - lastSimRefresh >= SIM_REFRESH_MS) { lastSimRefresh = now; simsRepo.refresh() }
-                repo.refresh(); delay(pollIntervalMs()); onTick()
+                if (now - lastSimRefresh >= SIM_REFRESH_MS) {
+                    lastSimRefresh = now
+                    simsRepo.refresh()
+                }
+                repo.refresh()
+                delay(pollIntervalMs())
+                onTick()
             }
         }
     }
@@ -315,18 +333,27 @@ class SamplingEngine(
         val c = s.serving
         val now = clock()
         // NR SCC in NSA: the strongest NR cell that isn't the serving one.
-        val nr = if (c?.rat == Rat.NR) null
-            else (s.secondaries + s.neighbours).filter { it.rat == Rat.NR }
+        val nr = if (c?.rat == Rat.NR) {
+            null
+        } else {
+            (s.secondaries + s.neighbours).filter { it.rat == Rat.NR }
                 .let { l -> l.firstOrNull { it in s.secondaries } ?: l.firstOrNull() }
+        }
         // Mobile throughput from TrafficStats deltas.
         val (rx, tx) = mobileBytes()
-        var rxBps: Long? = null; var txBps: Long? = null
+        var rxBps: Long? = null
+        var txBps: Long? = null
         if (lastRx >= 0 && now > lastTrafficT) {
             val dt = (now - lastTrafficT) / 1000.0
-            rxBps = ((rx - lastRx) * 8 / dt).toLong().coerceAtLeast(0); txBps = ((tx - lastTx) * 8 / dt).toLong().coerceAtLeast(0)
+            rxBps = ((rx - lastRx) * 8 / dt).toLong().coerceAtLeast(0)
+            txBps = ((tx - lastTx) * 8 / dt).toLong().coerceAtLeast(0)
         }
-        lastRx = rx; lastTx = tx; lastTrafficT = now
-        val (ccLte, ccNr) = if (s.root.physicalChannels.isNotEmpty()) ccSplit(s.root.physicalChannels) else {
+        lastRx = rx
+        lastTx = tx
+        lastTrafficT = now
+        val (ccLte, ccNr) = if (s.root.physicalChannels.isNotEmpty()) {
+            ccSplit(s.root.physicalChannels)
+        } else {
             val all = listOfNotNull(c) + s.secondaries
             all.count { it.rat != Rat.NR } to all.count { it.rat == Rat.NR }
         }
@@ -398,9 +425,13 @@ class SamplingEngine(
         rootJob?.cancel()
         if (!on) {
             _state.update {
-                it.copy(privilege = if (it.privilege == PrivilegeLevel.ROOT) PrivilegeLevel.NORMAL else it.privilege,
-                    root = if (repo.physicalChannelCallbackActive) it.root else it.root.copy(
-                        physicalChannels = emptyList(), physicalChannelsSource = "", physicalChannelsReadAt = 0L),
+                it.copy(
+                    privilege = if (it.privilege == PrivilegeLevel.ROOT) PrivilegeLevel.NORMAL else it.privilege,
+                    root = if (repo.physicalChannelCallbackActive) {
+                        it.root
+                    } else {
+                        it.root.copy(physicalChannels = emptyList(), physicalChannelsSource = "", physicalChannelsReadAt = 0L)
+                    },
                 ).nrChecked()
             }
             return
@@ -426,7 +457,8 @@ class SamplingEngine(
                                 physicalChannelsReadAt = if (updateChannels) elapsedRealtime() else it.root.physicalChannelsReadAt,
                                 dataCalls = reg.dataCalls,
                                 physicalChannelsRaw = RootProbe.fieldForPhone(reg.raw, "mPhysicalChannelConfigs", phoneId) ?: "",
-                                radioLog = log?.lines ?: it.root.radioLog, lastError = null,
+                                radioLog = log?.lines ?: it.root.radioLog,
+                                lastError = null,
                             ),
                             network = it.network.copy(
                                 imsRegistered = log?.imsTech?.let { t -> t >= 0 } ?: it.network.imsRegistered,
@@ -460,8 +492,12 @@ class SamplingEngine(
 
     /** Stops all sampling loops, listeners, and flushes pending storage writes. */
     fun shutdown() {
-        pollJob?.cancel(); rootJob?.cancel(); pingJob?.cancel()
-        pollJob = null; rootJob = null; pingJob = null
+        pollJob?.cancel()
+        rootJob?.cancel()
+        pingJob?.cancel()
+        pollJob = null
+        rootJob = null
+        pingJob = null
         repoJobs.forEach { it.cancel() }
         repoJobs.clear()
         locationSource.stop()
@@ -481,7 +517,8 @@ private fun readMobileBytes(): Pair<Long, Long> {
 
 /** Fallback when TrafficStats reports nothing for mobile: sum the modem netdevs (Tensor = wwanN, others = rmnetN/ccmniN). */
 private fun sysfsMobileBytes(): Pair<Long, Long> {
-    var rx = 0L; var tx = 0L
+    var rx = 0L
+    var tx = 0L
     File("/sys/class/net").listFiles()?.filter { it.name.startsWith("wwan") || it.name.startsWith("rmnet") || it.name.startsWith("ccmni") }?.forEach { d ->
         rx += runCatching { File(d, "statistics/rx_bytes").readText().trim().toLong() }.getOrDefault(0L)
         tx += runCatching { File(d, "statistics/tx_bytes").readText().trim().toLong() }.getOrDefault(0L)

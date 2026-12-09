@@ -19,6 +19,7 @@ class HistoryStore {
     private class Buffer {
         val samples = ChunkedSampleBuffer()
         val events = ArrayDeque<CellEvent>()
+
         // Full records retained alongside lightweight chart samples so Save recent / retroactive
         // recording can flush complete metadata into SQLite when always-record is off.
         val records = ArrayDeque<BufferedSample>()
@@ -195,14 +196,22 @@ class HistoryStore {
     }
 
     @Synchronized fun samples(subId: Int): List<SignalSample> = window(subId).samples
+
     @Synchronized fun events(subId: Int): List<CellEvent> = window(subId).events
+
     /** Drops the in-memory cache of SIMs that are no longer active. */
-    @Synchronized fun retain(subIds: Set<Int>) { buffers.keys.retainAll(subIds) }
-    @Synchronized fun clear() { buffers.clear() }
+    @Synchronized fun retain(subIds: Set<Int>) {
+        buffers.keys.retainAll(subIds)
+    }
+
+    @Synchronized fun clear() {
+        buffers.clear()
+    }
 
     companion object {
         /** Kept by time, not count, so the longest chart range stays full at any poll interval. */
         const val RETENTION_MS = 60 * 60_000L
+
         // Backstop if timestamps stop advancing; the fastest poll (500 ms) needs 7200 for an hour.
         private const val MAX = 10_000
         private const val MAX_EVENTS = 200

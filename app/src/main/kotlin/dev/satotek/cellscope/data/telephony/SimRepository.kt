@@ -40,7 +40,9 @@ class SimRepository(private val context: Context) : SimSource {
     override val sims: StateFlow<List<SimInfo>> = _sims
 
     private val listener = object : SubscriptionManager.OnSubscriptionsChangedListener() {
-        override fun onSubscriptionsChanged() { refresh() }
+        override fun onSubscriptionsChanged() {
+            refresh()
+        }
     }
     private var listening = false
 

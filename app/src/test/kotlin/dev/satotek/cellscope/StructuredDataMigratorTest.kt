@@ -1,14 +1,14 @@
 package dev.satotek.cellscope
 
 import dev.satotek.cellscope.data.speed.SpeedResult
-import dev.satotek.cellscope.data.storage.migration.FileMigrationRecord
-import dev.satotek.cellscope.data.storage.migration.LegacySpeedPrefsSource
 import dev.satotek.cellscope.data.storage.MeasurementDb
-import dev.satotek.cellscope.data.storage.migration.MigrationStateStore
 import dev.satotek.cellscope.data.storage.SnapshotRecord
 import dev.satotek.cellscope.data.storage.StructuredDataCodecs
-import dev.satotek.cellscope.data.storage.migration.StructuredDataMigrator
 import dev.satotek.cellscope.data.storage.VisitMergeResult
+import dev.satotek.cellscope.data.storage.migration.FileMigrationRecord
+import dev.satotek.cellscope.data.storage.migration.LegacySpeedPrefsSource
+import dev.satotek.cellscope.data.storage.migration.MigrationStateStore
+import dev.satotek.cellscope.data.storage.migration.StructuredDataMigrator
 import dev.satotek.cellscope.data.visits.TaSample
 import dev.satotek.cellscope.data.visits.VisitedCell
 import dev.satotek.cellscope.data.visits.VisitedSite
@@ -28,14 +28,20 @@ class StructuredDataMigratorTest {
     private class InMemoryStateStore : MigrationStateStore {
         private val map = LinkedHashMap<String, FileMigrationRecord>()
         override fun get(key: String): FileMigrationRecord? = map[key]
-        override fun put(key: String, record: FileMigrationRecord) { map[key] = record }
-        override fun remove(key: String) { map.remove(key) }
+        override fun put(key: String, record: FileMigrationRecord) {
+            map[key] = record
+        }
+        override fun remove(key: String) {
+            map.remove(key)
+        }
         override fun keys(): Set<String> = map.keys.toSet()
     }
 
     private class InMemorySpeedPrefs(var raw: String? = null) : LegacySpeedPrefsSource {
         override fun readRaw(): String? = raw
-        override fun clear() { raw = null }
+        override fun clear() {
+            raw = null
+        }
     }
 
     private val utc = TimeZone.getTimeZone("UTC")

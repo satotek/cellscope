@@ -21,7 +21,9 @@ class PlaceNameResolver(context: Context) {
 
     // Written from the geocoder's callback thread.
     @Volatile private var resolvedAt: Pair<Double, Double>? = null
+
     @Volatile private var resolvedLanguage: String? = null
+
     @Volatile private var inFlight = false
 
     fun update(lat: Double, lon: Double) {
@@ -31,19 +33,24 @@ class PlaceNameResolver(context: Context) {
         if (last != null && language == resolvedLanguage && distanceM(last, lat to lon) < MIN_MOVE_M) return
         inFlight = true
         runCatching {
-            Geocoder(app, Locale.forLanguageTag(language)).getFromLocation(lat, lon, 1, object : Geocoder.GeocodeListener {
-                override fun onGeocode(addresses: MutableList<Address>) {
-                    addresses.firstOrNull()?.let { _name.value = label(it) }
-                    resolvedAt = lat to lon
-                    resolvedLanguage = language
-                    inFlight = false
-                }
+            Geocoder(app, Locale.forLanguageTag(language)).getFromLocation(
+                lat,
+                lon,
+                1,
+                object : Geocoder.GeocodeListener {
+                    override fun onGeocode(addresses: MutableList<Address>) {
+                        addresses.firstOrNull()?.let { _name.value = label(it) }
+                        resolvedAt = lat to lon
+                        resolvedLanguage = language
+                        inFlight = false
+                    }
 
-                override fun onError(errorMessage: String?) {
-                    // Keep the previous name: a failed lookup while moving is better shown stale than blank.
-                    inFlight = false
-                }
-            })
+                    override fun onError(errorMessage: String?) {
+                        // Keep the previous name: a failed lookup while moving is better shown stale than blank.
+                        inFlight = false
+                    }
+                },
+            )
         }.onFailure { inFlight = false }
     }
 

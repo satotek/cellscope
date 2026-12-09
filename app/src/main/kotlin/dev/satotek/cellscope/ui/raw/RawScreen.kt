@@ -31,15 +31,27 @@ fun RawScreen(s: Snapshot, showTitle: Boolean = true) {
         if (showTitle) item { Text(stringResource(R.string.more_raw), style = MaterialTheme.typography.headlineMedium, color = Palette.text) }
         item {
             Panel(title = "root", accent = if (r.available == true) Palette.nr else Palette.poor) {
-                Text(when (r.available) { null -> "probing"; true -> if (r.enabled) "su · polling" else "su · off"; false -> "no su" }, fontFamily = Mono, color = Palette.textDim, style = MaterialTheme.typography.bodySmall)
+                Text(
+                    when (r.available) {
+                        null -> "probing"
+                        true -> if (r.enabled) "su · polling" else "su · off"
+                        false -> "no su"
+                    },
+                    fontFamily = Mono,
+                    color = Palette.textDim,
+                    style = MaterialTheme.typography.bodySmall,
+                )
                 r.lastError?.let { Text(it, color = Palette.poor, style = MaterialTheme.typography.bodySmall) }
             }
         }
         item {
             Panel(title = "logcat -b radio (filtered)", accent = Palette.lte) {
-                if (r.radioLog.isEmpty()) Text("—", color = Palette.textDim)
-                else Column(Modifier.horizontalScroll(rememberScrollState())) {
-                    SelectionContainer { Column { r.radioLog.takeLast(60).forEach { Text(it, fontFamily = Mono, fontSize = 10.sp, color = Palette.text, softWrap = false) } } }
+                if (r.radioLog.isEmpty()) {
+                    Text("—", color = Palette.textDim)
+                } else {
+                    Column(Modifier.horizontalScroll(rememberScrollState())) {
+                        SelectionContainer { Column { r.radioLog.takeLast(60).forEach { Text(it, fontFamily = Mono, fontSize = 10.sp, color = Palette.text, softWrap = false) } } }
+                    }
                 }
             }
         }

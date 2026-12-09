@@ -411,7 +411,12 @@ class BackupArchiveTest {
             dstDb.insertSession(10L, 20L, SessionKind.SAVED, "preexisting", null)
 
             val restored = BackupArchive.importArchiveZip(
-                ByteArrayInputStream(zipBytes), spoolDir, dstSnapsDir, dstDb, dstRepo, utc,
+                ByteArrayInputStream(zipBytes),
+                spoolDir,
+                dstSnapsDir,
+                dstDb,
+                dstRepo,
+                utc,
             )
             assertEquals(1, restored.sessions)
             assertEquals(1, restored.samples)
@@ -434,7 +439,12 @@ class BackupArchiveTest {
 
             // Re-importing the exact same format-3 archive skips every item without duplicating anything.
             val repeat = BackupArchive.importArchiveZip(
-                ByteArrayInputStream(zipBytes), spoolDir, dstSnapsDir, dstDb, dstRepo, utc,
+                ByteArrayInputStream(zipBytes),
+                spoolDir,
+                dstSnapsDir,
+                dstDb,
+                dstRepo,
+                utc,
             )
             assertEquals(0, repeat.sessions)
             assertEquals(0, repeat.samples)
@@ -497,7 +507,12 @@ class BackupArchiveTest {
             }.toByteArray()
 
             val res2 = BackupArchive.importArchiveZip(
-                ByteArrayInputStream(format2Zip), spoolDir, dstSnapsDir, dstDb, dstRepo, utc,
+                ByteArrayInputStream(format2Zip),
+                spoolDir,
+                dstSnapsDir,
+                dstDb,
+                dstRepo,
+                utc,
             )
             assertEquals(1, res2.sessions)
             assertEquals(1, res2.speedTests)
@@ -516,7 +531,12 @@ class BackupArchiveTest {
 
             // Re-importing the same format-2 archive deduplicates every table.
             val repeat2 = BackupArchive.importArchiveZip(
-                ByteArrayInputStream(format2Zip), spoolDir, dstSnapsDir, dstDb, dstRepo, utc,
+                ByteArrayInputStream(format2Zip),
+                spoolDir,
+                dstSnapsDir,
+                dstDb,
+                dstRepo,
+                utc,
             )
             assertEquals(0, repeat2.sessions)
             assertEquals(0, repeat2.speedTests)
@@ -539,7 +559,12 @@ class BackupArchiveTest {
             }.toByteArray()
 
             val res1 = BackupArchive.importArchiveZip(
-                ByteArrayInputStream(format1Zip), spoolDir, dstSnapsDir, dstDb, dstRepo, utc,
+                ByteArrayInputStream(format1Zip),
+                spoolDir,
+                dstSnapsDir,
+                dstDb,
+                dstRepo,
+                utc,
             )
             assertEquals(1, res1.speedTests)
             assertEquals(1, res1.skipped) // legacySpeed already present

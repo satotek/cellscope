@@ -3,14 +3,14 @@ package dev.satotek.cellscope
 import dev.satotek.cellscope.data.model.NbSample
 import dev.satotek.cellscope.data.model.Rat
 import dev.satotek.cellscope.data.storage.EventRecord
-import dev.satotek.cellscope.data.storage.migration.FileMigrationRecord
-import dev.satotek.cellscope.data.storage.migration.LegacyLogMigrator
 import dev.satotek.cellscope.data.storage.MeasurementDb
 import dev.satotek.cellscope.data.storage.MeasurementRepository
-import dev.satotek.cellscope.data.storage.migration.MigrationStateStore
 import dev.satotek.cellscope.data.storage.SampleRecord
 import dev.satotek.cellscope.data.storage.SessionExporter
 import dev.satotek.cellscope.data.storage.SessionKind
+import dev.satotek.cellscope.data.storage.migration.FileMigrationRecord
+import dev.satotek.cellscope.data.storage.migration.LegacyLogMigrator
+import dev.satotek.cellscope.data.storage.migration.MigrationStateStore
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -29,8 +29,12 @@ class LegacyLogMigratorTest {
     private class InMemoryMigrationStateStore : MigrationStateStore {
         private val map = LinkedHashMap<String, FileMigrationRecord>()
         override fun get(key: String): FileMigrationRecord? = map[key]
-        override fun put(key: String, record: FileMigrationRecord) { map[key] = record }
-        override fun remove(key: String) { map.remove(key) }
+        override fun put(key: String, record: FileMigrationRecord) {
+            map[key] = record
+        }
+        override fun remove(key: String) {
+            map.remove(key)
+        }
         override fun keys(): Set<String> = map.keys.toSet()
     }
 

@@ -38,7 +38,12 @@ internal fun TextSettingDialog(
     var draft by remember(initial) { mutableStateOf(initial) }
     val trimmed = draft.trim()
     val valid = allowEmpty || trimmed.isNotEmpty()
-    val submit = { if (valid) { onConfirm(trimmed); onDismiss() } }
+    val submit = {
+        if (valid) {
+            onConfirm(trimmed)
+            onDismiss()
+        }
+    }
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(title) },
@@ -74,8 +79,14 @@ internal fun ConfirmDialog(kind: String, onDismiss: () -> Unit, onConfirm: () ->
     }
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text(title) }, text = { Text(body) },
-        confirmButton = { Button(onClick = { onConfirm(); onDismiss() }, shapes = ButtonDefaults.shapes()) { Text(action) } },
+        title = { Text(title) },
+        text = { Text(body) },
+        confirmButton = {
+            Button(onClick = {
+                onConfirm()
+                onDismiss()
+            }, shapes = ButtonDefaults.shapes()) { Text(action) }
+        },
         dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.cancel)) } },
     )
 }

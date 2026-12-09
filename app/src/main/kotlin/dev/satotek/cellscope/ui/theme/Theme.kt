@@ -33,39 +33,92 @@ val LocalSignalThresholds = compositionLocalOf { SignalThresholds.STANDARD }
  * shift with the wallpaper or the accent.
  */
 object Palette {
-    val bg: Color @Composable @ReadOnlyComposable get() = MaterialTheme.colorScheme.background
-    val surface: Color @Composable @ReadOnlyComposable get() = MaterialTheme.colorScheme.surfaceContainer
-    val surfaceHi: Color @Composable @ReadOnlyComposable get() = MaterialTheme.colorScheme.surfaceContainerHigh
-    val outline: Color @Composable @ReadOnlyComposable get() = MaterialTheme.colorScheme.outlineVariant
-    val text: Color @Composable @ReadOnlyComposable get() = MaterialTheme.colorScheme.onSurface
-    val textDim: Color @Composable @ReadOnlyComposable get() = MaterialTheme.colorScheme.onSurfaceVariant
-    val accent: Color @Composable @ReadOnlyComposable get() = MaterialTheme.colorScheme.primary
-    val onAccent: Color @Composable @ReadOnlyComposable get() = MaterialTheme.colorScheme.onPrimary
+    val bg: Color
+        @Composable @ReadOnlyComposable
+        get() = MaterialTheme.colorScheme.background
+    val surface: Color
+        @Composable @ReadOnlyComposable
+        get() = MaterialTheme.colorScheme.surfaceContainer
+    val surfaceHi: Color
+        @Composable @ReadOnlyComposable
+        get() = MaterialTheme.colorScheme.surfaceContainerHigh
+    val outline: Color
+        @Composable @ReadOnlyComposable
+        get() = MaterialTheme.colorScheme.outlineVariant
+    val text: Color
+        @Composable @ReadOnlyComposable
+        get() = MaterialTheme.colorScheme.onSurface
+    val textDim: Color
+        @Composable @ReadOnlyComposable
+        get() = MaterialTheme.colorScheme.onSurfaceVariant
+    val accent: Color
+        @Composable @ReadOnlyComposable
+        get() = MaterialTheme.colorScheme.primary
+    val onAccent: Color
+        @Composable @ReadOnlyComposable
+        get() = MaterialTheme.colorScheme.onPrimary
 
-    private val dark: Boolean @Composable @ReadOnlyComposable get() =
-        MaterialTheme.colorScheme.background.luminance() < 0.5f
-    @Composable @ReadOnlyComposable private fun pick(d: Color, l: Color) = if (dark) d else l
-
-    val nr: Color @Composable @ReadOnlyComposable get() = pick(Color(0xFF3DDC97), Color(0xFF0E8A5A))
-    val lte: Color @Composable @ReadOnlyComposable get() = pick(Color(0xFF7FC8FF), Color(0xFF1565C0))
-    val wcdma: Color @Composable @ReadOnlyComposable get() = pick(Color(0xFFFFC857), Color(0xFFB26A00))
-    val gsm: Color @Composable @ReadOnlyComposable get() = pick(Color(0xFFFF8A65), Color(0xFFC63F17))
-    val unknown: Color @Composable @ReadOnlyComposable get() = pick(Color(0xFF9E9E9E), Color(0xFF616161))
-    val good: Color @Composable @ReadOnlyComposable get() = nr
-    val fair: Color @Composable @ReadOnlyComposable get() = wcdma
-    val poor: Color @Composable @ReadOnlyComposable get() = pick(Color(0xFFFF6B6B), Color(0xFFC62828))
+    private val dark: Boolean
+        @Composable @ReadOnlyComposable
+        get() =
+            MaterialTheme.colorScheme.background.luminance() < 0.5f
 
     @Composable @ReadOnlyComposable
-    fun rat(r: Rat) = when (r) { Rat.NR -> nr; Rat.LTE -> lte; Rat.WCDMA, Rat.TDSCDMA -> wcdma; Rat.GSM -> gsm; Rat.UNKNOWN -> unknown }
+    private fun pick(d: Color, l: Color) = if (dark) d else l
+
+    val nr: Color
+        @Composable @ReadOnlyComposable
+        get() = pick(Color(0xFF3DDC97), Color(0xFF0E8A5A))
+    val lte: Color
+        @Composable @ReadOnlyComposable
+        get() = pick(Color(0xFF7FC8FF), Color(0xFF1565C0))
+    val wcdma: Color
+        @Composable @ReadOnlyComposable
+        get() = pick(Color(0xFFFFC857), Color(0xFFB26A00))
+    val gsm: Color
+        @Composable @ReadOnlyComposable
+        get() = pick(Color(0xFFFF8A65), Color(0xFFC63F17))
+    val unknown: Color
+        @Composable @ReadOnlyComposable
+        get() = pick(Color(0xFF9E9E9E), Color(0xFF616161))
+    val good: Color
+        @Composable @ReadOnlyComposable
+        get() = nr
+    val fair: Color
+        @Composable @ReadOnlyComposable
+        get() = wcdma
+    val poor: Color
+        @Composable @ReadOnlyComposable
+        get() = pick(Color(0xFFFF6B6B), Color(0xFFC62828))
 
     @Composable @ReadOnlyComposable
-    fun quality(q: SignalQuality) = when (q) { SignalQuality.GOOD -> good; SignalQuality.FAIR -> fair; SignalQuality.POOR -> poor }
+    fun rat(r: Rat) = when (r) {
+        Rat.NR -> nr
+        Rat.LTE -> lte
+        Rat.WCDMA, Rat.TDSCDMA -> wcdma
+        Rat.GSM -> gsm
+        Rat.UNKNOWN -> unknown
+    }
+
+    @Composable @ReadOnlyComposable
+    fun quality(q: SignalQuality) = when (q) {
+        SignalQuality.GOOD -> good
+        SignalQuality.FAIR -> fair
+        SignalQuality.POOR -> poor
+    }
 
     /** RSRP / RSRQ / SINR / RTT → colour via the active [LocalSignalThresholds]. */
-    @Composable @ReadOnlyComposable fun rsrp(v: Int?) = v?.let { quality(LocalSignalThresholds.current.rsrpQuality(it)) } ?: textDim
-    @Composable @ReadOnlyComposable fun rsrq(v: Int?) = v?.let { quality(LocalSignalThresholds.current.rsrqQuality(it)) } ?: textDim
-    @Composable @ReadOnlyComposable fun sinr(v: Int?) = v?.let { quality(LocalSignalThresholds.current.sinrQuality(it)) } ?: textDim
-    @Composable @ReadOnlyComposable fun rtt(v: Double?, missing: Color = textDim) =
+    @Composable @ReadOnlyComposable
+    fun rsrp(v: Int?) = v?.let { quality(LocalSignalThresholds.current.rsrpQuality(it)) } ?: textDim
+
+    @Composable @ReadOnlyComposable
+    fun rsrq(v: Int?) = v?.let { quality(LocalSignalThresholds.current.rsrqQuality(it)) } ?: textDim
+
+    @Composable @ReadOnlyComposable
+    fun sinr(v: Int?) = v?.let { quality(LocalSignalThresholds.current.sinrQuality(it)) } ?: textDim
+
+    @Composable @ReadOnlyComposable
+    fun rtt(v: Double?, missing: Color = textDim) =
         v?.let { quality(SignalThresholds.rttQuality(it)) } ?: missing
 }
 
@@ -82,7 +135,11 @@ private val typography = Typography().let { t ->
 
 /** Resolves the Settings theme mode to a dark flag; anything but "light"/"dark" follows the system. */
 @Composable
-fun isDarkFor(mode: String): Boolean = when (mode) { "light" -> false; "dark" -> true; else -> isSystemInDarkTheme() }
+fun isDarkFor(mode: String): Boolean = when (mode) {
+    "light" -> false
+    "dark" -> true
+    else -> isSystemInDarkTheme()
+}
 
 /** Everything Settings decides about the look: brightness, true black when dark, accent and signal colours. */
 data class Appearance(
@@ -121,7 +178,9 @@ fun CellScopeTheme(
     // HUD left up for hours. Cards keep their tonal containers so panels still read as panels.
     val scheme = if (darkTheme && black) {
         base.copy(background = Color.Black, surface = Color.Black, surfaceDim = Color.Black, surfaceContainerLowest = Color.Black)
-    } else base
+    } else {
+        base
+    }
     CompositionLocalProvider(LocalSignalThresholds provides thresholds) {
         MaterialExpressiveTheme(
             colorScheme = scheme,

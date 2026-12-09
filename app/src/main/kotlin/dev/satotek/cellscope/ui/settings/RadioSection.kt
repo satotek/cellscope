@@ -52,10 +52,17 @@ internal fun LazyListScope.radioSection(vm: MainViewModel, s: Snapshot) {
         val airplaneOn by vm.airplaneOn.collectAsStateWithLifecycle()
         val reconnecting by vm.reconnecting.collectAsStateWithLifecycle()
         val ratModes = listOf(
-            RatLock.Mode.AUTO to R.string.rat_auto, RatLock.Mode.NR_LTE to R.string.rat_nr_lte, RatLock.Mode.NR_ONLY to R.string.rat_nr,
-            RatLock.Mode.LTE_ONLY to R.string.rat_lte, RatLock.Mode.LTE_WCDMA to R.string.rat_lte_wcdma, RatLock.Mode.WCDMA_ONLY to R.string.rat_wcdma,
+            RatLock.Mode.AUTO to R.string.rat_auto,
+            RatLock.Mode.NR_LTE to R.string.rat_nr_lte,
+            RatLock.Mode.NR_ONLY to R.string.rat_nr,
+            RatLock.Mode.LTE_ONLY to R.string.rat_lte,
+            RatLock.Mode.LTE_WCDMA to R.string.rat_lte_wcdma,
+            RatLock.Mode.WCDMA_ONLY to R.string.rat_wcdma,
         )
-        LaunchedEffect(s.privilege, s.root.available) { vm.refreshRatLock(); vm.refreshConnectivity() }
+        LaunchedEffect(s.privilege, s.root.available) {
+            vm.refreshRatLock()
+            vm.refreshConnectivity()
+        }
         val isPriv = s.privilege == PrivilegeLevel.PRIV_APP
         val hasRoot = s.root.available == true
         Column {
@@ -69,8 +76,12 @@ internal fun LazyListScope.radioSection(vm: MainViewModel, s: Snapshot) {
                 else -> null
             }
             sub?.let {
-                Text(it, color = if (ratLockError != null) Palette.poor else Palette.textDim, style = MaterialTheme.typography.bodySmall,
-                    modifier = Modifier.padding(start = SettingTextStart, end = 16.dp, bottom = 6.dp))
+                Text(
+                    it,
+                    color = if (ratLockError != null) Palette.poor else Palette.textDim,
+                    style = MaterialTheme.typography.bodySmall,
+                    modifier = Modifier.padding(start = SettingTextStart, end = 16.dp, bottom = 6.dp),
+                )
             }
             ChoiceChips(ratModes.map { (mode, label) -> mode to stringResource(label) }, ratLock, { vm.setRatLock(it) }, enabled = isPriv)
             SettingRow(
@@ -91,12 +102,16 @@ internal fun LazyListScope.radioSection(vm: MainViewModel, s: Snapshot) {
             SwitchRow(stringResource(R.string.wifi), Icons.Outlined.Wifi, wifiOn, { vm.setWifi(it) }, subtitle = rootNote, enabled = hasRoot)
             SwitchRow(stringResource(R.string.airplane), Icons.Outlined.AirplanemodeActive, airplaneOn, { vm.setAirplane(it) }, enabled = hasRoot)
             SettingRow(
-                stringResource(R.string.reconnect), Icons.Outlined.Sync,
+                stringResource(R.string.reconnect),
+                Icons.Outlined.Sync,
                 trailing = {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         InfoButton(stringResource(R.string.reconnect), stringResource(R.string.reconnect_p1))
-                        if (reconnecting) LoadingIndicator(Modifier.height(32.dp))
-                        else FilledTonalButton(onClick = { vm.reconnect() }, shapes = ButtonDefaults.shapes(), contentPadding = ButtonDefaults.ExtraSmallContentPadding, enabled = hasRoot) { Text(stringResource(R.string.reconnect)) }
+                        if (reconnecting) {
+                            LoadingIndicator(Modifier.height(32.dp))
+                        } else {
+                            FilledTonalButton(onClick = { vm.reconnect() }, shapes = ButtonDefaults.shapes(), contentPadding = ButtonDefaults.ExtraSmallContentPadding, enabled = hasRoot) { Text(stringResource(R.string.reconnect)) }
+                        }
                     }
                 },
             )

@@ -54,4 +54,3 @@ fun MeasurementGrid(values: List<MeasurementValue>, preferredColumns: Int = 4) {
         }
     }
 }
-

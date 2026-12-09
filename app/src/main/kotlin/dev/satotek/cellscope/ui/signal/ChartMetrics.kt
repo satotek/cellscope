@@ -15,16 +15,24 @@ import androidx.compose.ui.unit.dp
 import dev.satotek.cellscope.R
 import dev.satotek.cellscope.data.model.SignalSample
 import dev.satotek.cellscope.ui.components.Series
+import dev.satotek.cellscope.ui.components.fmtMbps
 import dev.satotek.cellscope.ui.theme.Mono
 import dev.satotek.cellscope.ui.theme.Palette
-import dev.satotek.cellscope.ui.components.fmtMbps
 
 /**
  * Everything one chartable metric needs in the inspector sheet and the full-screen stack: what it
  * plots, on what scale, and how its value at a moment reads. Keeping these together is what lets
  * both views offer the same metrics instead of each knowing its own three.
  */
-internal enum class ChartMetric { RSRP, RSRQ, SINR, SPEED, RTT, NEIGHBOURS;
+internal enum class ChartMetric {
+    RSRP,
+    RSRQ,
+    SINR,
+    SPEED,
+    RTT,
+    NEIGHBOURS,
+    ;
+
     companion object {
         fun of(key: String): ChartMetric = entries.firstOrNull { it.name == key } ?: RSRP
     }
@@ -32,7 +40,9 @@ internal enum class ChartMetric { RSRP, RSRQ, SINR, SPEED, RTT, NEIGHBOURS;
 
 internal class MetricPlot(
     val series: List<Series>,
-    val yMin: Int, val yMax: Int, val yStep: Int,
+    val yMin: Int,
+    val yMax: Int,
+    val yStep: Int,
     val yFormat: (Int) -> String = { it.toString() },
 )
 
@@ -92,24 +102,36 @@ internal fun ChartMetric.plot(visible: List<SignalSample>, servingColor: Color, 
         val pick = servingPick(this)
         val nr = nrPick(this)
         val hasNr = visible.any { nr(it) != null }
-        val (lo, hi, step) = if (fitted) fittedScale(this, visible.flatMap { listOfNotNull(pick(it), if (hasNr) nr(it) else null) })
-            else fixedScale(this)
+        val (lo, hi, step) = if (fitted) {
+            fittedScale(this, visible.flatMap { listOfNotNull(pick(it), if (hasNr) nr(it) else null) })
+        } else {
+            fixedScale(this)
+        }
         MetricPlot(listOfNotNull(Series("serving", servingColor, pick), if (hasNr) Series("NR SCC", Palette.nr, nr) else null), lo, hi, step)
     }
+
     ChartMetric.SPEED -> {
         // Tenths of a megabit, so a slow link still draws a line rather than a flat zero.
         val maxMbps = (visible.maxOfOrNull { maxOf(it.rxBps ?: 0, it.txBps ?: 0) } ?: 0L) / 1_000_000.0
         val top = listOf(1, 2, 5, 10, 20, 50, 100, 200, 500, 1000, 2000).firstOrNull { it > maxMbps } ?: 4000
-        MetricPlot(listOf(
-            Series("rx", Palette.nr) { it.rxBps?.let { b -> (b / 100_000).toInt() } },
-            Series("tx", Palette.wcdma) { it.txBps?.let { b -> (b / 100_000).toInt() } },
-        ), 0, top * 10, top * 10 / 5, yFormat = { if (top < 5) String.format(java.util.Locale.US, "%.1f", it / 10.0) else (it / 10).toString() })
+        MetricPlot(
+            listOf(
+                Series("rx", Palette.nr) { it.rxBps?.let { b -> (b / 100_000).toInt() } },
+                Series("tx", Palette.wcdma) { it.txBps?.let { b -> (b / 100_000).toInt() } },
+            ),
+            0,
+            top * 10,
+            top * 10 / 5,
+            yFormat = { if (top < 5) String.format(java.util.Locale.US, "%.1f", it / 10.0) else (it / 10).toString() },
+        )
     }
+
     ChartMetric.RTT -> {
         val max = visible.mapNotNull { it.rttMs?.takeIf { r -> r >= 0 } }.maxOrNull() ?: 0.0
         val top = listOf(50, 100, 200, 500, 1000, 2000).firstOrNull { it > max } ?: 5000
         MetricPlot(listOf(Series("rtt", Palette.nr) { it.rttMs?.takeIf { r -> r >= 0 }?.toInt() }), 0, top, top / 5)
     }
+
     ChartMetric.NEIGHBOURS -> {
         val keys = topNeighbours(visible, 4)
         val series = listOf(Series("serving", servingColor) { it.rsrp }) + keys.map { k ->
@@ -128,6 +150,7 @@ internal fun MetricReadout(metric: ChartMetric, smp: SignalSample?, modifier: Mo
             Text(text, fontFamily = Mono, fontWeight = FontWeight.Bold, style = MaterialTheme.typography.headlineSmall, color = color)
             Text(" $unit", style = MaterialTheme.typography.labelSmall, color = Palette.textDim)
         }
+
         @Composable fun small(label: String, text: String, color: Color) {
             Text("$label ", style = MaterialTheme.typography.labelSmall, color = Palette.textDim)
             Text(text, fontFamily = Mono, style = MaterialTheme.typography.titleMedium, color = color)
@@ -138,20 +161,37 @@ internal fun MetricReadout(metric: ChartMetric, smp: SignalSample?, modifier: Mo
                 val v = smp?.let(servingPick(metric))
                 val nr = smp?.let(nrPick(metric))
                 val color: @Composable (Int?) -> Color = { x ->
-                    when (metric) { ChartMetric.RSRQ -> Palette.rsrq(x); ChartMetric.SINR -> Palette.sinr(x); else -> Palette.rsrp(x) }
+                    when (metric) {
+                        ChartMetric.RSRQ -> Palette.rsrq(x)
+                        ChartMetric.SINR -> Palette.sinr(x)
+                        else -> Palette.rsrp(x)
+                    }
                 }
                 if (nr != null) small("NR", nr.toString(), color(nr))
                 big(v?.toString() ?: "—", color(v), if (metric == ChartMetric.RSRP) "dBm" else "dB")
             }
+
             ChartMetric.SPEED -> {
                 small("▲", fmtMbps(smp?.txBps), Palette.wcdma)
                 Text("▼ ", style = MaterialTheme.typography.labelSmall, color = Palette.textDim)
                 big(fmtMbps(smp?.rxBps), Palette.nr, "Mbps")
             }
+
             ChartMetric.RTT -> {
                 val r = smp?.rttMs
-                big(if (r == null) "—" else if (r < 0) "LOST" else r.toInt().toString(), Palette.rtt(r), "ms")
+                big(
+                    if (r == null) {
+                        "—"
+                    } else if (r < 0) {
+                        "LOST"
+                    } else {
+                        r.toInt().toString()
+                    },
+                    Palette.rtt(r),
+                    "ms",
+                )
             }
+
             ChartMetric.NEIGHBOURS -> {
                 val best = smp?.neighbours?.filter { it.rsrp != null }?.maxByOrNull { it.rsrp!! }
                 if (best != null) small("${best.band}·${best.pci ?: "—"}", best.rsrp.toString(), Palette.rsrp(best.rsrp))

@@ -34,6 +34,7 @@ import org.junit.Test
 class SamplingEngineTest {
     private companion object {
         const val INTERVAL_MS = 1_000L
+
         // Keeps sample timestamps away from zero so history cutoffs stay negative.
         const val CLOCK_BASE = 1_000_000L
     }

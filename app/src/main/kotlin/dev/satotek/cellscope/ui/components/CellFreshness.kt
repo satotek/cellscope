@@ -2,15 +2,15 @@ package dev.satotek.cellscope.ui.components
 
 import android.os.SystemClock
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.Modifier
-import androidx.compose.ui.unit.dp
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.produceState
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
 import dev.satotek.cellscope.R
 import dev.satotek.cellscope.data.model.CellEntry
 import dev.satotek.cellscope.data.model.NoService
@@ -44,14 +44,18 @@ fun CellFreshness(cell: CellEntry?, standby: Boolean = false, compact: Boolean =
         age >= 30 -> stringResource(R.string.cell_stale)
         else -> ""
     }
-    Text(label, modifier = if (compact) Modifier.widthIn(max = 140.dp) else Modifier,
-        maxLines = if (compact) 1 else Int.MAX_VALUE, overflow = TextOverflow.Ellipsis,
+    Text(
+        label,
+        modifier = if (compact) Modifier.widthIn(max = 140.dp) else Modifier,
+        maxLines = if (compact) 1 else Int.MAX_VALUE,
+        overflow = TextOverflow.Ellipsis,
         style = MaterialTheme.typography.bodySmall,
         color = when {
             cell == null && noService != null -> Palette.poor
             age != null && age >= 30 -> Palette.fair
             else -> Palette.textDim
-        })
+        },
+    )
 }
 
 @Composable

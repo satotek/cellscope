@@ -55,7 +55,8 @@ object Track {
     fun fitZoom(points: List<TrackPoint>, width: Double, height: Double): Int {
         if (points.size < 2) return 16
         val (x0, y0, x1, y1) = bounds(points, 0)
-        val spanX = (x1 - x0).coerceAtLeast(1e-9); val spanY = (y1 - y0).coerceAtLeast(1e-9)
+        val spanX = (x1 - x0).coerceAtLeast(1e-9)
+        val spanY = (y1 - y0).coerceAtLeast(1e-9)
         // Each zoom level doubles the span, so the fit is the log of the room left over.
         val z = floor(minOf(log2(width / spanX), log2(height / spanY))).toInt()
         return z.coerceIn(2, MAX_ZOOM)
@@ -63,11 +64,16 @@ object Track {
 
     /** minX, minY, maxX, maxY in world units at [zoom]. */
     fun bounds(points: List<TrackPoint>, zoom: Int): List<Double> {
-        var minX = Double.MAX_VALUE; var minY = Double.MAX_VALUE; var maxX = -Double.MAX_VALUE; var maxY = -Double.MAX_VALUE
+        var minX = Double.MAX_VALUE
+        var minY = Double.MAX_VALUE
+        var maxX = -Double.MAX_VALUE
+        var maxY = -Double.MAX_VALUE
         for (p in points) {
             val (x, y) = project(p.lat, p.lon, zoom)
-            if (x < minX) minX = x; if (x > maxX) maxX = x
-            if (y < minY) minY = y; if (y > maxY) maxY = y
+            if (x < minX) minX = x
+            if (x > maxX) maxX = x
+            if (y < minY) minY = y
+            if (y > maxY) maxY = y
         }
         return listOf(minX, minY, maxX, maxY)
     }

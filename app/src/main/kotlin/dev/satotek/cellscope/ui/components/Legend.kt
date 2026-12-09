@@ -20,7 +20,8 @@ import dev.satotek.cellscope.ui.theme.Palette
 @Composable
 internal fun Legend(c: Color, label: String) {
     Row(verticalAlignment = Alignment.CenterVertically) {
-        Box(Modifier.size(8.dp).clip(CircleShape).background(c)); Spacer(Modifier.width(4.dp))
+        Box(Modifier.size(8.dp).clip(CircleShape).background(c))
+        Spacer(Modifier.width(4.dp))
         Text(label, style = MaterialTheme.typography.labelSmall, color = Palette.textDim)
     }
 }

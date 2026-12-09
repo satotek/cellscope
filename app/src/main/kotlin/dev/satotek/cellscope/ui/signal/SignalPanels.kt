@@ -1,9 +1,5 @@
 package dev.satotek.cellscope.ui.signal
 
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
-import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
-import dev.satotek.cellscope.ui.components.ChartWindows
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -20,6 +16,9 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
@@ -28,9 +27,9 @@ import androidx.compose.material3.SheetValue
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberBottomSheetState
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.mutableLongStateOf
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -38,12 +37,15 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import dev.satotek.cellscope.R
 import dev.satotek.cellscope.data.model.CellEvent
 import dev.satotek.cellscope.data.model.SignalSample
 import dev.satotek.cellscope.data.model.ccShort
+import dev.satotek.cellscope.ui.components.ChartWindows
 import dev.satotek.cellscope.ui.components.EventRow
 import dev.satotek.cellscope.ui.components.LevelBar
 import dev.satotek.cellscope.ui.components.Metric
@@ -51,21 +53,27 @@ import dev.satotek.cellscope.ui.components.Panel
 import dev.satotek.cellscope.ui.components.RatChip
 import dev.satotek.cellscope.ui.components.Tag
 import dev.satotek.cellscope.ui.components.fmt
+import dev.satotek.cellscope.ui.components.fmtMbps
+import dev.satotek.cellscope.ui.components.fmtMs
 import dev.satotek.cellscope.ui.theme.Mono
 import dev.satotek.cellscope.ui.theme.Palette
 import java.text.SimpleDateFormat
 import java.util.Date
-import androidx.compose.ui.res.stringResource
-import dev.satotek.cellscope.R
-import dev.satotek.cellscope.ui.components.fmtMbps
-import dev.satotek.cellscope.ui.components.fmtMs
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun SampleSheet(samples: List<SignalSample>, events: List<CellEvent>, initialT: Long, onDismiss: () -> Unit,
-                panels: List<String>, onPanelsChange: (List<String>) -> Unit,
-                initialMetric: String = "RSRP", live: Boolean = false, liveEdgeMs: Long = 0L,
-                pinned: Boolean = false) {
+fun SampleSheet(
+    samples: List<SignalSample>,
+    events: List<CellEvent>,
+    initialT: Long,
+    onDismiss: () -> Unit,
+    panels: List<String>,
+    onPanelsChange: (List<String>) -> Unit,
+    initialMetric: String = "RSRP",
+    live: Boolean = false,
+    liveEdgeMs: Long = 0L,
+    pinned: Boolean = false,
+) {
     // On the newest sample the sheet follows the live history. Anything older is inspected on a
     // frozen copy: a live window would slide under the finger and could roll the sample out.
     // A tap near the right edge rarely lands on the very last sample; the caller sizes this tolerance
@@ -85,12 +93,18 @@ fun SampleSheet(samples: List<SignalSample>, events: List<CellEvent>, initialT: 
     fun pause() {
         if (!following) return
         frozen = samples.toList() to events.toList()
-        pickedT = smp.t; anchor = smp.t; following = false
+        pickedT = smp.t
+        anchor = smp.t
+        following = false
     }
     fun resumeIfNewest() {
         if (live && !scrubbing && pickedT == frozen.first.lastOrNull()?.t) following = true
     }
-    val onSelect: (SignalSample) -> Unit = { pause(); pickedT = it.t; resumeIfNewest() }
+    val onSelect: (SignalSample) -> Unit = {
+        pause()
+        pickedT = it.t
+        resumeIfNewest()
+    }
     val onScrubbing: (Boolean) -> Unit = { active ->
         if (active) pause()
         scrubbing = active
@@ -99,40 +113,54 @@ fun SampleSheet(samples: List<SignalSample>, events: List<CellEvent>, initialT: 
     val anchorT = if (following) smp.t else anchor
     if (fullScreen) {
         FullScreenDialog(onDismiss = { fullScreen = false }) {
-            StackedCharts(inspectedSamples, inspectedEvents, smp, inspectRange(inspectedSamples, minutes, anchorT), minutes,
+            StackedCharts(
+                inspectedSamples, inspectedEvents, smp, inspectRange(inspectedSamples, minutes, anchorT), minutes,
                 panels = panels, onPanelsChange = onPanelsChange,
-                onMinutes = { minutes = it; anchor = smp.t }, onSelect = onSelect, onScrubbing = onScrubbing,
+                onMinutes = {
+                    minutes = it
+                    anchor = smp.t
+                }, onSelect = onSelect, onScrubbing = onScrubbing,
                 onStep = { by ->
                     val i = inspectedSamples.indexOf(smp)
                     inspectedSamples.getOrNull(i + by)?.let(onSelect)
                 },
                 onClose = { fullScreen = false },
-                live = if (live) following else null, onGoLive = { following = true })
+                live = if (live) following else null, onGoLive = { following = true },
+            )
         }
-    } else ModalBottomSheet(onDismissRequest = onDismiss,
-        sheetState = rememberBottomSheetState(
-            initialValue = SheetValue.Hidden,
-            enabledValues = setOf(SheetValue.Hidden, SheetValue.Expanded),
-        ),
-        // Dragging the sheet is how it gets dismissed, so it stays enabled even when pinned; the
-        // pinned height only keeps the content from resizing the sheet while scrubbing.
-        sheetGesturesEnabled = !scrubbing) {
-        // Replay pins the sheet at the top: scrubbing selects samples with different neighbour
-        // counts, and a content-sized sheet would move the chart under the finger as it resized.
-        // The live sheet stays sized to its content so the chart behind remains in view; 92% is
-        // only the cap there for a long neighbour list, which then scrolls on its own.
-        val cap = (androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp * 0.92f).dp
-        val frame = if (pinned) Modifier.fillMaxHeight(0.92f) else Modifier.heightIn(max = cap)
-        Column(Modifier.fillMaxWidth().then(frame).padding(horizontal = 16.dp).padding(bottom = 16.dp)) {
-            SampleGraph(inspectedSamples, inspectedEvents, smp, metric, minutes, anchorT,
-                onMetric = { metric = it }, onMinutes = { minutes = it; anchor = smp.t },
-                onSelect = onSelect, onScrubbing = onScrubbing,
-                onFullScreen = { fullScreen = true },
-                live = if (live) following else null,
-                onGoLive = { following = true })
-            Spacer(Modifier.height(8.dp))
-            Column(Modifier.weight(1f, fill = pinned).verticalScroll(rememberScrollState())) {
-                SampleDetails(smp, inspectedEvents)
+    } else {
+        ModalBottomSheet(
+            onDismissRequest = onDismiss,
+            sheetState = rememberBottomSheetState(
+                initialValue = SheetValue.Hidden,
+                enabledValues = setOf(SheetValue.Hidden, SheetValue.Expanded),
+            ),
+            // Dragging the sheet is how it gets dismissed, so it stays enabled even when pinned; the
+            // pinned height only keeps the content from resizing the sheet while scrubbing.
+            sheetGesturesEnabled = !scrubbing,
+        ) {
+            // Replay pins the sheet at the top: scrubbing selects samples with different neighbour
+            // counts, and a content-sized sheet would move the chart under the finger as it resized.
+            // The live sheet stays sized to its content so the chart behind remains in view; 92% is
+            // only the cap there for a long neighbour list, which then scrolls on its own.
+            val cap = (androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp * 0.92f).dp
+            val frame = if (pinned) Modifier.fillMaxHeight(0.92f) else Modifier.heightIn(max = cap)
+            Column(Modifier.fillMaxWidth().then(frame).padding(horizontal = 16.dp).padding(bottom = 16.dp)) {
+                SampleGraph(
+                    inspectedSamples, inspectedEvents, smp, metric, minutes, anchorT,
+                    onMetric = { metric = it }, onMinutes = {
+                        minutes = it
+                        anchor = smp.t
+                    },
+                    onSelect = onSelect, onScrubbing = onScrubbing,
+                    onFullScreen = { fullScreen = true },
+                    live = if (live) following else null,
+                    onGoLive = { following = true },
+                )
+                Spacer(Modifier.height(8.dp))
+                Column(Modifier.weight(1f, fill = pinned).verticalScroll(rememberScrollState())) {
+                    SampleDetails(smp, inspectedEvents)
+                }
             }
         }
     }
@@ -162,23 +190,31 @@ internal fun SampleDetails(smp: SignalSample, inspectedEvents: List<CellEvent>) 
         }
         Spacer(Modifier.height(10.dp))
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-            Metric("▼", fmtMbps(smp.rxBps), "Mbps", Palette.nr); Metric("▲", fmtMbps(smp.txBps), "Mbps", Palette.wcdma)
-            Metric("CC", ccShort(smp.ccLte, smp.ccNr)); Metric(stringResource(R.string.signal_neighbours_short), smp.neighbours.size.toString())
+            Metric("▼", fmtMbps(smp.rxBps), "Mbps", Palette.nr)
+            Metric("▲", fmtMbps(smp.txBps), "Mbps", Palette.wcdma)
+            Metric("CC", ccShort(smp.ccLte, smp.ccNr))
+            Metric(stringResource(R.string.signal_neighbours_short), smp.neighbours.size.toString())
         }
         val near = inspectedEvents.filter { kotlin.math.abs(it.t - smp.t) <= 30_000 }
         if (near.isNotEmpty()) {
-            Spacer(Modifier.height(12.dp)); HorizontalDivider(color = Palette.outline); Spacer(Modifier.height(6.dp))
+            Spacer(Modifier.height(12.dp))
+            HorizontalDivider(color = Palette.outline)
+            Spacer(Modifier.height(6.dp))
             Text(stringResource(R.string.signal_changes_near), style = MaterialTheme.typography.labelSmall, color = Palette.textDim)
             near.forEach { EventRow(it) }
         }
         if (smp.neighbours.isNotEmpty()) {
-            Spacer(Modifier.height(12.dp)); HorizontalDivider(color = Palette.outline); Spacer(Modifier.height(6.dp))
+            Spacer(Modifier.height(12.dp))
+            HorizontalDivider(color = Palette.outline)
+            Spacer(Modifier.height(6.dp))
             Text(stringResource(R.string.signal_neighbours_short), style = MaterialTheme.typography.labelSmall, color = Palette.textDim)
             smp.neighbours.sortedByDescending { it.rsrp ?: -999 }.forEach { nb ->
                 Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                    RatChip(nb.rat, nb.rat.name, filled = false); Spacer(Modifier.width(8.dp))
+                    RatChip(nb.rat, nb.rat.name, filled = false)
+                    Spacer(Modifier.width(8.dp))
                     Text("${nb.band} PCI ${fmt(nb.pci)}", fontFamily = Mono, fontSize = 13.sp, color = Palette.rat(nb.rat), modifier = Modifier.width(120.dp))
-                    LevelBar(nb.rsrp, -140, -44, Palette.rsrp(nb.rsrp), Modifier.weight(1f)); Spacer(Modifier.width(8.dp))
+                    LevelBar(nb.rsrp, -140, -44, Palette.rsrp(nb.rsrp), Modifier.weight(1f))
+                    Spacer(Modifier.width(8.dp))
                     Text("${fmt(nb.rsrp)} · ${fmt(nb.rsrq)} · ${fmt(nb.sinr)}", fontFamily = Mono, style = MaterialTheme.typography.bodySmall, color = Palette.text)
                 }
             }

@@ -65,13 +65,22 @@ class RatTileService : TileService() {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private var stepJob: Job? = null
 
-    override fun onDestroy() { scope.cancel(); super.onDestroy() }
+    override fun onDestroy() {
+        scope.cancel()
+        super.onDestroy()
+    }
 
-    override fun onStartListening() { vm.refreshRatLock(); render() }
+    override fun onStartListening() {
+        vm.refreshRatLock()
+        render()
+    }
 
     override fun onClick() {
         if (vm.ratLockRaw.value == null) vm.refreshRatLock()
-        if (vm.ratLockRaw.value == null) { render(); return }
+        if (vm.ratLockRaw.value == null) {
+            render()
+            return
+        }
         if (stepJob?.isActive == true) return
         // A changed RAT can drop the data connection, so it is not something to do from the lock screen.
         if (isLocked) unlockAndRun { step() } else step()
@@ -95,6 +104,7 @@ class RatTileService : TileService() {
                 tile.state = Tile.STATE_UNAVAILABLE
                 tile.subtitle = getString(R.string.rat_lock_needs_privapp)
             }
+
             else -> {
                 tile.state = if (mode == RatLock.Mode.AUTO) Tile.STATE_INACTIVE else Tile.STATE_ACTIVE
                 tile.subtitle = vm.ratLockError.value?.let { getString(R.string.tile_rat_failed) }

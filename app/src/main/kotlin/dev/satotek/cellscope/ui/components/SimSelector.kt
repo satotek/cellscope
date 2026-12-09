@@ -1,22 +1,22 @@
 package dev.satotek.cellscope.ui.components
 
-import androidx.compose.foundation.selection.selectable
-import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.layout.heightIn
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.SimCard
-import androidx.compose.material.icons.filled.ExpandMore
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.setValue
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.ExpandMore
+import androidx.compose.material.icons.outlined.SimCard
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
@@ -54,8 +54,12 @@ fun SimSelector(sims: List<SimInfo>, selectedSubId: Int?, onSelect: (Int) -> Uni
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             androidx.compose.material3.Icon(Icons.Outlined.SimCard, stringResource(R.string.sim_select))
-            Text(selected?.label ?: stringResource(R.string.sim_select), maxLines = 1,
-                overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
+            Text(
+                selected?.label ?: stringResource(R.string.sim_select),
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f, fill = false),
+            )
             androidx.compose.material3.Icon(Icons.Filled.ExpandMore, null)
         }
     }
@@ -64,24 +68,33 @@ fun SimSelector(sims: List<SimInfo>, selectedSubId: Int?, onSelect: (Int) -> Uni
             androidx.compose.foundation.layout.Column(
                 Modifier.fillMaxWidth().padding(bottom = 24.dp),
             ) {
-                Text(stringResource(R.string.sim_select),
+                Text(
+                    stringResource(R.string.sim_select),
                     style = androidx.compose.material3.MaterialTheme.typography.titleLarge,
-                    modifier = Modifier.padding(horizontal = 24.dp, vertical = 8.dp))
+                    modifier = Modifier.padding(horizontal = 24.dp, vertical = 8.dp),
+                )
                 sims.forEach { sim ->
                     Row(
                         Modifier.fillMaxWidth().selectable(
                             selected = sim.subId == selectedSubId,
                             role = androidx.compose.ui.semantics.Role.RadioButton,
-                            onClick = { onSelect(sim.subId); expanded = false },
+                            onClick = {
+                                onSelect(sim.subId)
+                                expanded = false
+                            },
                         ).padding(horizontal = 24.dp, vertical = 16.dp),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(16.dp),
                     ) {
                         androidx.compose.material3.RadioButton(selected = sim.subId == selectedSubId, onClick = null)
                         Text(sim.label, modifier = Modifier.weight(1f))
-                        if (sim.isDds) Text(stringResource(R.string.sim_data_badge),
-                            style = androidx.compose.material3.MaterialTheme.typography.labelMedium,
-                            color = androidx.compose.material3.MaterialTheme.colorScheme.primary)
+                        if (sim.isDds) {
+                            Text(
+                                stringResource(R.string.sim_data_badge),
+                                style = androidx.compose.material3.MaterialTheme.typography.labelMedium,
+                                color = androidx.compose.material3.MaterialTheme.colorScheme.primary,
+                            )
+                        }
                     }
                 }
             }

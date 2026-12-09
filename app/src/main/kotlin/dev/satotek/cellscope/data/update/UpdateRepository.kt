@@ -61,7 +61,8 @@ object Releases {
         version.removePrefix("v").substringBefore('-').split('.').map { it.toIntOrNull() ?: 0 }
 
     fun isNewer(latest: String, current: String): Boolean {
-        val a = parts(latest); val b = parts(current)
+        val a = parts(latest)
+        val b = parts(current)
         for (i in 0 until maxOf(a.size, b.size)) {
             val d = a.getOrElse(i) { 0 } - b.getOrElse(i) { 0 }
             if (d != 0) return d > 0
@@ -84,8 +85,12 @@ class UpdateRepository(context: Context, private val now: () -> Long = System::c
 
     private fun cached(): UpdateState {
         val version = prefs.getString("latest_version", null) ?: return UpdateState.Unknown
-        val info = ReleaseInfo(version, prefs.getString("latest_url", null) ?: return UpdateState.Unknown,
-            prefs.getString("latest_apk", null), prefs.getString("latest_notes", null))
+        val info = ReleaseInfo(
+            version,
+            prefs.getString("latest_url", null) ?: return UpdateState.Unknown,
+            prefs.getString("latest_apk", null),
+            prefs.getString("latest_notes", null),
+        )
         val at = prefs.getLong("checked_at", 0L)
         return if (Releases.isNewer(info.version, current)) UpdateState.Available(info, at) else UpdateState.UpToDate(info, at)
     }
@@ -127,5 +132,7 @@ class UpdateRepository(context: Context, private val now: () -> Long = System::c
         }
     }
 
-    private companion object { const val DAY_MS = 24 * 60 * 60_000L }
+    private companion object {
+        const val DAY_MS = 24 * 60 * 60_000L
+    }
 }

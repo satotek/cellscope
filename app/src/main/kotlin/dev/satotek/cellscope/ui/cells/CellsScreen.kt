@@ -148,7 +148,17 @@ fun CellsScreen(
         else -> 2
     }
     val all = view.cells.distinctBy(::cellKey)
-    val bands = all.flatMap { c -> c.bands.map { if (c.rat == Rat.NR) "n$it" else if (c.rat == Rat.LTE) "B$it" else c.rat.label } }
+    val bands = all.flatMap { c ->
+        c.bands.map {
+            if (c.rat == Rat.NR) {
+                "n$it"
+            } else if (c.rat == Rat.LTE) {
+                "B$it"
+            } else {
+                c.rat.label
+            }
+        }
+    }
         .distinct().sortedWith(compareBy({ !it.startsWith("n") }, { it.drop(1).toIntOrNull() ?: Int.MAX_VALUE }))
     fun matches(bandLabel: String, pci: Int?, rsrp: Int?, keepAlways: Boolean): Boolean =
         (band == null || bandLabel.split("/").contains(band)) &&
@@ -164,38 +174,59 @@ fun CellsScreen(
         .filter { matches(it.band, it.pci, it.rsrp, keepAlways = false) }
     val lastT = viewHistory.lastSample?.t
 
-    LazyColumn(Modifier.fillMaxSize(),
+    LazyColumn(
+        Modifier.fillMaxSize(),
         contentPadding = PaddingValues(start = 16.dp, top = 16.dp, end = 16.dp, bottom = 16.dp + LocalFabClearance.current),
-        verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        verticalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
         item(key = "header") {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     Text(stringResource(R.string.tab_cells), style = MaterialTheme.typography.headlineLarge, color = Palette.text)
-                    Text(listOfNotNull(view.sim?.label, stringResource(R.string.cells_count, visible.size, all.size)).joinToString(" · "),
-                        style = MaterialTheme.typography.bodyMedium, color = Palette.textDim)
+                    Text(
+                        listOfNotNull(view.sim?.label, stringResource(R.string.cells_count, visible.size, all.size)).joinToString(" · "),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = Palette.textDim,
+                    )
                 }
-                IconButton(onClick = { searching = !searching; if (!searching) query = "" }) {
+                IconButton(onClick = {
+                    searching = !searching
+                    if (!searching) query = ""
+                }) {
                     Icon(if (searching) Icons.Filled.Close else Icons.Filled.Search, stringResource(R.string.cells_search), tint = Palette.textDim)
                 }
                 IconButton(onClick = { frozen = if (frozen == null) s to history else null }) {
-                    Icon(if (frozen == null) Icons.Filled.Pause else Icons.Filled.PlayArrow,
+                    Icon(
+                        if (frozen == null) Icons.Filled.Pause else Icons.Filled.PlayArrow,
                         stringResource(if (frozen == null) R.string.cells_pause else R.string.cells_resume),
-                        tint = if (frozen == null) Palette.textDim else Palette.accent)
+                        tint = if (frozen == null) Palette.textDim else Palette.accent,
+                    )
                 }
             }
         }
         frozen?.let { (f, _) ->
             item(key = "paused") {
                 val at = SimpleDateFormat("HH:mm:ss", LocalConfiguration.current.locales[0]).format(Date(f.lastUpdate))
-                Text(stringResource(R.string.cells_paused_at, at), style = MaterialTheme.typography.labelLarge, color = Palette.accent,
+                Text(
+                    stringResource(R.string.cells_paused_at, at),
+                    style = MaterialTheme.typography.labelLarge,
+                    color = Palette.accent,
                     modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(8.dp)).background(Palette.accent.copy(alpha = 0.12f))
-                        .clickable { frozen = null }.padding(horizontal = 12.dp, vertical = 8.dp))
+                        .clickable { frozen = null }.padding(horizontal = 12.dp, vertical = 8.dp),
+                )
             }
         }
-        if (searching) item(key = "search") {
-            OutlinedTextField(query, { v -> query = v.filter(Char::isDigit).take(4) }, Modifier.fillMaxWidth(),
-                singleLine = true, label = { Text(stringResource(R.string.cells_search)) },
-                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number))
+        if (searching) {
+            item(key = "search") {
+                OutlinedTextField(
+                    query,
+                    { v -> query = v.filter(Char::isDigit).take(4) },
+                    Modifier.fillMaxWidth(),
+                    singleLine = true,
+                    label = { Text(stringResource(R.string.cells_search)) },
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                )
+            }
         }
         item(key = "filter") {
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -205,23 +236,31 @@ fun CellsScreen(
                 FilterChip(selected = hideWeak, onClick = { hideWeak = !hideWeak }, label = { Text(stringResource(R.string.cells_hide_weak, -WEAK_DBM)) })
             }
         }
-        if (standby) item(key = "standby") {
-            Text(stringResource(R.string.sim_standby), style = MaterialTheme.typography.bodySmall, color = Palette.textDim)
+        if (standby) {
+            item(key = "standby") {
+                Text(stringResource(R.string.sim_standby), style = MaterialTheme.typography.bodySmall, color = Palette.textDim)
+            }
         }
         listOf(R.string.cells_connected, R.string.cells_secondary, R.string.cell_neighbour).forEachIndexed { index, title ->
             val cells = visible.filter { role(it) == index }.sortedWith(if (byStrength && index == 2) strongest else stable)
             if (cells.isNotEmpty()) {
                 item(key = "section-$index") {
-                    SectionLabel("${stringResource(title)} · ${cells.size}",
+                    SectionLabel(
+                        "${stringResource(title)} · ${cells.size}",
                         trailing = if (index == 2 && servingRsrp != null) stringResource(R.string.cells_delta_hint) else null,
-                        modifier = Modifier.animateItem(fadeInSpec = null, fadeOutSpec = null))
+                        modifier = Modifier.animateItem(fadeInSpec = null, fadeOutSpec = null),
+                    )
                 }
                 // Slide only: neighbours come and go on every scan, and fading each one in would make
                 // the list shimmer, while a cell moving up the ranking is worth seeing move.
                 items(cells, key = ::cellKey) { c ->
                     Box(Modifier.animateItem(fadeInSpec = null, fadeOutSpec = null)) {
-                        CellRow(c, role = index, delta = if (index == 2) c.rsrp?.let { v -> servingRsrp?.let { v - it } } else null,
-                            onOpen = { sheetKey.value = historyKey(c) })
+                        CellRow(
+                            c,
+                            role = index,
+                            delta = if (index == 2) c.rsrp?.let { v -> servingRsrp?.let { v - it } } else null,
+                            onOpen = { sheetKey.value = historyKey(c) },
+                        )
                     }
                 }
             }
@@ -229,13 +268,22 @@ fun CellsScreen(
         if (lost.isNotEmpty() && lastT != null) {
             item(key = "lost-label") { SectionLabel("${stringResource(R.string.cells_lost)} · ${lost.size}") }
             items(lost, key = { "lost-${it.band}/${it.pci}" }) { l ->
-                LostRow(l, ageS = ((lastT - l.lastSeen) / 1000).toInt(), onOpen = { sheetKey.value = "${l.band}/${l.pci}" },
-                    modifier = Modifier.animateItem(fadeInSpec = null, fadeOutSpec = null))
+                LostRow(
+                    l,
+                    ageS = ((lastT - l.lastSeen) / 1000).toInt(),
+                    onOpen = { sheetKey.value = "${l.band}/${l.pci}" },
+                    modifier = Modifier.animateItem(fadeInSpec = null, fadeOutSpec = null),
+                )
             }
         }
-        if (visible.isEmpty()) item(key = "empty") {
-            if (all.isEmpty()) CellFreshness(null, standby, noService = view.network.noService)
-            else Text(stringResource(R.string.cells_filter_empty), color = Palette.textDim)
+        if (visible.isEmpty()) {
+            item(key = "empty") {
+                if (all.isEmpty()) {
+                    CellFreshness(null, standby, noService = view.network.noService)
+                } else {
+                    Text(stringResource(R.string.cells_filter_empty), color = Palette.textDim)
+                }
+            }
         }
     }
     CellSheetHost(sheetKey, mapFocus, viewHistory, all, lost, visitedCells, sites, gnbBits)
@@ -261,8 +309,18 @@ private fun CellSheetHost(
         val siteId = cell?.gnbOrEnb ?: visit?.resolvedSiteId(gnbBits)
         val site = if (plmn != null && siteId != null) sites.firstOrNull { it.key == VisitedSite.keyOf(plmn, rat.name, siteId) } else null
         CellSheet(
-            key = key, rat = rat, cell = cell, history = viewHistory, visit = visit, site = site,
-            onShowSite = site?.takeIf { it.estimate != null }?.let { found -> { sheetKey.value = null; mapFocus.value = found.key } },
+            key = key,
+            rat = rat,
+            cell = cell,
+            history = viewHistory,
+            visit = visit,
+            site = site,
+            onShowSite = site?.takeIf { it.estimate != null }?.let { found ->
+                {
+                    sheetKey.value = null
+                    mapFocus.value = found.key
+                }
+            },
             onDismiss = { sheetKey.value = null },
         )
     }
@@ -297,21 +355,40 @@ private fun CellRow(c: CellEntry, role: Int, delta: Int?, onOpen: () -> Unit) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Box(Modifier.width(4.dp).height(28.dp).clip(RoundedCornerShape(topEnd = 2.dp, bottomEnd = 2.dp)).background(Palette.rat(c.rat)))
             Spacer(Modifier.width(12.dp))
-            Text(c.bandLabel, Modifier.width(64.dp), fontFamily = Mono, fontWeight = FontWeight.Bold,
-                color = Palette.rat(c.rat), maxLines = 1)
-            Text("PCI ${fmt(c.pci)}", Modifier.width(76.dp), fontFamily = Mono, style = MaterialTheme.typography.bodySmall,
-                color = Palette.textDim, maxLines = 1)
+            Text(
+                c.bandLabel,
+                Modifier.width(64.dp),
+                fontFamily = Mono,
+                fontWeight = FontWeight.Bold,
+                color = Palette.rat(c.rat),
+                maxLines = 1,
+            )
+            Text(
+                "PCI ${fmt(c.pci)}",
+                Modifier.width(76.dp),
+                fontFamily = Mono,
+                style = MaterialTheme.typography.bodySmall,
+                color = Palette.textDim,
+                maxLines = 1,
+            )
             LevelBar(c.rsrp, -140, -44, Palette.rsrp(c.rsrp), Modifier.weight(1f))
             Spacer(Modifier.width(10.dp))
             Text(fmt(c.rsrp), fontFamily = Mono, fontWeight = FontWeight.SemiBold, color = Palette.rsrp(c.rsrp))
             Box(Modifier.width(60.dp), contentAlignment = Alignment.CenterEnd) {
                 when {
                     c.isPrimary -> Tag("PCC", Palette.nr)
+
                     role == 0 -> Tag(stringResource(R.string.cells_serving_tag), Palette.nr)
+
                     role == 1 -> Tag("SCC", Palette.lte)
-                    delta != null -> Text(signedDb(delta), fontFamily = Mono, style = MaterialTheme.typography.bodySmall,
+
+                    delta != null -> Text(
+                        signedDb(delta),
+                        fontFamily = Mono,
+                        style = MaterialTheme.typography.bodySmall,
                         fontWeight = if (candidate) FontWeight.Bold else FontWeight.Normal,
-                        color = if (candidate) Palette.accent else Palette.textDim)
+                        color = if (candidate) Palette.accent else Palette.textDim,
+                    )
                 }
             }
         }
@@ -330,7 +407,13 @@ internal fun CellDetails(c: CellEntry, modifier: Modifier = Modifier) {
     val clipboard = LocalClipboard.current
     val scope = rememberCoroutineScope()
     val sinrLabel = if (c.rat == Rat.LTE) "RSSNR" else "SINR"
-    val cellIdLabel = if (c.rat == Rat.NR) "NCI" else if (c.rat == Rat.LTE) "ECI" else "CID"
+    val cellIdLabel = if (c.rat == Rat.NR) {
+        "NCI"
+    } else if (c.rat == Rat.LTE) {
+        "ECI"
+    } else {
+        "CID"
+    }
     val nodeLabel = if (c.rat == Rat.NR) "gNB" else "eNB"
     val plmn = if (c.mcc != null && c.mnc != null) "${c.mcc}-${c.mnc}" else null
     val identity = listOfNotNull(
@@ -338,10 +421,22 @@ internal fun CellDetails(c: CellEntry, modifier: Modifier = Modifier) {
         c.cellId?.let { cellIdLabel to "$it (0x${it.toString(16)})" },
         c.gnbOrEnb?.let { nodeLabel to listOfNotNull("$it", c.sectorId?.let { s -> "/ $s" }).joinToString(" ") },
         c.tac?.let { "TAC" to "$it (0x${it.toString(16)})" },
-        c.arfcn?.let { (if (c.rat == Rat.NR) "NR-ARFCN" else if (c.rat == Rat.LTE) "EARFCN" else "ARFCN") to "$it" },
+        c.arfcn?.let {
+            (
+                if (c.rat == Rat.NR) {
+                    "NR-ARFCN"
+                } else if (c.rat == Rat.LTE) {
+                    "EARFCN"
+                } else {
+                    "ARFCN"
+                }
+                ) to "$it"
+        },
     )
-    val copyText = (listOf("${c.rat.label} ${c.bandLabel}", "PCI ${fmt(c.pci)}") + identity.map { (k, v) -> "$k $v" } +
-        listOfNotNull(c.rsrp?.let { "RSRP $it dBm" }, c.rsrq?.let { "RSRQ $it dB" }, c.sinr?.let { "$sinrLabel $it dB" }))
+    val copyText = (
+        listOf("${c.rat.label} ${c.bandLabel}", "PCI ${fmt(c.pci)}") + identity.map { (k, v) -> "$k $v" } +
+            listOfNotNull(c.rsrp?.let { "RSRP $it dBm" }, c.rsrq?.let { "RSRQ $it dB" }, c.sinr?.let { "$sinrLabel $it dB" })
+        )
         .joinToString("\n")
     Column(modifier) {
         val measured = listOfNotNull(

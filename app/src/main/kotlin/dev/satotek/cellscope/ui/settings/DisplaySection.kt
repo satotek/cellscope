@@ -96,7 +96,10 @@ internal fun LazyListScope.displaySection(vm: MainViewModel) {
             AccentRow(appearance.seed, dark = isDarkFor(appearance.mode), onSelect = withSegmentHaptic { vm.setAccentSeed(it) })
             TonalPreview()
             SwitchRow(
-                stringResource(R.string.pure_black), Icons.Outlined.DarkMode, appearance.pureBlack, { vm.setPureBlack(it) },
+                stringResource(R.string.pure_black),
+                Icons.Outlined.DarkMode,
+                appearance.pureBlack,
+                { vm.setPureBlack(it) },
                 subtitle = stringResource(R.string.pure_black_summary),
                 enabled = appearance.mode != "light",
             )
@@ -106,23 +109,32 @@ internal fun LazyListScope.displaySection(vm: MainViewModel) {
             val currentLang = localeManager.applicationLocales.let { if (it.isEmpty) "" else it[0].language }
             SettingHeading(stringResource(R.string.language), Icons.Outlined.Translate)
             ChoiceChips(
-                listOf("" to stringResource(R.string.lang_system), "ja" to "日本語", "en" to "English"), currentLang,
+                listOf("" to stringResource(R.string.lang_system), "ja" to "日本語", "en" to "English"),
+                currentLang,
                 { localeManager.applicationLocales = if (it.isEmpty()) LocaleList.getEmptyLocaleList() else LocaleList.forLanguageTags(it) },
             )
             GroupDivider()
             SettingHeading(stringResource(R.string.hud), Icons.Outlined.PictureInPictureAlt)
             SwitchRow(
-                stringResource(R.string.pip_auto), Icons.Outlined.Home, pipAuto && !overlayOn, { vm.setPipAuto(it) },
-                subtitle = stringResource(R.string.pip_auto_summary), enabled = !overlayOn,
+                stringResource(R.string.pip_auto),
+                Icons.Outlined.Home,
+                pipAuto && !overlayOn,
+                { vm.setPipAuto(it) },
+                subtitle = stringResource(R.string.pip_auto_summary),
+                enabled = !overlayOn,
                 info = { InfoButton(stringResource(R.string.pip_auto), stringResource(R.string.pip_auto_p1), stringResource(R.string.pip_auto_p2)) },
             )
             SwitchRow(
-                stringResource(R.string.overlay), Icons.Outlined.Layers, overlayOn,
+                stringResource(R.string.overlay),
+                Icons.Outlined.Layers,
+                overlayOn,
                 { on ->
                     if (on && !Settings.canDrawOverlays(context)) {
                         vm.setOverlayEnabled(true)
                         context.startActivity(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:${context.packageName}")))
-                    } else vm.setOverlayEnabled(on)
+                    } else {
+                        vm.setOverlayEnabled(on)
+                    }
                 },
                 subtitle = stringResource(R.string.overlay_summary),
                 info = { InfoButton(stringResource(R.string.overlay), stringResource(R.string.overlay_p1), stringResource(R.string.overlay_p2)) },
@@ -171,7 +183,10 @@ internal fun LazyListScope.displaySection(vm: MainViewModel) {
             GroupDivider()
             SettingHeading(stringResource(R.string.group_screen), Icons.Outlined.Smartphone)
             SwitchRow(
-                stringResource(R.string.keep_screen_on), Icons.Outlined.BrightnessHigh, keepScreenOn, { vm.setKeepScreenOn(it) },
+                stringResource(R.string.keep_screen_on),
+                Icons.Outlined.BrightnessHigh,
+                keepScreenOn,
+                { vm.setKeepScreenOn(it) },
                 subtitle = stringResource(R.string.keep_screen_on_summary),
             )
         }
@@ -194,7 +209,9 @@ private fun BrightnessRow(selected: String, onSelect: (String) -> Unit) {
     ) {
         choices.forEachIndexed { i, (id, label, icon) ->
             ToggleButton(
-                checked = selected == id, onCheckedChange = { if (selected != id) select(id) }, modifier = Modifier.weight(1f),
+                checked = selected == id,
+                onCheckedChange = { if (selected != id) select(id) },
+                modifier = Modifier.weight(1f),
                 shapes = when (i) {
                     0 -> ButtonGroupDefaults.connectedLeadingButtonShapes()
                     choices.lastIndex -> ButtonGroupDefaults.connectedTrailingButtonShapes()

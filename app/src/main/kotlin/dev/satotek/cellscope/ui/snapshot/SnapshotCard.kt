@@ -113,18 +113,26 @@ private fun Header(s: Snapshot, takenAt: Long) {
         Column(Modifier.weight(1f)) {
             Text(
                 n.operatorName.takeIf { it != "—" } ?: n.simOperator,
-                fontSize = 60.sp, fontWeight = FontWeight.Bold, color = Palette.text, lineHeight = 66.sp,
-                maxLines = 1, overflow = TextOverflow.Ellipsis,
+                fontSize = 60.sp,
+                fontWeight = FontWeight.Bold,
+                color = Palette.text,
+                lineHeight = 66.sp,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
             )
             Text(
                 listOfNotNull(n.plmn.takeIf { it != "—" }, ts).joinToString(" · "),
-                fontFamily = Mono, fontSize = 28.sp, color = Palette.textDim,
+                fontFamily = Mono,
+                fontSize = 28.sp,
+                color = Palette.textDim,
             )
         }
         val (label, colour) = ratBadge(s)
         Text(
             label,
-            fontSize = 34.sp, fontWeight = FontWeight.ExtraBold, color = OnColour,
+            fontSize = 34.sp,
+            fontWeight = FontWeight.ExtraBold,
+            color = OnColour,
             modifier = Modifier.padding(top = 8.dp).clip(CircleShape).background(colour).padding(horizontal = 28.dp, vertical = 10.dp),
         )
     }
@@ -134,7 +142,9 @@ private fun Header(s: Snapshot, takenAt: Long) {
 @Composable
 private fun ratBadge(s: Snapshot): Pair<String, Color> = when {
     s.network.nrState == "SA" -> "5G SA" to Palette.nr
+
     s.network.nrState == "CONNECTED" -> "5G NSA" to Palette.nr
+
     else -> when (val rat = s.serving?.rat ?: Rat.UNKNOWN) {
         Rat.LTE -> "4G LTE"
         Rat.NR -> "5G"
@@ -154,8 +164,11 @@ private fun Hero(s: Snapshot) {
             // Proportional face and a real minus: in the mono face "-" is a full cell wide and
             // the number reads as "- 92".
             rsrp?.let { if (it < 0) "\u2212${-it}" else "$it" } ?: "—",
-            fontSize = 190.sp, fontWeight = FontWeight.ExtraBold, color = colour,
-            lineHeight = 170.sp, letterSpacing = (-6).sp,
+            fontSize = 190.sp,
+            fontWeight = FontWeight.ExtraBold,
+            color = colour,
+            lineHeight = 170.sp,
+            letterSpacing = (-6).sp,
         )
         Spacer(Modifier.width(28.dp))
         Column(Modifier.padding(bottom = 22.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -163,7 +176,9 @@ private fun Hero(s: Snapshot) {
             if (quality != null) {
                 Text(
                     stringResource(quality.labelRes),
-                    fontSize = 30.sp, fontWeight = FontWeight.Bold, color = colour,
+                    fontSize = 30.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = colour,
                     modifier = Modifier.border(3.dp, colour, CircleShape).padding(horizontal = 22.dp, vertical = 4.dp),
                 )
             }
@@ -197,7 +212,10 @@ private fun IdentityChips(s: Snapshot) {
 private fun Chip(text: String, colour: Color, bold: Boolean = false) {
     Text(
         text,
-        fontFamily = Mono, fontSize = 30.sp, color = colour, fontWeight = if (bold) FontWeight.Bold else FontWeight.Normal,
+        fontFamily = Mono,
+        fontSize = 30.sp,
+        color = colour,
+        fontWeight = if (bold) FontWeight.Bold else FontWeight.Normal,
         modifier = Modifier.clip(ChipShape).background(Palette.surface).padding(horizontal = 20.dp, vertical = 10.dp),
     )
 }
@@ -275,7 +293,9 @@ private fun CaBar(s: Snapshot) {
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Text(
             listOfNotNull("CA", ccLong(nLte, nNr), total.takeIf { it > 0 }?.let { fmtBw(it) }).joinToString(" · "),
-            fontFamily = Mono, fontSize = 26.sp, color = Palette.textDim,
+            fontFamily = Mono,
+            fontSize = 26.sp,
+            color = Palette.textDim,
         )
         Row(Modifier.fillMaxWidth().height(56.dp).clip(RoundedCornerShape(14.dp)), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             // Unknown widths share equally rather than vanishing; the carrier still exists.
@@ -284,7 +304,12 @@ private fun CaBar(s: Snapshot) {
                 Box(Modifier.weight((c.khz ?: fallback).toFloat()).fillMaxHeight().background(Palette.rat(c.rat)), contentAlignment = Alignment.Center) {
                     Text(
                         listOfNotNull(c.band.takeIf { it != "—" }, c.khz?.let { "${it / 1000}" }).joinToString(" "),
-                        fontFamily = Mono, fontSize = 24.sp, fontWeight = FontWeight.Bold, color = OnColour, maxLines = 1, overflow = TextOverflow.Clip,
+                        fontFamily = Mono,
+                        fontSize = 24.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = OnColour,
+                        maxLines = 1,
+                        overflow = TextOverflow.Clip,
                     )
                 }
             }
@@ -317,7 +342,10 @@ private fun ColumnScope.MapArea(s: Snapshot, map: ImageBitmap?) {
 @Composable
 private fun Overlay(text: String, size: TextUnit, modifier: Modifier) {
     Text(
-        text, fontFamily = Mono, fontSize = size, color = Color.White,
+        text,
+        fontFamily = Mono,
+        fontSize = size,
+        color = Color.White,
         modifier = modifier.padding(16.dp).clip(RoundedCornerShape(12.dp)).background(Color.Black.copy(alpha = 0.6f)).padding(horizontal = 14.dp, vertical = 6.dp),
     )
 }

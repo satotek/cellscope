@@ -27,9 +27,9 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -94,8 +94,13 @@ internal fun ServingHero(c: CellEntry?, s: Snapshot, history: HistoryWindow = Hi
             if (override != "NONE") Tag(override.replace("_", " "), Palette.accent)
             Spacer(Modifier.weight(1f))
             Column(horizontalAlignment = Alignment.End) {
-                Text(c.bandLabel, fontFamily = Mono, fontWeight = FontWeight.Bold,
-                    style = MaterialTheme.typography.headlineMedium, color = Palette.rat(rat))
+                Text(
+                    c.bandLabel,
+                    fontFamily = Mono,
+                    fontWeight = FontWeight.Bold,
+                    style = MaterialTheme.typography.headlineMedium,
+                    color = Palette.rat(rat),
+                )
                 Text("PCI ${fmt(c.pci)}", fontFamily = Mono, style = MaterialTheme.typography.bodySmall, color = Palette.textDim)
             }
         }
@@ -117,8 +122,14 @@ internal fun ServingHero(c: CellEntry?, s: Snapshot, history: HistoryWindow = Hi
 private fun RsrpReadout(c: CellEntry) {
     val quality = c.rsrp?.let { LocalSignalThresholds.current.rsrpQuality(it) }
     Row(verticalAlignment = Alignment.Bottom) {
-        Text(fmt(c.rsrp), fontFamily = Mono, fontWeight = FontWeight.Bold, fontSize = 56.sp,
-            lineHeight = 56.sp, color = Palette.rsrp(c.rsrp))
+        Text(
+            fmt(c.rsrp),
+            fontFamily = Mono,
+            fontWeight = FontWeight.Bold,
+            fontSize = 56.sp,
+            lineHeight = 56.sp,
+            color = Palette.rsrp(c.rsrp),
+        )
         Spacer(Modifier.width(8.dp))
         Column(Modifier.padding(bottom = 6.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             quality?.let { QualityPill(it) }
@@ -137,14 +148,21 @@ private fun RsrpReadout(c: CellEntry) {
 @Composable
 private fun QualityPill(q: SignalQuality) {
     val color = Palette.quality(q)
-    val label = stringResource(when (q) {
-        SignalQuality.GOOD -> R.string.quality_good
-        SignalQuality.FAIR -> R.string.quality_fair
-        SignalQuality.POOR -> R.string.quality_poor
-    })
-    Text(label, modifier = Modifier.clip(RoundedCornerShape(50)).background(color.copy(alpha = 0.16f))
-        .padding(horizontal = 8.dp, vertical = 2.dp),
-        style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold, color = color)
+    val label = stringResource(
+        when (q) {
+            SignalQuality.GOOD -> R.string.quality_good
+            SignalQuality.FAIR -> R.string.quality_fair
+            SignalQuality.POOR -> R.string.quality_poor
+        },
+    )
+    Text(
+        label,
+        modifier = Modifier.clip(RoundedCornerShape(50)).background(color.copy(alpha = 0.16f))
+            .padding(horizontal = 8.dp, vertical = 2.dp),
+        style = MaterialTheme.typography.labelMedium,
+        fontWeight = FontWeight.SemiBold,
+        color = color,
+    )
 }
 
 @Composable
@@ -170,9 +188,13 @@ private fun RsrpTrend(history: List<SignalSample>, modifier: Modifier) {
     val fair = Palette.fair
     val poor = Palette.poor
     val lastT = history.lastOrNull()?.t
-    val points = if (lastT == null) emptyList() else history
-        .filter { it.t >= lastT - TREND_WINDOW_MS }
-        .map { it.t to (it.rsrp ?: it.nrRsrp) }
+    val points = if (lastT == null) {
+        emptyList()
+    } else {
+        history
+            .filter { it.t >= lastT - TREND_WINDOW_MS }
+            .map { it.t to (it.rsrp ?: it.nrRsrp) }
+    }
     val lineColor = Palette.rsrp(points.lastOrNull { it.second != null }?.second)
     Column(modifier) {
         Canvas(Modifier.fillMaxWidth().weight(1f).clip(RoundedCornerShape(8.dp))) {
@@ -193,7 +215,10 @@ private fun RsrpTrend(history: List<SignalSample>, modifier: Modifier) {
             val path = Path()
             var open = false
             for ((t, v) in points) {
-                if (v == null) { open = false; continue }
+                if (v == null) {
+                    open = false
+                    continue
+                }
                 val p = Offset(x(t), y(v.toFloat()))
                 if (open) path.lineTo(p.x, p.y) else path.moveTo(p.x, p.y)
                 open = true
@@ -218,9 +243,11 @@ private fun reportedDetails(c: CellEntry, s: Snapshot): List<MeasurementValue> {
         bw?.let { MeasurementValue(stringResource(R.string.dashboard_bandwidth), fmtBw(it).removeSuffix(" MHz"), "MHz") },
         c.ta?.let { MeasurementValue("TA", fmt(it), if (rat == Rat.NR) "µs" else null) },
         c.taDistanceMeters?.let {
-            MeasurementValue(stringResource(R.string.dashboard_distance),
+            MeasurementValue(
+                stringResource(R.string.dashboard_distance),
                 if (it >= 1000) String.format(Locale.US, "%.2f", it / 1000) else it.toInt().toString(),
-                if (it >= 1000) "km" else "m")
+                if (it >= 1000) "km" else "m",
+            )
         },
         c.rssi?.let { MeasurementValue("RSSI", fmt(it), "dBm") },
         c.cqi?.let { MeasurementValue("CQI", fmt(it)) },
@@ -234,8 +261,20 @@ private fun reportedDetails(c: CellEntry, s: Snapshot): List<MeasurementValue> {
 private fun IdentitySection(c: CellEntry, rat: Rat) {
     var open by rememberSaveable { mutableStateOf(false) }
     val rotation by animateFloatAsState(if (open) 180f else 0f, label = "identity-chevron")
-    val cellIdLabel = if (rat == Rat.NR) "NCI" else if (rat == Rat.LTE) "ECI" else "CID"
-    val arfcnLabel = if (rat == Rat.NR) "NR-ARFCN" else if (rat == Rat.LTE) "EARFCN" else "ARFCN"
+    val cellIdLabel = if (rat == Rat.NR) {
+        "NCI"
+    } else if (rat == Rat.LTE) {
+        "ECI"
+    } else {
+        "CID"
+    }
+    val arfcnLabel = if (rat == Rat.NR) {
+        "NR-ARFCN"
+    } else if (rat == Rat.LTE) {
+        "EARFCN"
+    } else {
+        "ARFCN"
+    }
     HorizontalDivider(color = Palette.outline.copy(alpha = 0.5f))
     Row(
         Modifier.fillMaxWidth().clip(RoundedCornerShape(8.dp)).clickable { open = !open }.padding(vertical = 10.dp),
@@ -245,20 +284,25 @@ private fun IdentitySection(c: CellEntry, rat: Rat) {
         Spacer(Modifier.width(8.dp))
         Text(
             listOfNotNull(c.cellId?.let { "$cellIdLabel $it" }, c.tac?.let { "TAC $it" }).joinToString(" · "),
-            modifier = Modifier.weight(1f), fontFamily = Mono, style = MaterialTheme.typography.bodySmall,
-            color = Palette.textDim, maxLines = 1,
+            modifier = Modifier.weight(1f),
+            fontFamily = Mono,
+            style = MaterialTheme.typography.bodySmall,
+            color = Palette.textDim,
+            maxLines = 1,
         )
         Icon(Icons.Filled.KeyboardArrowDown, null, Modifier.size(20.dp).rotate(rotation), tint = Palette.textDim)
     }
     AnimatedVisibility(open) {
-        MeasurementGrid(listOfNotNull(
-            c.arfcn?.let { MeasurementValue(arfcnLabel, fmt(it)) },
-            c.cellId?.let { MeasurementValue(cellIdLabel, fmt(it)) },
-            c.gnbOrEnb?.let { MeasurementValue(if (rat == Rat.NR) "gNB" else "eNB", fmt(it)) },
-            c.sectorId?.let { MeasurementValue(stringResource(R.string.dashboard_sector), fmt(it)) },
-            c.tac?.let { MeasurementValue("TAC", fmt(it)) },
-            c.asuLevel?.let { MeasurementValue("ASU", fmt(it)) },
-        ))
+        MeasurementGrid(
+            listOfNotNull(
+                c.arfcn?.let { MeasurementValue(arfcnLabel, fmt(it)) },
+                c.cellId?.let { MeasurementValue(cellIdLabel, fmt(it)) },
+                c.gnbOrEnb?.let { MeasurementValue(if (rat == Rat.NR) "gNB" else "eNB", fmt(it)) },
+                c.sectorId?.let { MeasurementValue(stringResource(R.string.dashboard_sector), fmt(it)) },
+                c.tac?.let { MeasurementValue("TAC", fmt(it)) },
+                c.asuLevel?.let { MeasurementValue("ASU", fmt(it)) },
+            ),
+        )
     }
 }
 

@@ -316,8 +316,12 @@ object BackupArchive {
             // Speed tests now live in speed_tests.jsonl; omit any leftover legacy key.
             if (k == SettingsStore.LEGACY_SPEED_RESULTS_KEY) return@forEach
             val t = when (v) {
-                is String -> "s"; is Boolean -> "b"; is Int -> "i"; is Long -> "l"; is Float -> "f"
-                else -> return@forEach   // string sets are not used here
+                is String -> "s"
+                is Boolean -> "b"
+                is Int -> "i"
+                is Long -> "l"
+                is Float -> "f"
+                else -> return@forEach // string sets are not used here
             }
             o.put(k, JSONObject().put("t", t).put("v", v))
         }
@@ -377,9 +381,13 @@ object BackupArchive {
             snapshotsDir = snapshotsDir,
             db = db,
             repository = repository,
-            applySettingsJson = if (restoreSettings) { raw ->
-                applySettings(context, JSONObject(raw))
-            } else null,
+            applySettingsJson = if (restoreSettings) {
+                { raw ->
+                    applySettings(context, JSONObject(raw))
+                }
+            } else {
+                null
+            },
         )
     }
 
@@ -416,7 +424,10 @@ object BackupArchive {
             ZipInputStream(input.buffered()).use { zip ->
                 while (true) {
                     val e = zip.nextEntry ?: break
-                    if (e.isDirectory) { zip.closeEntry(); continue }
+                    if (e.isDirectory) {
+                        zip.closeEntry()
+                        continue
+                    }
                     val path = e.name.replace('\\', '/')
                     val dir = path.substringBeforeLast('/', "")
                     val name = path.substringAfterLast('/')
@@ -471,7 +482,10 @@ object BackupArchive {
             ZipInputStream(input.buffered()).use { zip ->
                 while (true) {
                     val e: ZipEntry = zip.nextEntry ?: break
-                    if (e.isDirectory) { zip.closeEntry(); continue }
+                    if (e.isDirectory) {
+                        zip.closeEntry()
+                        continue
+                    }
                     val path = e.name.replace('\\', '/')
                     val dir = path.substringBeforeLast('/', "")
                     // Only the base name is ever used, so "../" in an entry cannot escape (Zip Slip).
@@ -485,36 +499,47 @@ object BackupArchive {
                                 settings = applySettingsJson(raw)
                             }
                         }
+
                         path == SESSIONS_META_PATH -> {
                             sessionsMetaJson = zip.readBytes().decodeToString()
                         }
+
                         dir == MEASUREMENTS_DIR && ext == "jsonl" && name.isNotEmpty() -> {
                             spoolEntry(measurementsDir, name, zip)
                         }
+
                         path == SPEED_TESTS_PATH -> {
                             speedTestsFile = spoolEntry(spoolDir, "speed_tests.jsonl", zip)
                         }
+
                         path == VISITS_CELLS_PATH -> {
                             visitsCellsFile = spoolEntry(File(spoolDir, "visits_v3"), "cells.jsonl", zip)
                         }
+
                         path == VISITS_SITES_PATH -> {
                             visitsSitesFile = spoolEntry(File(spoolDir, "visits_v3"), "sites.jsonl", zip)
                         }
+
                         path == SNAPSHOTS_CATALOGUE_PATH -> {
                             snapshotsCatalogueFile = spoolEntry(File(spoolDir, "snapshots_v3"), "catalogue.jsonl", zip)
                         }
+
                         dir == "logs" && name.equals("speed.csv", ignoreCase = true) -> {
                             spoolEntry(legacySpeedDir, "speed.csv", zip)
                         }
+
                         dir == "logs" && ext in LEGACY_LOG_EXTS && name.isNotEmpty() -> {
                             spoolEntry(legacyLogsDir, name, zip)
                         }
+
                         dir == VISITS_DIR && ext == "json" && name.isNotEmpty() -> {
                             spoolEntry(legacyVisitsDir, name, zip)
                         }
+
                         dir == SNAPSHOTS_DIR && ext == "json" && name.isNotEmpty() -> {
                             spoolEntry(legacySnapshotsDir, name, zip)
                         }
+
                         dir == SNAPSHOTS_DIR && ext == "png" && name.isNotEmpty() -> {
                             val outcome = writeFileDedup(snapshotsDir, name, zip.readBytes())
                             pngNameMap[name] = outcome.actualName
@@ -695,7 +720,9 @@ object BackupArchive {
                             kind = portable.sessionKind,
                             subId = portable.sessionSubId,
                         )?.id
-                    } else null
+                    } else {
+                        null
+                    }
                     val rec = portable.record.copy(
                         filePath = "$SNAPSHOTS_DIR/$actualName",
                         sessionId = resolvedSessionId,
@@ -778,8 +805,12 @@ object BackupArchive {
                         val file = File(measurementsDir, rawFile)
                         if (file.isFile) {
                             file.bufferedReader(Charsets.UTF_8).use { LogFileParser.parseJsonl(it).samples }
-                        } else emptyList()
-                    } else emptyList()
+                        } else {
+                            emptyList()
+                        }
+                    } else {
+                        emptyList()
+                    }
 
                     val inserted = repository.restoreSession(
                         startT = startT,

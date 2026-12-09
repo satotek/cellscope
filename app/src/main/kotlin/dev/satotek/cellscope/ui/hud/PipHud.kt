@@ -33,11 +33,11 @@ import androidx.compose.ui.unit.sp
 import dev.satotek.cellscope.HudPage
 import dev.satotek.cellscope.data.model.CarrierComponent
 import dev.satotek.cellscope.data.model.HistoryWindow
-import dev.satotek.cellscope.data.model.ccShort
-import dev.satotek.cellscope.data.model.ccSplit
 import dev.satotek.cellscope.data.model.Rat
 import dev.satotek.cellscope.data.model.SignalSample
 import dev.satotek.cellscope.data.model.Snapshot
+import dev.satotek.cellscope.data.model.ccShort
+import dev.satotek.cellscope.data.model.ccSplit
 import dev.satotek.cellscope.ui.components.EventRow
 import dev.satotek.cellscope.ui.components.RatChip
 import dev.satotek.cellscope.ui.components.Tag
@@ -95,8 +95,11 @@ fun PipHud(s: Snapshot, history: HistoryWindow = HistoryWindow.EMPTY, page: HudP
             if (showSpark) RsrpSpark(history.samples, Modifier.fillMaxWidth().height(68.dp))
             if (showEvents) {
                 val ev = history.events.takeLast(3).asReversed()
-                if (ev.isEmpty()) Text("—", fontFamily = Mono, color = Palette.textDim)
-                else ev.forEach { EventRow(it) }
+                if (ev.isEmpty()) {
+                    Text("—", fontFamily = Mono, color = Palette.textDim)
+                } else {
+                    ev.forEach { EventRow(it) }
+                }
             }
         }
     }
@@ -136,8 +139,11 @@ private fun ThroughputHistoryHud(history: HistoryWindow, h: Dp, closeInset: Dp) 
         }
         RsrpSpark(history.samples, Modifier.fillMaxWidth().height(if (detailed) 72.dp else 52.dp))
         val ev = history.events.takeLast(maxEvents).asReversed()
-        if (ev.isEmpty()) Text("—", fontFamily = Mono, color = Palette.textDim)
-        else ev.forEach { EventRow(it) }
+        if (ev.isEmpty()) {
+            Text("—", fontFamily = Mono, color = Palette.textDim)
+        } else {
+            ev.forEach { EventRow(it) }
+        }
     }
 }
 
@@ -176,8 +182,12 @@ private fun ServingHeader(s: Snapshot, ca: CaInfo, closeInset: Dp = 0.dp) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Text(
                 noServiceLabel(noService, compact = true),
-                fontWeight = FontWeight.Bold, fontSize = 22.sp, color = Palette.poor,
-                maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f),
+                fontWeight = FontWeight.Bold,
+                fontSize = 22.sp,
+                color = Palette.poor,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f),
             )
             s.network.operatorName.takeIf { it.isNotBlank() && it != "—" }?.let {
                 Text(it, style = MaterialTheme.typography.bodySmall, color = Palette.textDim, maxLines = 1)
@@ -193,8 +203,12 @@ private fun ServingHeader(s: Snapshot, ca: CaInfo, closeInset: Dp = 0.dp) {
             Spacer(Modifier.width(8.dp))
             Text(
                 c?.bandLabel ?: "—",
-                fontFamily = Mono, fontWeight = FontWeight.Bold, fontSize = 22.sp,
-                color = Palette.rat(rat), maxLines = 1, overflow = TextOverflow.Ellipsis,
+                fontFamily = Mono,
+                fontWeight = FontWeight.Bold,
+                fontSize = 22.sp,
+                color = Palette.rat(rat),
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
             )
             Spacer(Modifier.weight(1f))
             Text(fmt(c?.rsrp), fontFamily = Mono, fontWeight = FontWeight.Bold, fontSize = 28.sp, color = Palette.rsrp(c?.rsrp), maxLines = 1)
@@ -215,8 +229,11 @@ private fun ServingHeader(s: Snapshot, ca: CaInfo, closeInset: Dp = 0.dp) {
                     if (ca.summary == null) ca.bwCompact?.let { append(" · $it MHz") }
                 },
                 modifier = Modifier.weight(1f),
-                fontFamily = Mono, fontSize = 13.sp, color = Palette.text,
-                maxLines = 1, overflow = TextOverflow.Ellipsis,
+                fontFamily = Mono,
+                fontSize = 13.sp,
+                color = Palette.text,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
             )
         }
     }
@@ -272,7 +289,8 @@ private fun RsrpSpark(history: List<SignalSample>, modifier: Modifier) {
 
 private data class CaInfo(
     val cc: Int,
-    val ccLte: Int, val ccNr: Int,
+    val ccLte: Int,
+    val ccNr: Int,
     val pcc: List<CarrierComponent>,
     val bwCompact: String?,
     val summary: String?,
@@ -300,7 +318,9 @@ private fun caOf(s: Snapshot, last: SignalSample?): CaInfo {
     val bwCompact = if (bws.isEmpty()) null else mhz(bws.sum())
     val summary = if (cc > 1 && (bands.size > 1 || bwCompact != null)) {
         listOfNotNull(bands.takeIf { it.size > 1 }?.joinToString("+"), bwCompact?.let { "$it MHz" }).joinToString(" · ")
-    } else null
+    } else {
+        null
+    }
     return CaInfo(cc, ccLte, ccNr, pcc, bwCompact, summary)
 }
 

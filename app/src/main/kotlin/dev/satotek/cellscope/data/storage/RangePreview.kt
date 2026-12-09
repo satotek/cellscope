@@ -1,7 +1,7 @@
 package dev.satotek.cellscope.data.storage
 
-import dev.satotek.cellscope.engine.HistoryStore
 import dev.satotek.cellscope.data.model.SignalSample
+import dev.satotek.cellscope.engine.HistoryStore
 
 /**
  * What a "save recent" range would contain, reduced to what fits in a dialog: a bucketed RSRP line,

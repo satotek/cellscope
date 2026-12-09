@@ -32,8 +32,11 @@ internal fun SelectedSitePanel(
 ) {
     val est = s.estimate ?: return
     val methodText = stringResource(
-        if (est.method == EstimationMethod.TA_MULTILATERATION) R.string.visits_method_ta
-        else R.string.visits_method_centroid,
+        if (est.method == EstimationMethod.TA_MULTILATERATION) {
+            R.string.visits_method_ta
+        } else {
+            R.string.visits_method_centroid
+        },
     )
     Panel(padding = 14.dp) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {

@@ -2,12 +2,12 @@ package dev.satotek.cellscope.monitor
 
 import android.content.Context
 import android.graphics.Bitmap
-import dev.satotek.cellscope.data.model.SignalQuality
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
 import android.graphics.Typeface
 import androidx.core.graphics.drawable.IconCompat
+import dev.satotek.cellscope.data.model.SignalQuality
 import kotlin.math.roundToInt
 
 /**
@@ -128,5 +128,10 @@ internal object QualityColors {
     const val POOR = 0xFFFF6B6B.toInt()
     const val UNKNOWN = 0xFF9E9E9E.toInt()
     const val ON_BADGE = 0xFF04110B.toInt()
-    fun of(q: SignalQuality?) = when (q) { SignalQuality.GOOD -> GOOD; SignalQuality.FAIR -> FAIR; SignalQuality.POOR -> POOR; null -> UNKNOWN }
+    fun of(q: SignalQuality?) = when (q) {
+        SignalQuality.GOOD -> GOOD
+        SignalQuality.FAIR -> FAIR
+        SignalQuality.POOR -> POOR
+        null -> UNKNOWN
+    }
 }

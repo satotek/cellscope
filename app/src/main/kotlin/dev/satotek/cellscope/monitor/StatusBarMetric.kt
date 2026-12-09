@@ -8,7 +8,8 @@ enum class StatusBarMetric(val key: String) {
     BAND_RSRP("band_rsrp"),
     SINR("sinr"),
     DOWNLINK("downlink"),
-    PCI("pci");
+    PCI("pci"),
+    ;
 
     companion object {
         fun fromKey(key: String?): StatusBarMetric =
@@ -23,7 +24,8 @@ enum class StatusBarMetric(val key: String) {
  */
 enum class StatusBarStyle(val key: String) {
     CHIP("chip"),
-    ICON("icon");
+    ICON("icon"),
+    ;
 
     companion object {
         fun fromKey(key: String?): StatusBarStyle =

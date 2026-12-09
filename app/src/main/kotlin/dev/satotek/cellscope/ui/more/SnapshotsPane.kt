@@ -1,8 +1,5 @@
 package dev.satotek.cellscope.ui.more
 
-import dev.satotek.cellscope.ui.components.StructuredMigrationWarningPanel
-import dev.satotek.cellscope.ui.components.shareFiles
-
 import android.graphics.BitmapFactory
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.Image
@@ -69,16 +66,18 @@ import dev.satotek.cellscope.data.snapshot.SnapshotWriter
 import dev.satotek.cellscope.data.storage.SnapshotRecord
 import dev.satotek.cellscope.data.storage.migration.StructuredMigrationState
 import dev.satotek.cellscope.ui.components.Panel
+import dev.satotek.cellscope.ui.components.StructuredMigrationWarningPanel
+import dev.satotek.cellscope.ui.components.shareFiles
 import dev.satotek.cellscope.ui.snapshot.SnapshotPreview
 import dev.satotek.cellscope.ui.theme.Mono
 import dev.satotek.cellscope.ui.theme.Palette
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.launch
 import java.io.File
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.launch
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
@@ -222,37 +221,53 @@ private fun FileListScaffold(
     LaunchedEffect(files) { selection.retainAll(files.map { it.absolutePath }.toSet()) }
     val selecting = selection.isNotEmpty()
     val haptic = LocalHapticFeedback.current
-    fun toggle(f: File) { if (!selection.remove(f.absolutePath)) selection += f.absolutePath }
+    fun toggle(f: File) {
+        if (!selection.remove(f.absolutePath)) selection += f.absolutePath
+    }
     BackHandler(enabled = selecting) { selection.clear() }
     Box(Modifier.fillMaxSize()) {
         LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(16.dp)) {
             item {
-                if (selecting) Row(
-                    Modifier.fillMaxWidth().padding(bottom = 8.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    val chosen = files.filter { it.absolutePath in selection }
-                    IconButton(onClick = { selection.clear() }) { Icon(Icons.Outlined.Close, stringResource(R.string.close)) }
-                    Text(pluralStringResource(R.plurals.selected_count, chosen.size, chosen.size), style = MaterialTheme.typography.titleSmall,
-                        color = Palette.text, modifier = Modifier.weight(1f))
-                    IconButton(onClick = { selection.clear(); selection += files.map { it.absolutePath } }) {
-                        Icon(Icons.Outlined.SelectAll, stringResource(R.string.select_all))
+                if (selecting) {
+                    Row(
+                        Modifier.fillMaxWidth().padding(bottom = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        val chosen = files.filter { it.absolutePath in selection }
+                        IconButton(onClick = { selection.clear() }) { Icon(Icons.Outlined.Close, stringResource(R.string.close)) }
+                        Text(
+                            pluralStringResource(R.plurals.selected_count, chosen.size, chosen.size),
+                            style = MaterialTheme.typography.titleSmall,
+                            color = Palette.text,
+                            modifier = Modifier.weight(1f),
+                        )
+                        IconButton(onClick = {
+                            selection.clear()
+                            selection += files.map { it.absolutePath }
+                        }) {
+                            Icon(Icons.Outlined.SelectAll, stringResource(R.string.select_all))
+                        }
+                        IconButton(onClick = { onShare(chosen) }) { Icon(Icons.Outlined.Share, stringResource(R.string.share)) }
+                        IconButton(onClick = {
+                            deletes.stageAll(chosen)
+                            selection.clear()
+                        }) {
+                            Icon(Icons.Outlined.Delete, stringResource(R.string.delete), tint = Palette.poor)
+                        }
                     }
-                    IconButton(onClick = { onShare(chosen) }) { Icon(Icons.Outlined.Share, stringResource(R.string.share)) }
-                    IconButton(onClick = { deletes.stageAll(chosen); selection.clear() }) {
-                        Icon(Icons.Outlined.Delete, stringResource(R.string.delete), tint = Palette.poor)
-                    }
-                } else Row(
-                    Modifier.fillMaxWidth().padding(bottom = 8.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                ) {
-                    Text("${files.size} · ${fmtSize(totalBytes)}", fontFamily = Mono, style = MaterialTheme.typography.bodySmall, color = Palette.textDim)
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        headerAction()
-                        if (files.isNotEmpty()) {
-                            TextButton(onClick = { confirmAll = true }) {
-                                Text(stringResource(R.string.delete_all), color = Palette.poor)
+                } else {
+                    Row(
+                        Modifier.fillMaxWidth().padding(bottom = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                    ) {
+                        Text("${files.size} · ${fmtSize(totalBytes)}", fontFamily = Mono, style = MaterialTheme.typography.bodySmall, color = Palette.textDim)
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            headerAction()
+                            if (files.isNotEmpty()) {
+                                TextButton(onClick = { confirmAll = true }) {
+                                    Text(stringResource(R.string.delete_all), color = Palette.poor)
+                                }
                             }
                         }
                     }
@@ -269,7 +284,10 @@ private fun FileListScaffold(
                                 val selected = f.absolutePath in selection
                                 val clickable = Modifier.combinedClickable(
                                     onClick = { if (selecting) toggle(f) else onOpen(f) },
-                                    onLongClick = { haptic.performHapticFeedback(HapticFeedbackType.LongPress); toggle(f) },
+                                    onLongClick = {
+                                        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                        toggle(f)
+                                    },
                                 )
                                 SwipeToDelete(onDelete = { deletes.stage(f) }) { row(f, selected, clickable) }
                                 if (i != files.lastIndex) HorizontalDivider(color = Palette.outline)
@@ -288,7 +306,10 @@ private fun FileListScaffold(
             text = { Text("${files.size} · ${fmtSize(totalBytes)}", fontFamily = Mono) },
             confirmButton = {
                 Button(
-                    onClick = { confirmAll = false; deletes.deleteAll(files) },
+                    onClick = {
+                        confirmAll = false
+                        deletes.deleteAll(files)
+                    },
                     colors = ButtonDefaults.buttonColors(containerColor = Palette.poor),
                     shapes = ButtonDefaults.shapes(),
                 ) { Text(stringResource(R.string.delete_all)) }

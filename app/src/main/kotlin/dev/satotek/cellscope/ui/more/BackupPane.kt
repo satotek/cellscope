@@ -81,7 +81,8 @@ internal fun BackupPane(vm: MainViewModel?) {
 
     val exportLauncher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument(BackupArchive.MIME)) { uri ->
         if (uri == null || vm == null) return@rememberLauncherForActivityResult
-        busy = true; message = null
+        busy = true
+        message = null
         val mode = measurementMode
         scope.launch {
             val r = withContext(Dispatchers.IO) {
@@ -96,7 +97,8 @@ internal fun BackupPane(vm: MainViewModel?) {
     }
     val importLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri == null || vm == null) return@rememberLauncherForActivityResult
-        busy = true; message = null
+        busy = true
+        message = null
         val withSettings = restoreSettings
         scope.launch {
             val r = withContext(Dispatchers.IO) {

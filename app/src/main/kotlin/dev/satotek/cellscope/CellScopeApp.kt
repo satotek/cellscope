@@ -11,6 +11,7 @@ class CellScopeApp : Application() {
     }
 
     private val dependencies by lazy { AppDependencies(this) }
+
     @Volatile private var vmCreated = false
 
     /** Process-wide VM so the overlay HUD keeps polling after the activity is backgrounded. */

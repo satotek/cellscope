@@ -70,7 +70,10 @@ internal fun SnapshotPreview(
     onJson: (File) -> Unit,
     onDelete: (File) -> Unit,
 ) {
-    if (files.isEmpty()) { onDismiss(); return }
+    if (files.isEmpty()) {
+        onDismiss()
+        return
+    }
     val pager = rememberPagerState(initialPage = startIndex.coerceIn(0, files.lastIndex)) { files.size }
     // Per page, so a zoomed page keeps its zoom while neighbours stay at 1x.
     val zoom = remember { mutableStateMapOf<Int, Float>() }
@@ -91,8 +94,13 @@ internal fun SnapshotPreview(
             ) {
                 IconButton(onClick = onDismiss) { Icon(Icons.Outlined.Close, stringResource(R.string.close), tint = Color.White) }
                 Text(title(current), color = Color.White, fontFamily = Mono, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
-                Text("${pager.currentPage + 1} / ${files.size}", color = Color.White.copy(alpha = 0.7f), fontFamily = Mono,
-                    style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(end = 16.dp))
+                Text(
+                    "${pager.currentPage + 1} / ${files.size}",
+                    color = Color.White.copy(alpha = 0.7f),
+                    fontFamily = Mono,
+                    style = MaterialTheme.typography.bodySmall,
+                    modifier = Modifier.padding(end = 16.dp),
+                )
             }
             Row(
                 Modifier.fillMaxWidth().background(Color.Black.copy(alpha = 0.55f)).safeDrawingPadding().align(Alignment.BottomCenter),
@@ -101,7 +109,10 @@ internal fun SnapshotPreview(
                 IconButton(onClick = { onShare(current) }) { Icon(Icons.Outlined.Share, stringResource(R.string.share), tint = Color.White) }
                 IconButton(onClick = { onCopy(current) }) { Icon(Icons.Outlined.ContentCopy, stringResource(R.string.snapshot_copy_image), tint = Color.White) }
                 IconButton(onClick = { onJson(current) }) { Icon(Icons.Outlined.DataObject, "JSON", tint = Color.White) }
-                IconButton(onClick = { onDismiss(); onDelete(current) }) { Icon(Icons.Outlined.Delete, stringResource(R.string.delete), tint = Color.White) }
+                IconButton(onClick = {
+                    onDismiss()
+                    onDelete(current)
+                }) { Icon(Icons.Outlined.Delete, stringResource(R.string.delete), tint = Color.White) }
             }
         }
     }
@@ -118,10 +129,15 @@ private fun ZoomableSnapshot(file: File, onScale: (Float) -> Unit) {
         val maxY = size.height * (scale - 1f) / 2f
         return Offset(o.x.coerceIn(-maxX, maxX), o.y.coerceIn(-maxY, maxY))
     }
-    fun set(s: Float, o: Offset) { scale = s; offset = if (s <= 1f) Offset.Zero else clamp(o); onScale(scale) }
+    fun set(s: Float, o: Offset) {
+        scale = s
+        offset = if (s <= 1f) Offset.Zero else clamp(o)
+        onScale(scale)
+    }
     val bmp = bitmap ?: return
     Image(
-        bmp.asImageBitmap(), null,
+        bmp.asImageBitmap(),
+        null,
         contentScale = ContentScale.Fit,
         modifier = Modifier.fillMaxSize()
             .onSizeChanged { size = it }
@@ -140,7 +156,12 @@ private fun ZoomableSnapshot(file: File, onScale: (Float) -> Unit) {
                 }
             }
             .pointerInput(file) { detectTapGestures(onDoubleTap = { set(if (scale > 1f) 1f else 2.5f, Offset.Zero) }) }
-            .graphicsLayer { scaleX = scale; scaleY = scale; translationX = offset.x; translationY = offset.y },
+            .graphicsLayer {
+                scaleX = scale
+                scaleY = scale
+                translationX = offset.x
+                translationY = offset.y
+            },
     )
 }
 

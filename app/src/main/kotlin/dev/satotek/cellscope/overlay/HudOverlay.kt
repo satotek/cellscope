@@ -96,19 +96,29 @@ class HudOverlay(
         val pad = (4 * d).toInt()
         val sz = ((CLOSE_INSET_DP - 4) * d).toInt()
         frame.addView(close, FrameLayout.LayoutParams(sz, sz, Gravity.END or Gravity.TOP).apply { setMargins(0, pad, pad, 0) })
-        var downX = 0f; var downY = 0f; var startX = 0; var startY = 0; var dragged = false; var dragging = false
+        var downX = 0f
+        var downY = 0f
+        var startX = 0
+        var startY = 0
+        var dragged = false
+        var dragging = false
         var lastSavedPos: Pair<Int, Int>? = pos
         compose.setOnTouchListener { _, e ->
             val density = context.resources.displayMetrics.density
             when (e.actionMasked) {
                 MotionEvent.ACTION_DOWN -> {
-                    downX = e.rawX; downY = e.rawY
-                    startX = p.x; startY = p.y
-                    dragged = false; dragging = true
+                    downX = e.rawX
+                    downY = e.rawY
+                    startX = p.x
+                    startY = p.y
+                    dragged = false
+                    dragging = true
                     true
                 }
+
                 MotionEvent.ACTION_MOVE -> {
-                    val dx = e.rawX - downX; val dy = e.rawY - downY
+                    val dx = e.rawX - downX
+                    val dy = e.rawY - downY
                     if (hypot(dx.toDouble(), dy.toDouble()) > 16 * density) dragged = true
                     if (dragged) {
                         p.x = startX + dx.toInt()
@@ -118,6 +128,7 @@ class HudOverlay(
                     }
                     true
                 }
+
                 MotionEvent.ACTION_UP -> {
                     dragging = false
                     if (dragged) {
@@ -129,10 +140,12 @@ class HudOverlay(
                     }
                     true
                 }
+
                 MotionEvent.ACTION_CANCEL -> {
                     dragging = false
                     true
                 }
+
                 else -> false
             }
         }
@@ -140,7 +153,9 @@ class HudOverlay(
             owner.detach()
             return false
         }
-        wm = window; root = frame; params = p
+        wm = window
+        root = frame
+        params = p
         owner.lifecycleScope.launch {
             combine(vm.hudSize, vm.hudOpacity) { szVal, opVal -> szVal to opVal }
                 .drop(1)
@@ -171,7 +186,9 @@ class HudOverlay(
         if (v != null) {
             val _ = runCatching { wm?.removeView(v) }
         }
-        root = null; wm = null; params = null
+        root = null
+        wm = null
+        params = null
         owner.detach()
     }
 

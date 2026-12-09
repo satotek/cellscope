@@ -6,7 +6,6 @@ import android.content.Context
 import android.content.res.Configuration
 import android.graphics.Bitmap
 import android.graphics.Canvas
-import android.graphics.Color as AndroidColor
 import android.graphics.Paint
 import android.graphics.Path
 import android.util.DisplayMetrics
@@ -41,7 +40,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.toArgb
@@ -51,8 +49,9 @@ import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.unit.IntSize
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
@@ -69,6 +68,7 @@ import dev.satotek.cellscope.data.map.TrackMetric
 import dev.satotek.cellscope.data.map.TrackMetricPalette
 import dev.satotek.cellscope.data.model.CellEvent
 import dev.satotek.cellscope.data.replay.TrackPoint
+import dev.satotek.cellscope.data.visits.SiteLocationEstimator
 import dev.satotek.cellscope.data.visits.SiteSummary
 import dev.satotek.cellscope.ui.theme.LocalSignalThresholds
 import dev.satotek.cellscope.ui.theme.Palette
@@ -83,17 +83,17 @@ import org.maplibre.android.maps.Style
 import org.maplibre.android.style.expressions.Expression
 import org.maplibre.android.style.layers.CircleLayer
 import org.maplibre.android.style.layers.FillLayer
-import org.maplibre.geojson.Feature
-import org.maplibre.geojson.FeatureCollection
-import org.maplibre.geojson.Point
-import org.maplibre.geojson.Polygon
-import dev.satotek.cellscope.data.visits.SiteLocationEstimator
 import org.maplibre.android.style.layers.LineLayer
 import org.maplibre.android.style.layers.Property
 import org.maplibre.android.style.layers.PropertyFactory
 import org.maplibre.android.style.layers.SymbolLayer
 import org.maplibre.android.style.sources.GeoJsonSource
+import org.maplibre.geojson.Feature
+import org.maplibre.geojson.FeatureCollection
+import org.maplibre.geojson.Point
+import org.maplibre.geojson.Polygon
 import kotlin.math.hypot
+import android.graphics.Color as AndroidColor
 
 private const val SRC_TRACK = "cellscope-track-src"
 private const val SRC_EVENTS = "cellscope-events-src"
@@ -124,6 +124,7 @@ private const val IMG_HEADING_ARROW = "cellscope-heading-arrow"
 
 private const val MAX_FIT_ZOOM = 17.5
 private const val DEFAULT_POINT_ZOOM = 16.0
+
 /** City scale: a last-known fix may be hours old, so street level would overstate it. */
 private const val FALLBACK_ZOOM = 12.0
 private const val MIN_BOUNDS_SPAN_DEG = 1e-5
@@ -243,8 +244,11 @@ fun TrackMap(
         TrackGeoJson.singlePoint(if (live && !showHeadingArrow) points.lastOrNull() else null)
     }
     val liveArrowGeo = remember(points, showHeadingArrow, liveBearing) {
-        if (showHeadingArrow) TrackGeoJson.headingPoint(points.lastOrNull(), liveBearing!!)
-        else FeatureCollection.fromFeatures(emptyList())
+        if (showHeadingArrow) {
+            TrackGeoJson.headingPoint(points.lastOrNull(), liveBearing!!)
+        } else {
+            FeatureCollection.fromFeatures(emptyList())
+        }
     }
     val selectedGeo = remember(points, selectedT) {
         val hit = selectedT?.takeIf { points.isNotEmpty() }?.let { points[TrackGeoJson.nearestIndex(points, it)] }
@@ -310,37 +314,81 @@ fun TrackMap(
         val observer = LifecycleEventObserver { _, event ->
             if (destroyed) return@LifecycleEventObserver
             when (event) {
-                Lifecycle.Event.ON_CREATE -> if (!created) { created = true; mapView.onCreate(null) }
+                Lifecycle.Event.ON_CREATE -> if (!created) {
+                    created = true
+                    mapView.onCreate(null)
+                }
+
                 Lifecycle.Event.ON_START -> {
-                    if (!created) { created = true; mapView.onCreate(null) }
-                    if (!started) { started = true; mapView.onStart() }
+                    if (!created) {
+                        created = true
+                        mapView.onCreate(null)
+                    }
+                    if (!started) {
+                        started = true
+                        mapView.onStart()
+                    }
                 }
+
                 Lifecycle.Event.ON_RESUME -> {
-                    if (!created) { created = true; mapView.onCreate(null) }
-                    if (!started) { started = true; mapView.onStart() }
-                    if (!resumed) { resumed = true; mapView.onResume() }
+                    if (!created) {
+                        created = true
+                        mapView.onCreate(null)
+                    }
+                    if (!started) {
+                        started = true
+                        mapView.onStart()
+                    }
+                    if (!resumed) {
+                        resumed = true
+                        mapView.onResume()
+                    }
                 }
-                Lifecycle.Event.ON_PAUSE -> if (resumed) { resumed = false; mapView.onPause() }
+
+                Lifecycle.Event.ON_PAUSE -> if (resumed) {
+                    resumed = false
+                    mapView.onPause()
+                }
+
                 Lifecycle.Event.ON_STOP -> {
-                    if (resumed) { resumed = false; mapView.onPause() }
-                    if (started) { started = false; mapView.onStop() }
+                    if (resumed) {
+                        resumed = false
+                        mapView.onPause()
+                    }
+                    if (started) {
+                        started = false
+                        mapView.onStop()
+                    }
                 }
+
                 Lifecycle.Event.ON_DESTROY -> {
-                    if (resumed) { resumed = false; mapView.onPause() }
-                    if (started) { started = false; mapView.onStop() }
+                    if (resumed) {
+                        resumed = false
+                        mapView.onPause()
+                    }
+                    if (started) {
+                        started = false
+                        mapView.onStop()
+                    }
                     destroyed = true
                     mapRef = null
                     loadedStyle = null
                     mapView.onDestroy()
                 }
+
                 else -> {}
             }
         }
         val lowMem = object : ComponentCallbacks2 {
             override fun onConfigurationChanged(newConfig: Configuration) {}
+
             @Deprecated("Deprecated in Java")
-            override fun onLowMemory() { if (!destroyed) mapView.onLowMemory() }
-            override fun onTrimMemory(level: Int) { if (!destroyed) mapView.onLowMemory() }
+            override fun onLowMemory() {
+                if (!destroyed) mapView.onLowMemory()
+            }
+            override fun onTrimMemory(level: Int) {
+                if (!destroyed) mapView.onLowMemory()
+            }
         }
 
         lifecycleOwner.lifecycle.addObserver(observer)
@@ -432,8 +480,14 @@ fun TrackMap(
             lifecycleOwner.lifecycle.removeObserver(observer)
             context.applicationContext.unregisterComponentCallbacks(lowMem)
             if (!destroyed) {
-                if (resumed) { resumed = false; mapView.onPause() }
-                if (started) { started = false; mapView.onStop() }
+                if (resumed) {
+                    resumed = false
+                    mapView.onPause()
+                }
+                if (started) {
+                    started = false
+                    mapView.onStop()
+                }
                 destroyed = true
                 mapRef = null
                 loadedStyle = null
@@ -526,8 +580,10 @@ fun TrackMap(
         val map = mapRef ?: return@LaunchedEffect
         if (viewSize.width <= 0 || viewSize.height <= 0) return@LaunchedEffect
         if (points.isEmpty()) {
-            if (cameraMode != CameraMode.FREE) fallbackCenter?.let { (lat, lon) ->
-                map.moveCamera(CameraUpdateFactory.newLatLngZoom(LatLng(lat, lon), FALLBACK_ZOOM))
+            if (cameraMode != CameraMode.FREE) {
+                fallbackCenter?.let { (lat, lon) ->
+                    map.moveCamera(CameraUpdateFactory.newLatLngZoom(LatLng(lat, lon), FALLBACK_ZOOM))
+                }
             }
             return@LaunchedEffect
         }
@@ -535,6 +591,7 @@ fun TrackMap(
         map.moveCamera(CameraUpdateFactory.paddingTo(0.0, (topInset.value * density).toDouble(), 0.0, 0.0))
         when (cameraMode) {
             CameraMode.FIT -> fitCameraToTrack(map, points, (24 * density).toInt())
+
             CameraMode.FOLLOW -> {
                 val last = points.last()
                 val targetZoom = map.cameraPosition.zoom.coerceAtLeast(DEFAULT_POINT_ZOOM)
@@ -543,6 +600,7 @@ fun TrackMap(
                     300,
                 )
             }
+
             CameraMode.FREE -> Unit
         }
     }
@@ -861,6 +919,7 @@ private class CellScopeMapView(
             when (ev.actionMasked) {
                 MotionEvent.ACTION_DOWN, MotionEvent.ACTION_POINTER_DOWN, MotionEvent.ACTION_MOVE ->
                     parent?.requestDisallowInterceptTouchEvent(true)
+
                 MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL ->
                     parent?.requestDisallowInterceptTouchEvent(false)
             }
@@ -875,6 +934,7 @@ private class CellScopeMapView(
                 downY = ev.y
                 return super.dispatchTouchEvent(ev)
             }
+
             MotionEvent.ACTION_POINTER_DOWN -> {
                 if (!oneFingerCancelled && ev.pointerCount >= 2) {
                     multiTouchActive = true
@@ -882,6 +942,7 @@ private class CellScopeMapView(
                 }
                 return super.dispatchTouchEvent(ev)
             }
+
             MotionEvent.ACTION_MOVE -> {
                 if (oneFingerCancelled) return false
                 if (multiTouchActive || ev.pointerCount >= 2) {
@@ -898,6 +959,7 @@ private class CellScopeMapView(
                 }
                 return super.dispatchTouchEvent(ev)
             }
+
             MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
                 parent?.requestDisallowInterceptTouchEvent(false)
                 val cancelled = oneFingerCancelled
@@ -905,6 +967,7 @@ private class CellScopeMapView(
                 oneFingerCancelled = false
                 return if (cancelled) false else super.dispatchTouchEvent(ev)
             }
+
             else -> return super.dispatchTouchEvent(ev)
         }
     }

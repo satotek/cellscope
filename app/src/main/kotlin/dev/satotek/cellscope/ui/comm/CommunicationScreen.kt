@@ -1,11 +1,9 @@
 package dev.satotek.cellscope.ui.comm
 
-import dev.satotek.cellscope.ui.components.ChartPanel
-
 import androidx.compose.foundation.layout.Arrangement
-import dev.satotek.cellscope.R
-import androidx.compose.ui.res.stringResource
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -16,60 +14,60 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.FiberManualRecord
 import androidx.compose.material.icons.outlined.FiberManualRecord
 import androidx.compose.material.icons.outlined.Speed
-import androidx.compose.material.icons.filled.FiberManualRecord
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearWavyProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.TextButton
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import dev.satotek.cellscope.MainViewModel
+import dev.satotek.cellscope.R
+import dev.satotek.cellscope.data.model.CellEvent
+import dev.satotek.cellscope.data.model.PingStats
+import dev.satotek.cellscope.data.model.SignalSample
+import dev.satotek.cellscope.data.model.SignalThresholds
 import dev.satotek.cellscope.data.model.Snapshot
 import dev.satotek.cellscope.data.speed.SpeedErrorKind
 import dev.satotek.cellscope.data.speed.SpeedPhase
 import dev.satotek.cellscope.data.speed.SpeedProgress
 import dev.satotek.cellscope.data.speed.SpeedResult
-import dev.satotek.cellscope.ui.more.SpeedHistoryPane
+import dev.satotek.cellscope.ui.components.ChartPanel
 import dev.satotek.cellscope.ui.components.ChartWindows
 import dev.satotek.cellscope.ui.components.Metric
 import dev.satotek.cellscope.ui.components.Panel
+import dev.satotek.cellscope.ui.components.Series
+import dev.satotek.cellscope.ui.components.SignalChart
+import dev.satotek.cellscope.ui.components.Zone
+import dev.satotek.cellscope.ui.components.fmtMbps
+import dev.satotek.cellscope.ui.components.fmtMs
 import dev.satotek.cellscope.ui.components.standbyDdsLabel
+import dev.satotek.cellscope.ui.more.SpeedHistoryPane
 import dev.satotek.cellscope.ui.theme.Mono
 import dev.satotek.cellscope.ui.theme.Palette
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
-
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import dev.satotek.cellscope.MainViewModel
-import dev.satotek.cellscope.data.model.CellEvent
-import dev.satotek.cellscope.data.model.PingStats
-import dev.satotek.cellscope.data.model.SignalSample
-import dev.satotek.cellscope.data.model.SignalThresholds
-import dev.satotek.cellscope.ui.components.SignalChart
-import dev.satotek.cellscope.ui.components.Series
-import dev.satotek.cellscope.ui.components.Zone
-import dev.satotek.cellscope.ui.components.fmtMbps
-import dev.satotek.cellscope.ui.components.fmtMs
 
 /**
  * The speed test with its result history. It lives under More: it is run now and then, while the
@@ -88,18 +86,27 @@ fun SpeedTestPane(vm: MainViewModel, s: Snapshot) {
             }
         }
         Box(Modifier.weight(1f)) {
-            if (history) SpeedHistoryPane(vm, results)
-            else LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(16.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                item {
-                    val dds = s.sims.firstOrNull { it.isDds }
-                    Text(stringResource(R.string.communication_source, dds?.label ?: "—"),
-                        style = MaterialTheme.typography.bodyMedium, color = Palette.accent)
-                }
-                item { SpeedTestCard(s, progress, results.firstOrNull(), vm::startSpeedTest, vm::cancelSpeedTest) }
-                item {
-                    val liveHistory by vm.history.collectAsStateWithLifecycle()
-                    LiveCard(s, liveHistory.lastSample)
+            if (history) {
+                SpeedHistoryPane(vm, results)
+            } else {
+                LazyColumn(
+                    Modifier.fillMaxSize(),
+                    contentPadding = PaddingValues(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    item {
+                        val dds = s.sims.firstOrNull { it.isDds }
+                        Text(
+                            stringResource(R.string.communication_source, dds?.label ?: "—"),
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = Palette.accent,
+                        )
+                    }
+                    item { SpeedTestCard(s, progress, results.firstOrNull(), vm::startSpeedTest, vm::cancelSpeedTest) }
+                    item {
+                        val liveHistory by vm.history.collectAsStateWithLifecycle()
+                        LiveCard(s, liveHistory.lastSample)
+                    }
                 }
             }
         }
@@ -109,35 +116,59 @@ fun SpeedTestPane(vm: MainViewModel, s: Snapshot) {
 /** Throughput over the chart window; the scale steps up so a 5 Mbps trickle is not a flat line. */
 @Composable
 fun ThroughputChartPanel(
-    h: List<SignalSample>, events: List<CellEvent>, windowMs: Long,
-    range: LongRange? = null, cursorT: Long? = null, onTapSample: ((SignalSample) -> Unit)? = null, chartModifier: Modifier = Modifier,
-    at: SignalSample? = null, scrubOnLongPress: Boolean = false, onScrubbing: (Boolean) -> Unit = {},
+    h: List<SignalSample>,
+    events: List<CellEvent>,
+    windowMs: Long,
+    range: LongRange? = null,
+    cursorT: Long? = null,
+    onTapSample: ((SignalSample) -> Unit)? = null,
+    chartModifier: Modifier = Modifier,
+    at: SignalSample? = null,
+    scrubOnLongPress: Boolean = false,
+    onScrubbing: (Boolean) -> Unit = {},
 ) {
     val vis = visibleSamples(h, windowMs, range)
     val last = at ?: vis.lastOrNull() ?: h.lastOrNull()
     val maxMbps = (vis.maxOfOrNull { maxOf(it.rxBps ?: 0, it.txBps ?: 0) } ?: 0L) / 1_000_000.0
     val top = listOf(5, 10, 20, 50, 100, 200, 500, 1000, 2000).firstOrNull { it > maxMbps } ?: 4000
     ChartPanel(stringResource(R.string.stats_throughput), "Mbps", last?.rxBps?.let { (it / 1_000_000).toInt() }, Palette.text, false, null, subtitle = "▼ ${fmtMbps(last?.rxBps)}  ▲ ${fmtMbps(last?.txBps)} Mbps") {
-        SignalChart(h, events, listOf(
-            Series("rx", Palette.nr) { it.rxBps?.let { b -> (b / 100_000).toInt() } },
-            Series("tx", Palette.wcdma) { it.txBps?.let { b -> (b / 100_000).toInt() } },
-        ), 0, top * 10, top * 10 / 5, emptyList(), windowMs, heightDp = 140, yFormat = { (it / 10).toString() },
+        SignalChart(
+            h, events,
+            listOf(
+                Series("rx", Palette.nr) { it.rxBps?.let { b -> (b / 100_000).toInt() } },
+                Series("tx", Palette.wcdma) { it.txBps?.let { b -> (b / 100_000).toInt() } },
+            ),
+            0, top * 10, top * 10 / 5, emptyList(), windowMs, heightDp = 140, yFormat = { (it / 10).toString() },
             cursorT = cursorT, onTapSample = onTapSample, range = range, modifier = chartModifier,
-            scrubOnLongPress = scrubOnLongPress, onScrubbing = onScrubbing)
+            scrubOnLongPress = scrubOnLongPress, onScrubbing = onScrubbing,
+        )
     }
 }
 
 @Composable
 fun RttChartPanel(
-    h: List<SignalSample>, events: List<CellEvent>, windowMs: Long,
-    range: LongRange? = null, cursorT: Long? = null, onTapSample: ((SignalSample) -> Unit)? = null, chartModifier: Modifier = Modifier,
-    at: SignalSample? = null, scrubOnLongPress: Boolean = false, onScrubbing: (Boolean) -> Unit = {},
+    h: List<SignalSample>,
+    events: List<CellEvent>,
+    windowMs: Long,
+    range: LongRange? = null,
+    cursorT: Long? = null,
+    onTapSample: ((SignalSample) -> Unit)? = null,
+    chartModifier: Modifier = Modifier,
+    at: SignalSample? = null,
+    scrubOnLongPress: Boolean = false,
+    onScrubbing: (Boolean) -> Unit = {},
 ) {
     val vis = visibleSamples(h, windowMs, range)
     val rtts = vis.mapNotNull { it.rttMs }
     val ok = rtts.filter { it >= 0 }
-    val st = PingStats(rtts.size, rtts.count { it < 0 }, ok.minOrNull(), ok.average().takeIf { ok.isNotEmpty() }, ok.maxOrNull(),
-        jitter = if (ok.size > 1) ok.zipWithNext { a, b -> kotlin.math.abs(a - b) }.average() else null)
+    val st = PingStats(
+        rtts.size,
+        rtts.count { it < 0 },
+        ok.minOrNull(),
+        ok.average().takeIf { ok.isNotEmpty() },
+        ok.maxOrNull(),
+        jitter = if (ok.size > 1) ok.zipWithNext { a, b -> kotlin.math.abs(a - b) }.average() else null,
+    )
     val top = listOf(50, 100, 200, 500, 1000, 2000).firstOrNull { it > (st.max ?: 0.0) } ?: 5000
     val lastRtt = (at ?: vis.lastOrNull() ?: h.lastOrNull())?.rttMs
     Panel {
@@ -147,14 +178,28 @@ fun RttChartPanel(
                 Text("min ${fmtMs(st.min)} · avg ${fmtMs(st.avg)} · max ${fmtMs(st.max)} · jitter ${fmtMs(st.jitter)} · loss ${String.format(Locale.US, "%.1f", st.lossPct)}%", fontFamily = Mono, fontSize = 11.sp, color = Palette.text)
             }
             val c = Palette.rtt(lastRtt)
-            Text(if (lastRtt == null) "—" else if (lastRtt < 0) "LOST" else lastRtt.toInt().toString(), fontFamily = Mono, fontWeight = FontWeight.Bold, style = MaterialTheme.typography.headlineMedium, color = c)
+            Text(
+                if (lastRtt == null) {
+                    "—"
+                } else if (lastRtt < 0) {
+                    "LOST"
+                } else {
+                    lastRtt.toInt().toString()
+                },
+                fontFamily = Mono,
+                fontWeight = FontWeight.Bold,
+                style = MaterialTheme.typography.headlineMedium,
+                color = c,
+            )
             Text(" ms", style = MaterialTheme.typography.bodySmall, color = Palette.textDim, modifier = Modifier.padding(top = 10.dp))
         }
         Spacer(Modifier.height(6.dp))
-        SignalChart(h, events, listOf(Series("rtt", Palette.nr) { it.rttMs?.takeIf { r -> r >= 0 }?.toInt() }),
+        SignalChart(
+            h, events, listOf(Series("rtt", Palette.nr) { it.rttMs?.takeIf { r -> r >= 0 }?.toInt() }),
             0, top, top / 5, listOf(Zone(SignalThresholds.RTT_GOOD_MS, Palette.good.copy(alpha = 0.05f)), Zone(SignalThresholds.RTT_FAIR_MS, Palette.fair.copy(alpha = 0.06f)), Zone(top, Palette.poor.copy(alpha = 0.07f))), windowMs, heightDp = 140,
             cursorT = cursorT, onTapSample = onTapSample, range = range, modifier = chartModifier,
-            scrubOnLongPress = scrubOnLongPress, onScrubbing = onScrubbing)
+            scrubOnLongPress = scrubOnLongPress, onScrubbing = onScrubbing,
+        )
     }
 }
 
@@ -177,7 +222,10 @@ private fun SpeedTestCard(
         Text(stringResource(R.string.speed_scope), style = MaterialTheme.typography.bodySmall, color = Palette.textDim)
         Spacer(Modifier.height(12.dp))
         SpeedBlock(
-            speedProgress, lastSpeed, onStartSpeedTest, onCancelSpeedTest,
+            speedProgress,
+            lastSpeed,
+            onStartSpeedTest,
+            onCancelSpeedTest,
             ddsNote = standbyDdsLabel(s)?.let { stringResource(R.string.sim_speed_on_dds, it) },
         )
     }
@@ -195,8 +243,16 @@ private fun LiveCard(s: Snapshot, last: SignalSample?) {
             Metric("▼ Mbps", last?.rxBps?.let { String.format(java.util.Locale.US, "%.1f", it / 1e6) } ?: "—", color = Palette.nr)
             Metric("▲ Mbps", last?.txBps?.let { String.format(java.util.Locale.US, "%.1f", it / 1e6) } ?: "—", color = Palette.wcdma)
             val rtt = last?.rttMs
-            Metric("RTT", when { rtt == null -> "—"; rtt < 0 -> "LOST"; else -> rtt.toInt().toString() }, "ms",
-                Palette.rtt(rtt, missing = Palette.text))
+            Metric(
+                "RTT",
+                when {
+                    rtt == null -> "—"
+                    rtt < 0 -> "LOST"
+                    else -> rtt.toInt().toString()
+                },
+                "ms",
+                Palette.rtt(rtt, missing = Palette.text),
+            )
         }
     }
 }
@@ -264,7 +320,10 @@ private fun SpeedBlock(
             val tm = SimpleDateFormat("HH:mm", Locale.US).format(Date(r.t))
             Text(
                 "▼ ${fmtSpeed(r.dlMbps)} Mbps · ▲ ${fmtSpeed(r.ulMbps)} Mbps · RTT ${r.minRttMs?.let { String.format(Locale.US, "%.0f", it) } ?: "—"} ms · $tm",
-                fontFamily = Mono, style = MaterialTheme.typography.bodySmall, color = Palette.text, modifier = Modifier.padding(top = 8.dp),
+                fontFamily = Mono,
+                style = MaterialTheme.typography.bodySmall,
+                color = Palette.text,
+                modifier = Modifier.padding(top = 8.dp),
             )
         }
     }
@@ -278,7 +337,12 @@ private fun SpeedBlock(
                         if (ddsNote != null) "\n\n$ddsNote" else "",
                 )
             },
-            confirmButton = { Button(onClick = { confirm = false; onStart() }, shapes = ButtonDefaults.shapes()) { Text(stringResource(R.string.speed_test)) } },
+            confirmButton = {
+                Button(onClick = {
+                    confirm = false
+                    onStart()
+                }, shapes = ButtonDefaults.shapes()) { Text(stringResource(R.string.speed_test)) }
+            },
             dismissButton = { TextButton(onClick = { confirm = false }) { Text(stringResource(R.string.cancel)) } },
         )
     }
@@ -286,4 +350,3 @@ private fun SpeedBlock(
 
 private fun fmtSpeed(mbps: Double): String =
     if (mbps >= 10) String.format(Locale.US, "%.1f", mbps) else String.format(Locale.US, "%.1f", mbps)
-

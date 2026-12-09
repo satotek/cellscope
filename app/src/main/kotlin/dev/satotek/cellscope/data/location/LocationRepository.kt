@@ -30,14 +30,16 @@ class LocationRepository(context: Context) : LocationSource {
     override fun start(onLocation: (LocationReading) -> Unit) {
         stop()
         if (app.checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) != PackageManager.PERMISSION_GRANTED) return
-        fun deliver(location: Location) = onLocation(LocationReading(
-            location.latitude to location.longitude,
-            if (location.hasAccuracy()) location.accuracy else null,
-            if (location.hasAltitude()) location.altitude else null,
-            if (location.hasSpeed()) location.speed else null,
-            if (location.hasBearing()) location.bearing else null,
-            location.hasBearing(),
-        ))
+        fun deliver(location: Location) = onLocation(
+            LocationReading(
+                location.latitude to location.longitude,
+                if (location.hasAccuracy()) location.accuracy else null,
+                if (location.hasAltitude()) location.altitude else null,
+                if (location.hasSpeed()) location.speed else null,
+                if (location.hasBearing()) location.bearing else null,
+                location.hasBearing(),
+            ),
+        )
         val next = LocationListener { deliver(it) }
         listener = next
         try {

@@ -79,7 +79,8 @@ internal fun MeasureSectionContent(
     LaunchedEffect(intervalMs) { sliderState.value = intervalMs.toFloat() }
     Column {
         SettingRow(
-            stringResource(R.string.poll_interval), Icons.Outlined.Timer,
+            stringResource(R.string.poll_interval),
+            Icons.Outlined.Timer,
             trailing = {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text("${sliderState.value.roundToLong()} ms", fontFamily = Mono, style = MaterialTheme.typography.bodyLarge, color = Palette.text)
@@ -98,18 +99,23 @@ internal fun MeasureSectionContent(
             )
         }
         SwitchRow(
-            stringResource(R.string.ping), Icons.Outlined.NetworkPing, pingEnabled, onPingEnabledChange,
+            stringResource(R.string.ping),
+            Icons.Outlined.NetworkPing,
+            pingEnabled,
+            onPingEnabledChange,
             subtitle = stringResource(R.string.ping_summary),
             info = { InfoButton(stringResource(R.string.ping), stringResource(R.string.ping_p1), stringResource(R.string.ping_p2)) },
         )
         SettingRow(
-            stringResource(R.string.ping_host), Icons.Outlined.Dns,
+            stringResource(R.string.ping_host),
+            Icons.Outlined.Dns,
             subtitle = { Text(host, fontFamily = Mono) },
             onClick = { onTextDialog("ping") },
             enabled = pingEnabled,
         )
         SettingRow(
-            stringResource(R.string.speed_server), Icons.Outlined.Speed,
+            stringResource(R.string.speed_server),
+            Icons.Outlined.Speed,
             subtitle = {
                 Text(
                     speedServer.ifEmpty { stringResource(R.string.speed_server_auto) },
@@ -120,7 +126,8 @@ internal fun MeasureSectionContent(
             trailing = { InfoButton(stringResource(R.string.speed_server), stringResource(R.string.speed_server_p1), stringResource(R.string.speed_server_p2)) },
         )
         SettingRow(
-            stringResource(R.string.gnb_bits), Icons.Outlined.Numbers,
+            stringResource(R.string.gnb_bits),
+            Icons.Outlined.Numbers,
             trailing = { InfoButton(stringResource(R.string.gnb_bits), stringResource(R.string.gnb_bits_p1), stringResource(R.string.gnb_bits_p2)) },
         )
         ChoiceChips(gnbChoices.map { it to "$it" }, gnbBits, onGnbBitsChange)

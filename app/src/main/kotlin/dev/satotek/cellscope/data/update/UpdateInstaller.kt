@@ -25,6 +25,7 @@ sealed interface InstallState {
     data class Downloading(val fraction: Float?) : InstallState
     data object Verifying : InstallState
     data object Installing : InstallState
+
     /** The system installer needs the user to confirm; the UI launches [intent] while in front. */
     data class NeedsConfirmation(val intent: Intent) : InstallState
     data class Failed(val message: String) : InstallState
@@ -57,15 +58,24 @@ class UpdateInstaller(private val context: Context) {
         }
     }
 
-    fun dismiss() { if (!events.value.busy) events.value = InstallState.Idle }
+    fun dismiss() {
+        if (!events.value.busy) events.value = InstallState.Idle
+    }
 
     /** The prompt is on screen; its outcome comes back through [InstallResultReceiver]. */
-    fun confirmationShown() { events.value = InstallState.Installing }
+    fun confirmationShown() {
+        events.value = InstallState.Installing
+    }
 
-    private fun fail(message: String) { events.value = InstallState.Failed(message) }
+    private fun fail(message: String) {
+        events.value = InstallState.Failed(message)
+    }
 
     private suspend fun download(url: String): File = withContext(Dispatchers.IO) {
-        val dir = File(app.cacheDir, "update").apply { deleteRecursively(); mkdirs() }
+        val dir = File(app.cacheDir, "update").apply {
+            deleteRecursively()
+            mkdirs()
+        }
         val out = File(dir, "update.apk")
         events.value = InstallState.Downloading(null)
         client.newCall(Request.Builder().url(url).build()).execute().use { r ->
@@ -73,9 +83,12 @@ class UpdateInstaller(private val context: Context) {
             val total = r.body.contentLength().takeIf { it > 0 }
             r.body.byteStream().use { input ->
                 out.outputStream().use { output ->
-                    val buf = ByteArray(64 * 1024); var done = 0L; var n: Int
+                    val buf = ByteArray(64 * 1024)
+                    var done = 0L
+                    var n: Int
                     while (input.read(buf).also { n = it } >= 0) {
-                        output.write(buf, 0, n); done += n
+                        output.write(buf, 0, n)
+                        done += n
                         events.value = InstallState.Downloading(total?.let { done.toFloat() / it })
                     }
                 }
@@ -120,7 +133,9 @@ class UpdateInstaller(private val context: Context) {
                 session.fsync(out)
             }
             val callback = PendingIntent.getBroadcast(
-                app, id, Intent(app, InstallResultReceiver::class.java).setPackage(app.packageName),
+                app,
+                id,
+                Intent(app, InstallResultReceiver::class.java).setPackage(app.packageName),
                 PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_MUTABLE,
             )
             session.commit(callback.intentSender)
@@ -146,7 +161,8 @@ class UpdateInstaller(private val context: Context) {
             rm -f $log
             setsid sh -c 'pm install -r $staged > $log 2>&1 && am start -n $launch; rm -f $staged' < /dev/null > /dev/null 2>&1 &
             echo started
-            """.trimIndent(), 30,
+            """.trimIndent(),
+            30,
         )
         if (!r.ok || !r.out.contains("started")) return fail("root: ${r.err.ifBlank { "exit ${r.exit}" }}")
         // On success this process is killed before the loop ends; reaching the end means pm refused.
@@ -168,7 +184,9 @@ class UpdateInstaller(private val context: Context) {
                     val confirm = intent.getParcelableExtra(Intent.EXTRA_INTENT, Intent::class.java)
                     events.value = confirm?.let { InstallState.NeedsConfirmation(it) } ?: InstallState.Failed("no confirmation intent")
                 }
+
                 PackageInstaller.STATUS_SUCCESS -> events.value = InstallState.Idle
+
                 else -> events.value = InstallState.Failed(
                     intent.getStringExtra(PackageInstaller.EXTRA_STATUS_MESSAGE) ?: "status $status",
                 )

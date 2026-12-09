@@ -20,10 +20,10 @@ import dev.satotek.cellscope.data.storage.ExportFormat
 import dev.satotek.cellscope.data.storage.SampleRecord
 import dev.satotek.cellscope.data.storage.SessionKind
 import dev.satotek.cellscope.data.storage.SnapshotRecord
-import dev.satotek.cellscope.data.visits.VisitedCell
 import dev.satotek.cellscope.data.telephony.RatLock
 import dev.satotek.cellscope.data.telephony.SimInfo
 import dev.satotek.cellscope.data.telephony.TelephonySource
+import dev.satotek.cellscope.data.visits.VisitedCell
 import dev.satotek.cellscope.engine.SamplingEngine
 import dev.satotek.cellscope.fakes.FakeLocationSource
 import dev.satotek.cellscope.fakes.FakeSimSource
@@ -318,7 +318,10 @@ class MainViewModelTest {
     @Test
     fun setPingEnabledTogglesEnginePingLoop() = runTest {
         var probes = 0
-        val h = Harness(this, pingProbe = { probes++; 21.0 })
+        val h = Harness(this, pingProbe = {
+            probes++
+            21.0
+        })
         try {
             h.repo(1).delegate.cells.value = listOf(servingCell(pci = 42))
             h.vm.ensureSampling()

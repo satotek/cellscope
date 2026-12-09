@@ -39,7 +39,9 @@ class SiteMapGeoJsonTest {
         site = null,
         estimate = if (lat != null && lon != null) {
             SiteLocationEstimate(lat, lon, radiusM, EstimationMethod.CENTROID, 10, 0)
-        } else null,
+        } else {
+            null
+        },
     )
 
     private fun servingCell(

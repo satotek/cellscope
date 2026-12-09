@@ -18,7 +18,8 @@ enum class TrackMetric(val key: String, val isCategorical: Boolean = false) {
     RTT("rtt"),
     THROUGHPUT("throughput"),
     BAND("band", isCategorical = true),
-    PCI("pci", isCategorical = true);
+    PCI("pci", isCategorical = true),
+    ;
 
     companion object {
         /**
@@ -139,6 +140,7 @@ object TrackColorMapper {
                 TrackLegendItem(palette.poor, "< ${signed(thresholds.rsrpFair)} dBm"),
             ),
         )
+
         TrackMetric.SINR -> TrackLegend(
             listOf(
                 TrackLegendItem(palette.good, "≥ ${signed(thresholds.sinrGood)}"),
@@ -146,6 +148,7 @@ object TrackColorMapper {
                 TrackLegendItem(palette.poor, "< ${signed(thresholds.sinrFair)} dB"),
             ),
         )
+
         TrackMetric.RSRQ -> TrackLegend(
             listOf(
                 TrackLegendItem(palette.good, "≥ ${signed(thresholds.rsrqGood)}"),
@@ -153,6 +156,7 @@ object TrackColorMapper {
                 TrackLegendItem(palette.poor, "< ${signed(thresholds.rsrqFair)} dB"),
             ),
         )
+
         TrackMetric.RTT -> TrackLegend(
             listOf(
                 TrackLegendItem(palette.good, "< ${SignalThresholds.RTT_GOOD_MS}"),
@@ -160,6 +164,7 @@ object TrackColorMapper {
                 TrackLegendItem(palette.poor, "≥ ${SignalThresholds.RTT_FAIR_MS} ms"),
             ),
         )
+
         TrackMetric.THROUGHPUT -> TrackLegend(
             listOf(
                 TrackLegendItem(palette.good, "≥ ${TrackMetric.THROUGHPUT_GOOD_MBPS}"),
@@ -167,6 +172,7 @@ object TrackColorMapper {
                 TrackLegendItem(palette.poor, "< ${TrackMetric.THROUGHPUT_FAIR_MBPS} Mbps"),
             ),
         )
+
         TrackMetric.BAND -> {
             val counts = HashMap<String, Int>()
             for (p in points) {
@@ -180,6 +186,7 @@ object TrackColorMapper {
             }
             TrackLegend(shown, (ordered.size - shown.size).coerceAtLeast(0))
         }
+
         TrackMetric.PCI -> {
             val counts = HashMap<Int, Int>()
             for (p in points) {

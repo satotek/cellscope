@@ -6,9 +6,9 @@ import android.net.Network
 import android.net.NetworkCapabilities
 import android.net.NetworkRequest
 import android.os.Build
-import android.os.ext.SdkExtensions
 import android.os.Handler
 import android.os.Looper
+import android.os.ext.SdkExtensions
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withTimeoutOrNull
 import okhttp3.Dns
@@ -26,7 +26,9 @@ class CellularBind(
     fun subscriptionId(): Int? = network?.let { n ->
         if (Build.VERSION.SDK_INT >= 35 || SdkExtensions.getExtensionVersion(Build.VERSION_CODES.UPSIDE_DOWN_CAKE) >= 12) {
             cm.getNetworkCapabilities(n)?.subscriptionIds?.singleOrNull()
-        } else null
+        } else {
+            null
+        }
     }
 
     fun client(userAgent: String): OkHttpClient {

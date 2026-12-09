@@ -1,8 +1,5 @@
 package dev.satotek.cellscope.ui.more
 
-import dev.satotek.cellscope.ui.components.FILE_AUTHORITY
-import dev.satotek.cellscope.ui.components.StructuredMigrationWarningPanel
-
 import android.content.Intent
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.PaddingValues
@@ -36,14 +33,16 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.satotek.cellscope.MainViewModel
 import dev.satotek.cellscope.R
 import dev.satotek.cellscope.data.speed.SpeedResult
+import dev.satotek.cellscope.ui.components.FILE_AUTHORITY
 import dev.satotek.cellscope.ui.components.Panel
+import dev.satotek.cellscope.ui.components.StructuredMigrationWarningPanel
 import dev.satotek.cellscope.ui.theme.Mono
 import dev.satotek.cellscope.ui.theme.Palette
+import kotlinx.coroutines.launch
 import java.io.File
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
-import kotlinx.coroutines.launch
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
@@ -84,14 +83,17 @@ internal fun SpeedHistoryPane(vm: MainViewModel, results: List<SpeedResult>) {
                                     supportingContent = {
                                         Text(
                                             "RTT ${r.minRttMs?.let { String.format(Locale.US, "%.0f", it) } ?: "—"} ms · ${r.rat} ${r.band} PCI ${r.pci ?: "—"} · ${r.rsrp ?: "—"} dBm",
-                                            fontFamily = Mono, style = MaterialTheme.typography.bodySmall, color = Palette.textDim,
+                                            fontFamily = Mono,
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = Palette.textDim,
                                         )
                                     },
                                     colors = ListItemDefaults.colors(containerColor = Palette.surface),
                                 ) {
                                     Text(
                                         "${fmtT.format(Date(r.t))}  ▼ ${String.format(Locale.US, "%.1f", r.dlMbps)}  ▲ ${String.format(Locale.US, "%.1f", r.ulMbps)}",
-                                        fontFamily = Mono, fontSize = 13.sp,
+                                        fontFamily = Mono,
+                                        fontSize = 13.sp,
                                     )
                                 }
                             }

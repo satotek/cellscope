@@ -226,7 +226,8 @@ data class EventRecord(
 enum class SessionKind(val dbValue: String) {
     RECORD("record"),
     SAVED("saved"),
-    AUTO("auto");
+    AUTO("auto"),
+    ;
 
     companion object {
         fun fromDb(value: String?): SessionKind = entries.firstOrNull { it.dbValue == value } ?: RECORD

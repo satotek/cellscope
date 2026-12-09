@@ -2,8 +2,15 @@ package dev.satotek.cellscope.data.telephony
 
 /** A 5G display override advertises availability; it is not evidence of an NR connection. */
 object NrConnection {
-    fun state(dataRat: String, override: String, endc: Boolean?, available: Boolean?, restricted: Boolean?,
-              servingNr: Boolean = false, inService: Boolean = true): String = when {
+    fun state(
+        dataRat: String,
+        override: String,
+        endc: Boolean?,
+        available: Boolean?,
+        restricted: Boolean?,
+        servingNr: Boolean = false,
+        inService: Boolean = true,
+    ): String = when {
         !inService -> "NONE"
         dataRat == "NR" -> "SA"
         servingNr -> "CONNECTED"

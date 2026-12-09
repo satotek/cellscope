@@ -1,11 +1,7 @@
 package dev.satotek.cellscope.ui.cells
 
-import dev.satotek.cellscope.ui.components.Legend
-import dev.satotek.cellscope.ui.components.SelectedSitePanel
-
 import android.content.ComponentCallbacks2
 import android.content.res.Configuration
-import android.graphics.Color as AndroidColor
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -65,7 +61,9 @@ import dev.satotek.cellscope.data.visits.EstimationMethod
 import dev.satotek.cellscope.data.visits.SiteLocationEstimator
 import dev.satotek.cellscope.data.visits.SiteSummary
 import dev.satotek.cellscope.ui.components.KeyValueRow
+import dev.satotek.cellscope.ui.components.Legend
 import dev.satotek.cellscope.ui.components.Panel
+import dev.satotek.cellscope.ui.components.SelectedSitePanel
 import dev.satotek.cellscope.ui.components.SiteMapColours
 import dev.satotek.cellscope.ui.components.ratColorExpression
 import dev.satotek.cellscope.ui.theme.Mono
@@ -89,6 +87,7 @@ import org.maplibre.geojson.FeatureCollection
 import java.util.Locale
 import kotlin.math.hypot
 import kotlin.math.roundToInt
+import android.graphics.Color as AndroidColor
 
 private const val SRC_CIRCLES = "cellscope-sites-circles-src"
 private const val SRC_MARKERS = "cellscope-sites-markers-src"
@@ -234,37 +233,81 @@ private fun SitesMapCanvas(
         val observer = LifecycleEventObserver { _, event ->
             if (destroyed) return@LifecycleEventObserver
             when (event) {
-                Lifecycle.Event.ON_CREATE -> if (!created) { created = true; mapView.onCreate(null) }
+                Lifecycle.Event.ON_CREATE -> if (!created) {
+                    created = true
+                    mapView.onCreate(null)
+                }
+
                 Lifecycle.Event.ON_START -> {
-                    if (!created) { created = true; mapView.onCreate(null) }
-                    if (!started) { started = true; mapView.onStart() }
+                    if (!created) {
+                        created = true
+                        mapView.onCreate(null)
+                    }
+                    if (!started) {
+                        started = true
+                        mapView.onStart()
+                    }
                 }
+
                 Lifecycle.Event.ON_RESUME -> {
-                    if (!created) { created = true; mapView.onCreate(null) }
-                    if (!started) { started = true; mapView.onStart() }
-                    if (!resumed) { resumed = true; mapView.onResume() }
+                    if (!created) {
+                        created = true
+                        mapView.onCreate(null)
+                    }
+                    if (!started) {
+                        started = true
+                        mapView.onStart()
+                    }
+                    if (!resumed) {
+                        resumed = true
+                        mapView.onResume()
+                    }
                 }
-                Lifecycle.Event.ON_PAUSE -> if (resumed) { resumed = false; mapView.onPause() }
+
+                Lifecycle.Event.ON_PAUSE -> if (resumed) {
+                    resumed = false
+                    mapView.onPause()
+                }
+
                 Lifecycle.Event.ON_STOP -> {
-                    if (resumed) { resumed = false; mapView.onPause() }
-                    if (started) { started = false; mapView.onStop() }
+                    if (resumed) {
+                        resumed = false
+                        mapView.onPause()
+                    }
+                    if (started) {
+                        started = false
+                        mapView.onStop()
+                    }
                 }
+
                 Lifecycle.Event.ON_DESTROY -> {
-                    if (resumed) { resumed = false; mapView.onPause() }
-                    if (started) { started = false; mapView.onStop() }
+                    if (resumed) {
+                        resumed = false
+                        mapView.onPause()
+                    }
+                    if (started) {
+                        started = false
+                        mapView.onStop()
+                    }
                     destroyed = true
                     mapRef = null
                     loadedStyle = null
                     mapView.onDestroy()
                 }
+
                 else -> {}
             }
         }
         val lowMem = object : ComponentCallbacks2 {
             override fun onConfigurationChanged(newConfig: Configuration) {}
+
             @Deprecated("Deprecated in Java")
-            override fun onLowMemory() { if (!destroyed) mapView.onLowMemory() }
-            override fun onTrimMemory(level: Int) { if (!destroyed) mapView.onLowMemory() }
+            override fun onLowMemory() {
+                if (!destroyed) mapView.onLowMemory()
+            }
+            override fun onTrimMemory(level: Int) {
+                if (!destroyed) mapView.onLowMemory()
+            }
         }
 
         lifecycleOwner.lifecycle.addObserver(observer)
@@ -320,8 +363,14 @@ private fun SitesMapCanvas(
             lifecycleOwner.lifecycle.removeObserver(observer)
             context.applicationContext.unregisterComponentCallbacks(lowMem)
             if (!destroyed) {
-                if (resumed) { resumed = false; mapView.onPause() }
-                if (started) { started = false; mapView.onStop() }
+                if (resumed) {
+                    resumed = false
+                    mapView.onPause()
+                }
+                if (started) {
+                    started = false
+                    mapView.onStop()
+                }
                 destroyed = true
                 mapRef = null
                 loadedStyle = null
@@ -360,7 +409,9 @@ private fun SitesMapCanvas(
         val pad = (36 * density).toInt()
         val initial = if (!focusedInitially && initialFocusKey != null) {
             sites.firstOrNull { it.key == initialFocusKey }?.estimate
-        } else null
+        } else {
+            null
+        }
         if (initial != null) {
             focusedInitially = true
             fitted = false
@@ -381,7 +432,10 @@ private fun SitesMapCanvas(
         AndroidView(factory = { mapView }, modifier = Modifier.fillMaxSize())
         if (!fitted && sites.isNotEmpty()) {
             FilledTonalButton(
-                onClick = { fitted = true; fitTrigger++ },
+                onClick = {
+                    fitted = true
+                    fitTrigger++
+                },
                 contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp),
                 modifier = Modifier.align(Alignment.TopEnd).padding(6.dp),
             ) {

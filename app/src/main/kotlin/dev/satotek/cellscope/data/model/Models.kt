@@ -1,7 +1,7 @@
 package dev.satotek.cellscope.data.model
 
-import dev.satotek.cellscope.data.telephony.SimSummary
 import dev.satotek.cellscope.data.telephony.SimInfo
+import dev.satotek.cellscope.data.telephony.SimSummary
 
 /** Radio access technology of a cell. */
 enum class Rat(val label: String) { NR("5G NR"), LTE("LTE"), WCDMA("WCDMA"), GSM("GSM"), TDSCDMA("TD-SCDMA"), UNKNOWN("?") }
@@ -14,25 +14,32 @@ enum class Rat(val label: String) { NR("5G NR"), LTE("LTE"), WCDMA("WCDMA"), GSM
 data class CellEntry(
     val rat: Rat,
     val registered: Boolean,
-    val isPrimary: Boolean,          // CONNECTION_PRIMARY_SERVING on API 28+
-    val isSecondary: Boolean,        // CONNECTION_SECONDARY_SERVING (SCC in CA)
-    val mcc: String?, val mnc: String?,
+    val isPrimary: Boolean, // CONNECTION_PRIMARY_SERVING on API 28+
+    val isSecondary: Boolean, // CONNECTION_SECONDARY_SERVING (SCC in CA)
+    val mcc: String?,
+    val mnc: String?,
     val operator: String?,
-    val cellId: Long?,               // LTE ECI / NR NCI / WCDMA CID
-    val gnbOrEnb: Long?,             // derived: eNB id (ECI >> 8) / gNB id
-    val sectorId: Int?,              // derived: ECI & 0xFF
-    val pci: Int?,                   // LTE/NR physical cell id, WCDMA PSC
-    val tac: Int?,                   // TAC / LAC
-    val arfcn: Int?,                 // EARFCN / NRARFCN / UARFCN / ARFCN
+    val cellId: Long?, // LTE ECI / NR NCI / WCDMA CID
+    val gnbOrEnb: Long?, // derived: eNB id (ECI >> 8) / gNB id
+    val sectorId: Int?, // derived: ECI & 0xFF
+    val pci: Int?, // LTE/NR physical cell id, WCDMA PSC
+    val tac: Int?, // TAC / LAC
+    val arfcn: Int?, // EARFCN / NRARFCN / UARFCN / ARFCN
     val bands: List<Int>,
     val bandwidthKhz: Int?,
-    val dlMhz: Double?,              // derived from ARFCN
+    val dlMhz: Double?, // derived from ARFCN
     val ulMhz: Double?,
     // Signal
-    val rssi: Int?, val rsrp: Int?, val rsrq: Int?, val sinr: Int?, val cqi: Int?,
-    val ta: Int?,                    // timing advance (LTE) / micros (NR)
-    val csiRsrp: Int?, val csiRsrq: Int?, val csiSinr: Int?,
-    val level: Int,                  // 0..4
+    val rssi: Int?,
+    val rsrp: Int?,
+    val rsrq: Int?,
+    val sinr: Int?,
+    val cqi: Int?,
+    val ta: Int?, // timing advance (LTE) / micros (NR)
+    val csiRsrp: Int?,
+    val csiRsrq: Int?,
+    val csiSinr: Int?,
+    val level: Int, // 0..4
     val asuLevel: Int?,
     val timestampNanos: Long,
 ) {
@@ -42,6 +49,7 @@ data class CellEntry(
         rat == Rat.LTE -> bands.joinToString("/") { "B$it" }
         else -> bands.joinToString("/")
     }
+
     /** Estimated distance from TA: LTE TA unit = 78.12 m; GSM bit period ≈ 553.85 m; NR reports microseconds (c/2 ≈ 150 m/µs). */
     val taDistanceMeters: Double? get() = ta?.let {
         when (rat) {
@@ -55,14 +63,17 @@ data class CellEntry(
 
 /** One carrier component reported through PhysicalChannelConfig (privileged / dumpsys). */
 data class CarrierComponent(
-    val status: String,      // PrimaryServing / SecondaryServing / Unknown
+    val status: String, // PrimaryServing / SecondaryServing / Unknown
     val rat: Rat,
     val band: Int?,
-    val dlArfcn: Int?, val ulArfcn: Int?,
-    val dlKhz: Int?, val ulKhz: Int?,       // cell bandwidth
-    val dlFreqKhz: Int?, val ulFreqKhz: Int?,
+    val dlArfcn: Int?,
+    val ulArfcn: Int?,
+    val dlKhz: Int?,
+    val ulKhz: Int?, // cell bandwidth
+    val dlFreqKhz: Int?,
+    val ulFreqKhz: Int?,
     val pci: Int?,
-    val frequencyRange: String?,            // LOW / MID / HIGH / MMWAVE (NR)
+    val frequencyRange: String?, // LOW / MID / HIGH / MMWAVE (NR)
     val contextIds: List<Int>,
 ) {
     val isPrimary get() = status.startsWith("Primary")
@@ -73,8 +84,8 @@ data class CarrierComponent(
 data class NetworkState(
     val serviceState: String = "—",
     val dataNetworkType: String = "—",
-    val overrideNetworkType: String = "NONE",   // NR_NSA / NR_ADVANCED / LTE_CA / LTE_ADVANCED_PRO
-    val nrState: String = "—",                  // live radio evidence or advertised availability
+    val overrideNetworkType: String = "NONE", // NR_NSA / NR_ADVANCED / LTE_CA / LTE_ADVANCED_PRO
+    val nrState: String = "—", // live radio evidence or advertised availability
     val nrStateSource: String = "",
     val nrAnchorPci: Int? = null,
     val nrFrequencyRange: String = "—",
@@ -113,18 +124,28 @@ enum class NoService { OUT_OF_SERVICE, EMERGENCY_ONLY, RADIO_OFF }
 /** Time-series sample for the chart. Serving-cell metrics plus the NR SCC (NSA) and throughput. */
 data class SignalSample(
     val t: Long,
-    val rat: Rat, val band: String, val pci: Int?,
-    val rsrp: Int?, val rsrq: Int?, val sinr: Int?,
-    val nrRsrp: Int? = null, val nrRsrq: Int? = null, val nrSinr: Int? = null, val nrPci: Int? = null,
-    val rxBps: Long? = null, val txBps: Long? = null,
-    val ccCount: Int = 1,            // total component carriers (LTE + NR), kept for statistics
-    val ccLte: Int = 0, val ccNr: Int = 0,
+    val rat: Rat,
+    val band: String,
+    val pci: Int?,
+    val rsrp: Int?,
+    val rsrq: Int?,
+    val sinr: Int?,
+    val nrRsrp: Int? = null,
+    val nrRsrq: Int? = null,
+    val nrSinr: Int? = null,
+    val nrPci: Int? = null,
+    val rxBps: Long? = null,
+    val txBps: Long? = null,
+    val ccCount: Int = 1, // total component carriers (LTE + NR), kept for statistics
+    val ccLte: Int = 0,
+    val ccNr: Int = 0,
     val neighbours: List<NbSample> = emptyList(),
-    val rttMs: Double? = null,       // null = no probe yet, -1.0 = timeout / loss
+    val rttMs: Double? = null, // null = no probe yet, -1.0 = timeout / loss
     /** Standby SIM: signal from passive callbacks only, so no PCI, band, neighbours or CA. */
     val passive: Boolean = false,
     /** Where the device was; null without a location fix. Lets the live history be drawn on a map. */
-    val lat: Double? = null, val lon: Double? = null,
+    val lat: Double? = null,
+    val lon: Double? = null,
 )
 
 /** Compact per-neighbour measurement kept in every sample for the neighbour time-series. */
@@ -134,9 +155,20 @@ data class NbSample(val rat: Rat, val band: String, val pci: Int?, val arfcn: In
 
 /** One PDN / data call parsed from dumpsys telephony.registry (root). */
 data class DataCall(
-    val apnName: String, val apn: String, val types: String, val state: String, val transport: String,
-    val networkType: String, val iface: String?, val addresses: List<String>, val dns: List<String>, val pcscf: List<String>,
-    val mtu: Int?, val qos: String?, val failCause: String?, val netId: Int?,
+    val apnName: String,
+    val apn: String,
+    val types: String,
+    val state: String,
+    val transport: String,
+    val networkType: String,
+    val iface: String?,
+    val addresses: List<String>,
+    val dns: List<String>,
+    val pcscf: List<String>,
+    val mtu: Int?,
+    val qos: String?,
+    val failCause: String?,
+    val netId: Int?,
 )
 
 /** Rolling latency statistics over the visible window. */
@@ -169,15 +201,20 @@ class HistoryWindow(
     val lastSample: SignalSample? get() = samples.lastOrNull()
 
     override fun equals(other: Any?): Boolean =
-        this === other || (other is HistoryWindow &&
-            version == other.version &&
-            samples.size == other.samples.size &&
-            events.size == other.events.size &&
-            (version != 0L || (samples == other.samples && events == other.events)))
+        this === other || (
+            other is HistoryWindow &&
+                version == other.version &&
+                samples.size == other.samples.size &&
+                events.size == other.events.size &&
+                (version != 0L || (samples == other.samples && events == other.events))
+            )
 
     override fun hashCode(): Int =
-        if (version != 0L) version.hashCode()
-        else 31 * samples.hashCode() + events.hashCode()
+        if (version != 0L) {
+            version.hashCode()
+        } else {
+            31 * samples.hashCode() + events.hashCode()
+        }
 
     override fun toString(): String =
         "HistoryWindow(samples=${samples.size}, events=${events.size}, version=$version)"
@@ -189,7 +226,7 @@ class HistoryWindow(
 
 /** Everything that requires root. */
 data class RootState(
-    val available: Boolean? = null,       // null = not probed yet
+    val available: Boolean? = null, // null = not probed yet
     val enabled: Boolean = false,
     val physicalChannels: List<CarrierComponent> = emptyList(),
     val physicalChannelsRaw: String = "",
@@ -223,6 +260,7 @@ data class Snapshot(
     val simSummaries: Map<Int, SimSummary> = emptyMap(),
 ) {
     val serving: CellEntry? get() = cells.firstOrNull { it.isPrimary } ?: cells.firstOrNull { it.registered }
+
     /** CellInfo rarely flags SCCs; correlate with PhysicalChannelConfig by (PCI, ARFCN) instead. */
     private val sccKeys: Set<Pair<Int?, Int?>> get() = root.physicalChannels.filter { !it.isPrimary }.map { it.pci to it.dlArfcn }.toSet()
     val secondaries: List<CellEntry> get() = cells.filter { it.isSecondary || (it.pci to it.arfcn) in sccKeys }
@@ -233,12 +271,13 @@ data class Snapshot(
  * CC count labels. EN-DC has two independent aggregations (LTE side + NR side), so "6CC" for
  * LTE 4CC + NR 2CC is meaningless — show them separately.
  */
-fun ccShort(lte: Int, nr: Int): String = if (lte > 0 && nr > 0) "${lte}+${nr}CC" else "${lte + nr}CC"
+fun ccShort(lte: Int, nr: Int): String = if (lte > 0 && nr > 0) "$lte+${nr}CC" else "${lte + nr}CC"
 fun ccLong(lte: Int, nr: Int): String = when {
     lte > 0 && nr > 0 -> "LTE ${lte}CC + NR ${nr}CC"
     nr > 0 -> "NR ${nr}CC"
     else -> "LTE ${lte}CC"
 }
+
 /** Split a PhysicalChannelConfig list (or fallback cell list) into (lte, nr) carrier counts. */
 fun ccSplit(components: List<CarrierComponent>): Pair<Int, Int> =
     components.count { it.rat != Rat.NR } to components.count { it.rat == Rat.NR }

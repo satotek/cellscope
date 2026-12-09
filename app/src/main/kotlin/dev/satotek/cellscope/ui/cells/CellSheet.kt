@@ -49,8 +49,8 @@ import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.drawText
-import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import dev.satotek.cellscope.R
@@ -148,8 +148,13 @@ internal fun CellSheet(
 
     ModalBottomSheet(onDismissRequest = onDismiss, sheetState = sheet, containerColor = Palette.bg) {
         CellSheetContent(
-            key = key, rat = rat, cell = cell, history = history,
-            visit = visit, site = site, onShowSite = onShowSite,
+            key = key,
+            rat = rat,
+            cell = cell,
+            history = history,
+            visit = visit,
+            site = site,
+            onShowSite = onShowSite,
         )
     }
 }
@@ -191,8 +196,11 @@ internal fun CellSheetContent(
 
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             WINDOWS_MIN.forEach { m ->
-                FilterChip(selected = windowMin == m.toLong(), onClick = { windowMin = m.toLong() },
-                    label = { Text(stringResource(R.string.cell_sheet_window, m)) })
+                FilterChip(
+                    selected = windowMin == m.toLong(),
+                    onClick = { windowMin = m.toLong() },
+                    label = { Text(stringResource(R.string.cell_sheet_window, m)) },
+                )
             }
         }
         CellTrend(h, lastT - windowMin * 60_000L, lastT, Modifier.fillMaxWidth().height(140.dp))
@@ -201,22 +209,26 @@ internal fun CellSheetContent(
             LegendDot(Palette.textDim, stringResource(R.string.cell_sheet_serving))
         }
 
-        StatGrid(listOf(
-            stringResource(R.string.cell_sheet_min_avg_max) to listOf(h.min, h.avg, h.max).joinToString(" / ") { fmt(it) },
-            stringResource(R.string.cell_sheet_seen) to duration(h.seenMs),
-            stringResource(R.string.cell_sheet_served) to duration(h.servingMs),
-            stringResource(R.string.cell_sheet_handovers) to stringResource(R.string.cell_sheet_handovers_value, h.handoversIn, h.handoversOut),
-        ))
+        StatGrid(
+            listOf(
+                stringResource(R.string.cell_sheet_min_avg_max) to listOf(h.min, h.avg, h.max).joinToString(" / ") { fmt(it) },
+                stringResource(R.string.cell_sheet_seen) to duration(h.seenMs),
+                stringResource(R.string.cell_sheet_served) to duration(h.servingMs),
+                stringResource(R.string.cell_sheet_handovers) to stringResource(R.string.cell_sheet_handovers_value, h.handoversIn, h.handoversOut),
+            ),
+        )
 
         if (visit != null) {
             HorizontalDivider(color = Palette.outline.copy(alpha = 0.5f))
             val date = SimpleDateFormat("yyyy/MM/dd HH:mm", LocalConfiguration.current.locales[0])
-            StatGrid(listOf(
-                stringResource(R.string.cell_sheet_first_seen) to date.format(Date(visit.firstSeen)),
-                stringResource(R.string.cell_sheet_visits) to visit.visits.toString(),
-                stringResource(R.string.cell_sheet_best) to (visit.bestRsrp?.let { "${fmt(it)} dBm" } ?: "—"),
-                stringResource(R.string.cell_sheet_site) to (site?.label ?: "—"),
-            ))
+            StatGrid(
+                listOf(
+                    stringResource(R.string.cell_sheet_first_seen) to date.format(Date(visit.firstSeen)),
+                    stringResource(R.string.cell_sheet_visits) to visit.visits.toString(),
+                    stringResource(R.string.cell_sheet_best) to (visit.bestRsrp?.let { "${fmt(it)} dBm" } ?: "—"),
+                    stringResource(R.string.cell_sheet_site) to (site?.label ?: "—"),
+                ),
+            )
         }
         if (onShowSite != null) {
             OutlinedButton(onClick = onShowSite, modifier = Modifier.fillMaxWidth()) {
@@ -302,12 +314,23 @@ private fun CellTrend(h: CellHistory, fromT: Long, toT: Long, modifier: Modifier
             val path = Path()
             var open = false
             for ((t, v) in points) {
-                if (v == null) { open = false; continue }
+                if (v == null) {
+                    open = false
+                    continue
+                }
                 if (open) path.lineTo(x(t), y(v)) else path.moveTo(x(t), y(v))
                 open = true
             }
-            drawPath(path, color, style = Stroke(width, cap = StrokeCap.Round, join = StrokeJoin.Round,
-                pathEffect = if (dashed) PathEffect.dashPathEffect(floatArrayOf(8f, 8f)) else null))
+            drawPath(
+                path,
+                color,
+                style = Stroke(
+                    width,
+                    cap = StrokeCap.Round,
+                    join = StrokeJoin.Round,
+                    pathEffect = if (dashed) PathEffect.dashPathEffect(floatArrayOf(8f, 8f)) else null,
+                ),
+            )
         }
         line(h.servingRsrp, servingColor, 1.5.dp.toPx(), dashed = true)
         val samples = h.servingRsrp.map { it.first }

@@ -1,11 +1,5 @@
 package dev.satotek.cellscope.ui.replay
 
-import dev.satotek.cellscope.ui.components.ChartPanel
-import dev.satotek.cellscope.ui.components.Legend
-import dev.satotek.cellscope.ui.map.TrackPanel
-import dev.satotek.cellscope.ui.signal.DEFAULT_STACKED_PANELS
-import dev.satotek.cellscope.ui.signal.SampleSheet
-
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.layout.Arrangement
@@ -53,12 +47,20 @@ import dev.satotek.cellscope.data.model.SignalSample
 import dev.satotek.cellscope.data.model.SignalThresholds
 import dev.satotek.cellscope.data.replay.ReplayData
 import dev.satotek.cellscope.data.replay.Track
+import dev.satotek.cellscope.ui.components.ChartPanel
 import dev.satotek.cellscope.ui.components.EventRow
+import dev.satotek.cellscope.ui.components.Legend
 import dev.satotek.cellscope.ui.components.Panel
 import dev.satotek.cellscope.ui.components.RatStrip
 import dev.satotek.cellscope.ui.components.Series
 import dev.satotek.cellscope.ui.components.SignalChart
 import dev.satotek.cellscope.ui.components.Zone
+import dev.satotek.cellscope.ui.components.fmtMbps
+import dev.satotek.cellscope.ui.components.fmtMs
+import dev.satotek.cellscope.ui.components.fmtSpan
+import dev.satotek.cellscope.ui.map.TrackPanel
+import dev.satotek.cellscope.ui.signal.DEFAULT_STACKED_PANELS
+import dev.satotek.cellscope.ui.signal.SampleSheet
 import dev.satotek.cellscope.ui.theme.LocalSignalThresholds
 import dev.satotek.cellscope.ui.theme.Mono
 import dev.satotek.cellscope.ui.theme.Palette
@@ -67,22 +69,22 @@ import java.util.Date
 import java.util.Locale
 import kotlin.math.abs
 import kotlin.math.hypot
-import dev.satotek.cellscope.ui.components.fmtMbps
-import dev.satotek.cellscope.ui.components.fmtMs
-import dev.satotek.cellscope.ui.components.fmtSpan
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun ReplayScreen(
-    sessionId: Long, sessionName: String,
-    panels: List<String>, onPanelsChange: (List<String>) -> Unit,
+    sessionId: Long,
+    sessionName: String,
+    panels: List<String>,
+    onPanelsChange: (List<String>) -> Unit,
     loadSession: suspend (Long) -> ReplayData,
 ) {
     var data by remember(sessionId) { mutableStateOf<ReplayData?>(null) }
     var error by remember(sessionId) { mutableStateOf<String?>(null) }
     val failed = stringResource(R.string.replay_failed)
     LaunchedEffect(sessionId) {
-        data = null; error = null
+        data = null
+        error = null
         runCatching { loadSession(sessionId) }
             .onSuccess { data = it }
             .onFailure { error = it.message ?: failed }
@@ -97,8 +99,10 @@ fun ReplayScreen(
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun ReplayScreen(
-    data: ReplayData, fileName: String,
-    panels: List<String> = DEFAULT_STACKED_PANELS, onPanelsChange: (List<String>) -> Unit = {},
+    data: ReplayData,
+    fileName: String,
+    panels: List<String> = DEFAULT_STACKED_PANELS,
+    onPanelsChange: (List<String>) -> Unit = {},
 ) {
     ReplayBody(data, fileName, panels, onPanelsChange)
 }
@@ -106,8 +110,10 @@ fun ReplayScreen(
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 private fun ReplayBody(
-    data: ReplayData, fileName: String,
-    panels: List<String>, onPanelsChange: (List<String>) -> Unit,
+    data: ReplayData,
+    fileName: String,
+    panels: List<String>,
+    onPanelsChange: (List<String>) -> Unit,
 ) {
     val h = data.samples
     val track = remember(data) { Track.points(data) }
@@ -143,8 +149,15 @@ private fun ReplayBody(
         var w = (end - start).coerceIn(spanMin, spanMax)
         var s = start
         var e = s + w
-        if (s < dataStart) { s = dataStart; e = s + w }
-        if (e > dataEnd) { e = dataEnd; s = (e - w).coerceAtLeast(dataStart); w = e - s }
+        if (s < dataStart) {
+            s = dataStart
+            e = s + w
+        }
+        if (e > dataEnd) {
+            e = dataEnd
+            s = (e - w).coerceAtLeast(dataStart)
+            w = e - s
+        }
         viewStart.longValue = s
         viewEnd.longValue = e.coerceAtLeast(s + 1)
     }
@@ -158,12 +171,15 @@ private fun ReplayBody(
                     if (h.isNotEmpty()) {
                         Text(
                             stringResource(R.string.replay_meta, h.size, events.size, fmtT.format(Date(dataStart)), fmtT.format(Date(dataEnd))),
-                            style = MaterialTheme.typography.bodySmall, color = Palette.textDim,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = Palette.textDim,
                         )
                     }
                     Text(
                         if (zoomed) "${fmtT.format(Date(vs))} – ${fmtT.format(Date(ve))} · ${fmtSpan(ve - vs)}" else fmtSpan(dataEnd - dataStart),
-                        fontFamily = Mono, fontSize = 13.sp, color = if (zoomed) Palette.accent else Palette.text,
+                        fontFamily = Mono,
+                        fontSize = 13.sp,
+                        color = if (zoomed) Palette.accent else Palette.text,
                     )
                 }
                 if (zoomed) {
@@ -173,8 +189,10 @@ private fun ReplayBody(
                 }
             }
         }
-        if (track.size >= 2) item {
-            TrackPanel(stringResource(R.string.replay_map), track, events, selectedT, onSelect = { selectedT = it })
+        if (track.size >= 2) {
+            item {
+                TrackPanel(stringResource(R.string.replay_map), track, events, selectedT, onSelect = { selectedT = it })
+            }
         }
         item {
             Box(
@@ -193,12 +211,19 @@ private fun ReplayBody(
                                 val pressed = event.changes.filter { it.pressed }
                                 if (pressed.isEmpty()) break
                                 if (pressed.size >= 2) {
-                                    var sx = 0f; var sy = 0f
-                                    pressed.fastForEach { sx += it.position.x; sy += it.position.y }
+                                    var sx = 0f
+                                    var sy = 0f
+                                    pressed.fastForEach {
+                                        sx += it.position.x
+                                        sy += it.position.y
+                                    }
                                     val c = Offset(sx / pressed.size, sy / pressed.size)
                                     val span = (pressed[0].position - pressed[1].position).getDistance().coerceAtLeast(1f)
                                     if (!zooming) {
-                                        zooming = true; dragging = true; lastCentroid = c; lastSpan = span
+                                        zooming = true
+                                        dragging = true
+                                        lastCentroid = c
+                                        lastSpan = span
                                     } else {
                                         val zoom = (span / lastSpan).coerceIn(0.5f, 2f)
                                         val wpx = size.width.toFloat().coerceAtLeast(1f)
@@ -209,7 +234,8 @@ private fun ReplayBody(
                                         val anchor = curS + (w * frac).toLong()
                                         val newW = (w / zoom).toLong().coerceIn(spanMin, spanMax)
                                         clampView(anchor - (newW * frac).toLong(), anchor - (newW * frac).toLong() + newW)
-                                        lastCentroid = c; lastSpan = span
+                                        lastCentroid = c
+                                        lastSpan = span
                                     }
                                     pressed.fastForEach { it.consume() }
                                 } else {
@@ -225,7 +251,9 @@ private fun ReplayBody(
                                             if (dx > dy) {
                                                 dragging = true
                                                 lastCentroid = ch.position
-                                            } else break
+                                            } else {
+                                                break
+                                            }
                                         }
                                     }
                                     if (dragging && !zooming) {
@@ -246,36 +274,67 @@ private fun ReplayBody(
                         RatStrip(h, range = range, modifier = Modifier.clip(androidx.compose.foundation.shape.RoundedCornerShape(4.dp)))
                         Spacer(Modifier.height(4.dp))
                         Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                            Legend(Palette.nr, "NR"); Legend(Palette.lte, "LTE"); Legend(Palette.wcdma, "3G")
-                            Spacer(Modifier.width(6.dp)); Legend(Palette.accent, "CA")
+                            Legend(Palette.nr, "NR")
+                            Legend(Palette.lte, "LTE")
+                            Legend(Palette.wcdma, "3G")
+                            Spacer(Modifier.width(6.dp))
+                            Legend(Palette.accent, "CA")
                         }
                     }
                     ChartPanel("RSRP", "dBm", last?.rsrp, Palette.rsrp(last?.rsrp), hasNr, last?.nrRsrp, servingColor = servingColor) {
-                        SignalChart(h, events, listOfNotNull(
-                            Series("serving", servingColor) { it.rsrp },
-                            if (hasNr) Series("NR SCC", Palette.nr) { it.nrRsrp } else null,
-                        ), -140, -60, 20, zonesRsrp, cursorT = selectedT, onTapSample = { selectedMetric = "RSRP"; onTap(it) }, range = range)
+                        SignalChart(
+                            h, events,
+                            listOfNotNull(
+                                Series("serving", servingColor) { it.rsrp },
+                                if (hasNr) Series("NR SCC", Palette.nr) { it.nrRsrp } else null,
+                            ),
+                            -140, -60, 20, zonesRsrp, cursorT = selectedT, onTapSample = {
+                                selectedMetric = "RSRP"
+                                onTap(it)
+                            }, range = range,
+                        )
                     }
                     ChartPanel("RSRQ", "dB", last?.rsrq, Palette.rsrq(last?.rsrq), hasNr, last?.nrRsrq, servingColor = servingColor) {
-                        SignalChart(h, events, listOfNotNull(
-                            Series("serving", servingColor) { it.rsrq },
-                            if (hasNr) Series("NR SCC", Palette.nr) { it.nrRsrq } else null,
-                        ), -25, 0, 5, zonesRsrq, heightDp = 150, cursorT = selectedT, onTapSample = { selectedMetric = "RSRQ"; onTap(it) }, range = range)
+                        SignalChart(
+                            h, events,
+                            listOfNotNull(
+                                Series("serving", servingColor) { it.rsrq },
+                                if (hasNr) Series("NR SCC", Palette.nr) { it.nrRsrq } else null,
+                            ),
+                            -25, 0, 5, zonesRsrq, heightDp = 150, cursorT = selectedT, onTapSample = {
+                                selectedMetric = "RSRQ"
+                                onTap(it)
+                            }, range = range,
+                        )
                     }
                     ChartPanel("SINR", "dB", last?.sinr, Palette.sinr(last?.sinr), hasNr, last?.nrSinr, servingColor = servingColor) {
-                        SignalChart(h, events, listOfNotNull(
-                            Series("serving", servingColor) { it.sinr },
-                            if (hasNr) Series("NR SCC", Palette.nr) { it.nrSinr } else null,
-                        ), -10, 30, 10, zonesSinr, heightDp = 150, cursorT = selectedT, onTapSample = { selectedMetric = "SINR"; onTap(it) }, range = range)
+                        SignalChart(
+                            h, events,
+                            listOfNotNull(
+                                Series("serving", servingColor) { it.sinr },
+                                if (hasNr) Series("NR SCC", Palette.nr) { it.nrSinr } else null,
+                            ),
+                            -10, 30, 10, zonesSinr, heightDp = 150, cursorT = selectedT, onTapSample = {
+                                selectedMetric = "SINR"
+                                onTap(it)
+                            }, range = range,
+                        )
                     }
                     run {
                         val maxMbps = (vis.maxOfOrNull { maxOf(it.rxBps ?: 0, it.txBps ?: 0) } ?: 0L) / 1_000_000.0
                         val top = listOf(5, 10, 20, 50, 100, 200, 500, 1000, 2000).firstOrNull { it > maxMbps } ?: 4000
                         ChartPanel(stringResource(R.string.stats_throughput), "Mbps", last?.rxBps?.let { (it / 1_000_000).toInt() }, Palette.text, false, null, subtitle = "▼ ${fmtMbps(last?.rxBps)}  ▲ ${fmtMbps(last?.txBps)} Mbps") {
-                            SignalChart(h, events, listOf(
-                                Series("rx", Palette.nr) { it.rxBps?.let { b -> (b / 100_000).toInt() } },
-                                Series("tx", Palette.wcdma) { it.txBps?.let { b -> (b / 100_000).toInt() } },
-                            ), 0, top * 10, top * 10 / 5, emptyList(), heightDp = 140, yFormat = { (it / 10).toString() }, cursorT = selectedT, onTapSample = { selectedMetric = "SPEED"; onTap(it) }, range = range)
+                            SignalChart(
+                                h, events,
+                                listOf(
+                                    Series("rx", Palette.nr) { it.rxBps?.let { b -> (b / 100_000).toInt() } },
+                                    Series("tx", Palette.wcdma) { it.txBps?.let { b -> (b / 100_000).toInt() } },
+                                ),
+                                0, top * 10, top * 10 / 5, emptyList(), heightDp = 140, yFormat = { (it / 10).toString() }, cursorT = selectedT, onTapSample = {
+                                    selectedMetric = "SPEED"
+                                    onTap(it)
+                                }, range = range,
+                            )
                         }
                     }
                     run {
@@ -291,17 +350,26 @@ private fun ReplayBody(
                                 keys.forEachIndexed { i, k -> Legend(palette[i], k) }
                             }
                             Spacer(Modifier.height(6.dp))
-                            SignalChart(h, events,
+                            SignalChart(
+                                h, events,
                                 listOf(Series("serving", servingColor) { it.rsrp }) + keys.mapIndexed { i, k ->
                                     Series(k, palette[i]) { smp -> smp.neighbours.firstOrNull { it.key == k }?.rsrp }
-                                }, -140, -60, 20, zonesRsrp, heightDp = 200, pillsFor = 1, cursorT = selectedT, onTapSample = onTap, range = range)
+                                },
+                                -140, -60, 20, zonesRsrp, heightDp = 200, pillsFor = 1, cursorT = selectedT, onTapSample = onTap, range = range,
+                            )
                         }
                     }
                     run {
                         val rtts = vis.mapNotNull { it.rttMs }
                         val ok = rtts.filter { it >= 0 }
-                        val st = PingStats(rtts.size, rtts.count { it < 0 }, ok.minOrNull(), ok.average().takeIf { ok.isNotEmpty() }, ok.maxOrNull(),
-                            jitter = if (ok.size > 1) ok.zipWithNext { a, b -> abs(a - b) }.average() else null)
+                        val st = PingStats(
+                            rtts.size,
+                            rtts.count { it < 0 },
+                            ok.minOrNull(),
+                            ok.average().takeIf { ok.isNotEmpty() },
+                            ok.maxOrNull(),
+                            jitter = if (ok.size > 1) ok.zipWithNext { a, b -> abs(a - b) }.average() else null,
+                        )
                         val top = listOf(50, 100, 200, 500, 1000, 2000).firstOrNull { it > (st.max ?: 0.0) } ?: 5000
                         val lastRtt = last?.rttMs
                         Panel {
@@ -311,12 +379,29 @@ private fun ReplayBody(
                                     Text("min ${fmtMs(st.min)} · avg ${fmtMs(st.avg)} · max ${fmtMs(st.max)} · jitter ${fmtMs(st.jitter)} · loss ${String.format(Locale.US, "%.1f", st.lossPct)}%", fontFamily = Mono, fontSize = 11.sp, color = Palette.text)
                                 }
                                 val c = Palette.rtt(lastRtt)
-                                Text(if (lastRtt == null) "—" else if (lastRtt < 0) "LOST" else lastRtt.toInt().toString(), fontFamily = Mono, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold, style = MaterialTheme.typography.headlineMedium, color = c)
+                                Text(
+                                    if (lastRtt == null) {
+                                        "—"
+                                    } else if (lastRtt < 0) {
+                                        "LOST"
+                                    } else {
+                                        lastRtt.toInt().toString()
+                                    },
+                                    fontFamily = Mono,
+                                    fontWeight = androidx.compose.ui.text.font.FontWeight.Bold,
+                                    style = MaterialTheme.typography.headlineMedium,
+                                    color = c,
+                                )
                                 Text(" ms", style = MaterialTheme.typography.bodySmall, color = Palette.textDim, modifier = Modifier.padding(top = 10.dp))
                             }
                             Spacer(Modifier.height(6.dp))
-                            SignalChart(h, events, listOf(Series("rtt", Palette.nr) { it.rttMs?.takeIf { r -> r >= 0 }?.toInt() }),
-                                0, top, top / 5, listOf(Zone(SignalThresholds.RTT_GOOD_MS, Palette.good.copy(alpha = 0.05f)), Zone(SignalThresholds.RTT_FAIR_MS, Palette.fair.copy(alpha = 0.06f)), Zone(top, Palette.poor.copy(alpha = 0.07f))), heightDp = 140, cursorT = selectedT, onTapSample = { selectedMetric = "RTT"; onTap(it) }, range = range)
+                            SignalChart(
+                                h, events, listOf(Series("rtt", Palette.nr) { it.rttMs?.takeIf { r -> r >= 0 }?.toInt() }),
+                                0, top, top / 5, listOf(Zone(SignalThresholds.RTT_GOOD_MS, Palette.good.copy(alpha = 0.05f)), Zone(SignalThresholds.RTT_FAIR_MS, Palette.fair.copy(alpha = 0.06f)), Zone(top, Palette.poor.copy(alpha = 0.07f))), heightDp = 140, cursorT = selectedT, onTapSample = {
+                                    selectedMetric = "RTT"
+                                    onTap(it)
+                                }, range = range,
+                            )
                         }
                     }
                 }
@@ -327,8 +412,17 @@ private fun ReplayBody(
         items(events.asReversed().take(30)) { EventRow(it) }
     }
     selectedT?.let { t ->
-        if (h.isNotEmpty()) SampleSheet(h, events, t, onDismiss = { selectedT = null },
-            panels = panels, onPanelsChange = onPanelsChange, initialMetric = selectedMetric, pinned = true)
+        if (h.isNotEmpty()) {
+            SampleSheet(
+                h,
+                events,
+                t,
+                onDismiss = { selectedT = null },
+                panels = panels,
+                onPanelsChange = onPanelsChange,
+                initialMetric = selectedMetric,
+                pinned = true,
+            )
+        }
     }
 }
-

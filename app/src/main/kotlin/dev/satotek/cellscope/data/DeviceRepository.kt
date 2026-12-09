@@ -1,11 +1,11 @@
 package dev.satotek.cellscope.data
 
-import dev.satotek.cellscope.BuildConfig
 import android.content.Context
 import android.graphics.Bitmap
 import android.net.wifi.WifiManager
 import android.provider.Settings
 import android.telephony.SubscriptionManager
+import dev.satotek.cellscope.BuildConfig
 import dev.satotek.cellscope.data.model.CellEntry
 import dev.satotek.cellscope.data.model.Snapshot
 import dev.satotek.cellscope.data.root.PrivAppInstaller

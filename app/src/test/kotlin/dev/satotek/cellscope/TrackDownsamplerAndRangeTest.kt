@@ -48,7 +48,11 @@ class TrackDownsamplerAndRangeTest {
         var t = 1_000_000L
         val samples = ArrayList<SignalSample>(1_000)
         for (i in 0 until 1_000) {
-            if (i == 800) t += 120_000L else if (i > 0) t += 1_000L
+            if (i == 800) {
+                t += 120_000L
+            } else if (i > 0) {
+                t += 1_000L
+            }
             val pci = if (i < 250) 10 else 20
             val band = if (i < 600) "B3" else "n78"
             val rat = if (i < 600) Rat.LTE else Rat.NR

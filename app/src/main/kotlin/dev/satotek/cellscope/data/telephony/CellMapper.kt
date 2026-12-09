@@ -1,12 +1,12 @@
 package dev.satotek.cellscope.data.telephony
 
+import android.telephony.CellIdentityNr
 import android.telephony.CellInfo
 import android.telephony.CellInfoGsm
 import android.telephony.CellInfoLte
 import android.telephony.CellInfoNr
 import android.telephony.CellInfoTdscdma
 import android.telephony.CellInfoWcdma
-import android.telephony.CellIdentityNr
 import android.telephony.CellSignalStrengthNr
 import dev.satotek.cellscope.data.model.CellEntry
 import dev.satotek.cellscope.data.model.Rat

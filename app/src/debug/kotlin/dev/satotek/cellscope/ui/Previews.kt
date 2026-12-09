@@ -13,6 +13,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import dev.satotek.cellscope.HudPage
 import dev.satotek.cellscope.data.model.CarrierComponent
 import dev.satotek.cellscope.data.model.CellEntry
 import dev.satotek.cellscope.data.model.CellEvent
@@ -25,20 +26,19 @@ import dev.satotek.cellscope.data.model.Rat
 import dev.satotek.cellscope.data.model.RootState
 import dev.satotek.cellscope.data.model.SignalSample
 import dev.satotek.cellscope.data.model.Snapshot
-import dev.satotek.cellscope.HudPage
+import dev.satotek.cellscope.data.replay.ReplayData
 import dev.satotek.cellscope.data.root.PrivAppInstaller
+import dev.satotek.cellscope.engine.HistoryStore
 import dev.satotek.cellscope.ui.cells.CellsScreen
+import dev.satotek.cellscope.ui.hud.PipHud
 import dev.satotek.cellscope.ui.more.MoreScreen
 import dev.satotek.cellscope.ui.overview.OverviewScreen
-import dev.satotek.cellscope.ui.hud.PipHud
 import dev.satotek.cellscope.ui.raw.RawScreen
-import dev.satotek.cellscope.ui.signal.SignalScreen
-import dev.satotek.cellscope.ui.signal.DEFAULT_STACKED_PANELS
-import dev.satotek.cellscope.engine.HistoryStore
-import dev.satotek.cellscope.data.replay.ReplayData
 import dev.satotek.cellscope.ui.replay.ReplayScreen
-import dev.satotek.cellscope.ui.stats.StatsScreen
+import dev.satotek.cellscope.ui.signal.DEFAULT_STACKED_PANELS
+import dev.satotek.cellscope.ui.signal.SignalScreen
 import dev.satotek.cellscope.ui.snapshot.SnapshotCard
+import dev.satotek.cellscope.ui.stats.StatsScreen
 import dev.satotek.cellscope.ui.theme.CellScopeTheme
 import dev.satotek.cellscope.ui.theme.Mono
 import dev.satotek.cellscope.ui.theme.Palette
@@ -56,8 +56,11 @@ object PreviewData {
     )
     val cells = listOf(
         cell(Rat.LTE, 3, 179, 1300, -89, primary = true, reg = true),
-        cell(Rat.LTE, 1, 163, 100, -95), cell(Rat.LTE, 18, 6, 5925, -91), cell(Rat.LTE, 18, 198, 5925, -93),
-        cell(Rat.NR, 77, 220, 647328, -108), cell(Rat.NR, 77, 685, 647328, -111),
+        cell(Rat.LTE, 1, 163, 100, -95),
+        cell(Rat.LTE, 18, 6, 5925, -91),
+        cell(Rat.LTE, 18, 198, 5925, -93),
+        cell(Rat.NR, 77, 220, 647328, -108),
+        cell(Rat.NR, 77, 685, 647328, -111),
     )
     val cc = listOf(
         CarrierComponent("PrimaryServing", Rat.LTE, 3, 1300, 19300, 20000, 20000, 1815000, 1720000, 179, "MID", listOf(301)),
@@ -76,9 +79,16 @@ object PreviewData {
             rsrp = (-90 + 6 * sin(i / 15.0)).toInt(), rsrq = (-11 + 2 * sin(i / 9.0)).toInt(), sinr = (7 + 5 * sin(i / 20.0)).toInt(),
             nrRsrp = (-108 + 5 * sin(i / 12.0)).toInt(), nrRsrq = -13, nrSinr = (1 + 4 * sin(i / 7.0)).toInt(), nrPci = 220,
             rxBps = if (i in 100..130) 120_000_000L else 300_000L, txBps = 200_000L,
-            ccCount = when { i < 80 -> 2; i < 220 -> 3; else -> 4 },
-            neighbours = listOfNotNull(NbSample(Rat.LTE, "B18", 6, 5925, (-92 + 3 * sin(i / 10.0)).toInt(), -13, 0), NbSample(Rat.NR, "n77", 685, 647328, (-111 + 4 * sin(i / 8.0)).toInt(), -15, -3),
-                NbSample(Rat.LTE, "B3", 301, 1300, -104, -15, -2).takeIf { i < 280 }),
+            ccCount = when {
+                i < 80 -> 2
+                i < 220 -> 3
+                else -> 4
+            },
+            neighbours = listOfNotNull(
+                NbSample(Rat.LTE, "B18", 6, 5925, (-92 + 3 * sin(i / 10.0)).toInt(), -13, 0),
+                NbSample(Rat.NR, "n77", 685, 647328, (-111 + 4 * sin(i / 8.0)).toInt(), -15, -3),
+                NbSample(Rat.LTE, "B3", 301, 1300, -104, -15, -2).takeIf { i < 280 },
+            ),
             rttMs = if (i % 37 == 0) -1.0 else 30.0 + 10 * sin(i / 5.0),
         )
     }
@@ -98,47 +108,58 @@ object PreviewData {
         ),
         root = RootState(true, true, cc, "mPhysicalChannelConfigs=[…]", listOf("09-17 10:00:00.000 D NetworkTypeController: [0] NrConnectedAdvancedState: process EVENT_…"), mapOf("gsm.version.baseband" to "g6-…"), calls),
         privilege = PrivilegeLevel.ROOT, permissionsGranted = true, lastUpdate = history.last().t, updateCount = 300,
-        location = 35.6812 to 139.7671, locationAccuracyM = 8f  // Tokyo Station — fake data must not carry a real location,
+        location = 35.6812 to 139.7671, locationAccuracyM = 8f, // Tokyo Station — fake data must not carry a real location,
     )
 }
 
 @Preview(name = "Home", showBackground = true, backgroundColor = 0xFF0B0F14, heightDp = 1600)
-@Composable fun PreviewOverview() = CellScopeTheme { OverviewScreen(PreviewData.snapshot, PreviewData.historyWindow) }
+@Composable
+fun PreviewOverview() = CellScopeTheme { OverviewScreen(PreviewData.snapshot, PreviewData.historyWindow) }
 
 @Preview(name = "Cells", showBackground = true, backgroundColor = 0xFF0B0F14, heightDp = 1400)
-@Composable fun PreviewCells() = CellScopeTheme { CellsScreen(PreviewData.snapshot, PreviewData.historyWindow) }
+@Composable
+fun PreviewCells() = CellScopeTheme { CellsScreen(PreviewData.snapshot, PreviewData.historyWindow) }
 
 @Preview(name = "Signal", showBackground = true, backgroundColor = 0xFF0B0F14, heightDp = 2400)
-@Composable fun PreviewSignal() = CellScopeTheme {
+@Composable
+fun PreviewSignal() = CellScopeTheme {
     var panels by remember { mutableStateOf(DEFAULT_STACKED_PANELS) }
     SignalScreen(PreviewData.snapshot, PreviewData.historyWindow, panels, { panels = it })
 }
 
 @Preview(name = "Raw", showBackground = true, backgroundColor = 0xFF0B0F14, heightDp = 1200)
-@Composable fun PreviewRaw() = CellScopeTheme { RawScreen(PreviewData.snapshot) }
+@Composable
+fun PreviewRaw() = CellScopeTheme { RawScreen(PreviewData.snapshot) }
 
 @Preview(name = "Stats", showBackground = true, backgroundColor = 0xFF0B0F14, heightDp = 1800)
-@Composable fun PreviewStats() = CellScopeTheme { StatsScreen(PreviewData.historyWindow) }
+@Composable
+fun PreviewStats() = CellScopeTheme { StatsScreen(PreviewData.historyWindow) }
 
 @Preview(name = "More", showBackground = true, backgroundColor = 0xFF0B0F14, heightDp = 800)
-@Composable fun PreviewMore() = CellScopeTheme { MoreScreen(PreviewData.snapshot, PrivAppInstaller.State.ACTIVE, previewHistory = PreviewData.historyWindow) }
+@Composable
+fun PreviewMore() = CellScopeTheme { MoreScreen(PreviewData.snapshot, PrivAppInstaller.State.ACTIVE, previewHistory = PreviewData.historyWindow) }
 
 @Preview(name = "PiP", showBackground = true, backgroundColor = 0xFF0B0F14, widthDp = 320, heightDp = 180)
-@Composable fun PreviewPip() = CellScopeTheme { PipHud(PreviewData.snapshot, PreviewData.historyWindow, HudPage.SERVING) }
+@Composable
+fun PreviewPip() = CellScopeTheme { PipHud(PreviewData.snapshot, PreviewData.historyWindow, HudPage.SERVING) }
 
 @Preview(name = "PiP throughput", showBackground = true, backgroundColor = 0xFF0B0F14, widthDp = 320, heightDp = 180)
-@Composable fun PreviewPipThru() = CellScopeTheme { PipHud(PreviewData.snapshot, PreviewData.historyWindow, HudPage.THROUGHPUT) }
+@Composable
+fun PreviewPipThru() = CellScopeTheme { PipHud(PreviewData.snapshot, PreviewData.historyWindow, HudPage.THROUGHPUT) }
 
 @Preview(name = "PiP expanded", showBackground = true, backgroundColor = 0xFF0B0F14, widthDp = 400, heightDp = 360)
-@Composable fun PreviewPipExpanded() = CellScopeTheme { PipHud(PreviewData.snapshot, PreviewData.historyWindow) }
+@Composable
+fun PreviewPipExpanded() = CellScopeTheme { PipHud(PreviewData.snapshot, PreviewData.historyWindow) }
 
 @Preview(name = "Snapshot card", showBackground = true, backgroundColor = 0xFF0B0F14, widthDp = 1080, heightDp = 1620)
-@Composable fun PreviewSnapshotCard() = CellScopeTheme(darkTheme = true) {
+@Composable
+fun PreviewSnapshotCard() = CellScopeTheme(darkTheme = true) {
     SnapshotCard(PreviewData.snapshot, map = null, takenAt = PreviewData.snapshot.lastUpdate, lastSample = PreviewData.historyWindow.lastSample)
 }
 
 @Preview(name = "Replay", showBackground = true, backgroundColor = 0xFF0B0F14, heightDp = 2200)
-@Composable fun PreviewReplay() = CellScopeTheme {
+@Composable
+fun PreviewReplay() = CellScopeTheme {
     val h = PreviewData.history
     var panels by remember { mutableStateOf(DEFAULT_STACKED_PANELS) }
     ReplayScreen(ReplayData(h, HistoryStore.eventsFrom(h)), "cellscope-preview.jsonl", panels, { panels = it })

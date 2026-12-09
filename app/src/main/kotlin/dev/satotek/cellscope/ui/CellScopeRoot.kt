@@ -4,6 +4,7 @@ import android.Manifest
 import android.content.pm.PackageManager
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.annotation.StringRes
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedContentTransitionScope
 import androidx.compose.animation.ContentTransform
@@ -11,27 +12,17 @@ import androidx.compose.animation.core.FastOutLinearInEasing
 import androidx.compose.animation.core.LinearOutSlowInEasing
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
-import androidx.compose.animation.scaleIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.widthIn
-import androidx.compose.runtime.CompositionLocalProvider
-import androidx.compose.runtime.compositionLocalOf
-import androidx.compose.ui.hapticfeedback.HapticFeedbackType
-import androidx.compose.ui.layout.onSizeChanged
-import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.platform.LocalHapticFeedback
-import androidx.compose.ui.unit.Dp
-import dev.satotek.cellscope.R
-import androidx.compose.ui.res.stringResource
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.annotation.StringRes
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ShowChart
 import androidx.compose.material.icons.automirrored.filled.ViewList
@@ -44,52 +35,61 @@ import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.adaptive.currentWindowAdaptiveInfoV2
-import androidx.compose.material3.adaptive.navigationsuite.NavigationSuiteItem
-import androidx.compose.material3.adaptive.navigationsuite.NavigationSuiteScaffold
-import androidx.compose.material3.adaptive.navigationsuite.NavigationSuiteScaffoldDefaults
-import androidx.compose.material3.adaptive.navigationsuite.NavigationSuiteType
-import androidx.window.core.layout.WindowSizeClass
 import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.Text
+import androidx.compose.material3.adaptive.currentWindowAdaptiveInfoV2
+import androidx.compose.material3.adaptive.navigationsuite.NavigationSuiteItem
+import androidx.compose.material3.adaptive.navigationsuite.NavigationSuiteScaffold
+import androidx.compose.material3.adaptive.navigationsuite.NavigationSuiteScaffoldDefaults
+import androidx.compose.material3.adaptive.navigationsuite.NavigationSuiteType
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.mutableStateOf
-import kotlinx.coroutines.launch
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.graphics.asImageBitmap
-import androidx.compose.ui.platform.LocalResources
-import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.platform.LocalResources
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.window.core.layout.WindowSizeClass
 import dev.satotek.cellscope.MainViewModel
+import dev.satotek.cellscope.R
 import dev.satotek.cellscope.SnapshotState
 import dev.satotek.cellscope.data.snapshot.SnapshotWriter
+import dev.satotek.cellscope.ui.cells.CellsScreen
 import dev.satotek.cellscope.ui.components.RecordingFrame
 import dev.satotek.cellscope.ui.components.SaveRecentDialog
-import dev.satotek.cellscope.ui.components.savedRangeMessage
 import dev.satotek.cellscope.ui.components.StartRecordingDialog
-import dev.satotek.cellscope.ui.cells.CellsScreen
+import dev.satotek.cellscope.ui.components.savedRangeMessage
+import dev.satotek.cellscope.ui.hud.PipHud
+import dev.satotek.cellscope.ui.map.MapScreen
 import dev.satotek.cellscope.ui.more.MoreScreen
 import dev.satotek.cellscope.ui.overview.OverviewScreen
-import dev.satotek.cellscope.ui.hud.PipHud
 import dev.satotek.cellscope.ui.signal.SignalScreen
-import dev.satotek.cellscope.ui.map.MapScreen
 import dev.satotek.cellscope.ui.snapshot.SnapshotCaptureHost
 import dev.satotek.cellscope.ui.theme.Palette
+import kotlinx.coroutines.launch
 
 private enum class Tab(@param:StringRes val labelRes: Int, val icon: ImageVector) {
     OVERVIEW(R.string.tab_home, Icons.Filled.CellTower),
@@ -114,8 +114,10 @@ private val MaxContentWidth = 840.dp
  * scheme's effects spring settles in about 120ms, too quickly to read as a change of screen.
  */
 private fun <S> AnimatedContentTransitionScope<S>.tabFadeThrough(): ContentTransform =
-    (fadeIn(tween(210, delayMillis = 90, easing = LinearOutSlowInEasing)) +
-        scaleIn(tween(210, delayMillis = 90, easing = LinearOutSlowInEasing), initialScale = 0.92f)) togetherWith
+    (
+        fadeIn(tween(210, delayMillis = 90, easing = LinearOutSlowInEasing)) +
+            scaleIn(tween(210, delayMillis = 90, easing = LinearOutSlowInEasing), initialScale = 0.92f)
+        ) togetherWith
         fadeOut(tween(90, easing = FastOutLinearInEasing))
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
@@ -184,11 +186,13 @@ fun CellScopeRoot(
                 }
                 vm.ackSnapshotState()
             }
+
             is SnapshotState.Error -> {
                 haptics.performHapticFeedback(HapticFeedbackType.Reject)
                 snackbarHostState.showSnackbar(st.msg)
                 vm.ackSnapshotState()
             }
+
             else -> {}
         }
     }
@@ -220,8 +224,11 @@ fun CellScopeRoot(
         it.isWidthAtLeastBreakpoint(WindowSizeClass.WIDTH_DP_MEDIUM_LOWER_BOUND) &&
             !it.isHeightAtLeastBreakpoint(WindowSizeClass.HEIGHT_DP_MEDIUM_LOWER_BOUND)
     }
-    val navType = if (shortAndWide) NavigationSuiteType.WideNavigationRailCollapsed
-        else NavigationSuiteScaffoldDefaults.navigationSuiteType(adaptive)
+    val navType = if (shortAndWide) {
+        NavigationSuiteType.WideNavigationRailCollapsed
+    } else {
+        NavigationSuiteScaffoldDefaults.navigationSuiteType(adaptive)
+    }
     // The REC frame sits over every tab, since recording carries on whichever one is open.
     Box(Modifier.fillMaxSize()) {
         NavigationSuiteScaffold(
@@ -234,10 +241,12 @@ fun CellScopeRoot(
                 Tab.entries.forEachIndexed { i, t ->
                     val label = stringResource(t.labelRes)
                     NavigationSuiteItem(
-                        selected = tab == i, onClick = { tab = i },
+                        selected = tab == i,
+                        onClick = { tab = i },
                         // Each item lays itself out for a bar or a rail; it must be told which one it is in.
                         navigationSuiteType = navType,
-                        icon = { Icon(t.icon, label) }, label = { Text(label) },
+                        icon = { Icon(t.icon, label) },
+                        label = { Text(label) },
                         // A new release is announced on More, so the tab carries the dot that leads there.
                         badge = if (t == Tab.MORE && updateAvailable) ({ androidx.compose.material3.Badge() }) else null,
                     )
@@ -246,7 +255,7 @@ fun CellScopeRoot(
         ) {
             val fabShown = state.permissionsGranted && state.sims.size >= 2 &&
                 // Home has its own SIM cards, so the selector would only duplicate them there.
-            Tab.entries[tab] in listOf(Tab.CELLS, Tab.SIGNAL)
+                Tab.entries[tab] in listOf(Tab.CELLS, Tab.SIGNAL)
             var fabHeightPx by remember { mutableIntStateOf(0) }
             // The selector's own height (it grows with font scale) plus the scaffold's 16dp FAB margin
             // and a gap, so the last card stops above it rather than under it.
@@ -254,8 +263,10 @@ fun CellScopeRoot(
             Scaffold(
                 containerColor = Palette.bg,
                 floatingActionButton = {
-                    if (fabShown) Box(Modifier.onSizeChanged { fabHeightPx = it.height }) {
-                        dev.satotek.cellscope.ui.components.SimSelector(state.sims, state.sim?.subId, selectSub)
+                    if (fabShown) {
+                        Box(Modifier.onSizeChanged { fabHeightPx = it.height }) {
+                            dev.satotek.cellscope.ui.components.SimSelector(state.sims, state.sim?.subId, selectSub)
+                        }
                     }
                 },
                 snackbarHost = { SnackbarHost(snackbarHostState) },
@@ -269,7 +280,9 @@ fun CellScopeRoot(
                                     Spacer(Modifier.height(12.dp))
                                     Text(
                                         stringResource(R.string.perm_body),
-                                        style = MaterialTheme.typography.bodyMedium, color = Palette.textDim, textAlign = TextAlign.Center,
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        color = Palette.textDim,
+                                        textAlign = TextAlign.Center,
                                     )
                                     Spacer(Modifier.height(20.dp))
                                     if (permanentlyDenied) {
@@ -280,53 +293,59 @@ fun CellScopeRoot(
                                         Button(onClick = onRequestPermissions, shapes = ButtonDefaults.shapes()) { Text(stringResource(R.string.perm_grant)) }
                                     }
                                 }
-                            } else AnimatedContent(
-                                targetState = Tab.entries[tab],
-                                transitionSpec = { tabFadeThrough() },
-                                label = "tab",
-                            ) { shown ->
-                                CompositionLocalProvider(LocalFabClearance provides fabClearance) {
-                                    when (shown) {
-                                        Tab.OVERVIEW -> {
-                                            val history by vm.history.collectAsStateWithLifecycle()
-                                            OverviewScreen(
-                                                state,
-                                                history = history,
-                                                capturing = snapshotState is SnapshotState.Capturing,
-                                                onShowAllCells = { tab = Tab.CELLS.ordinal },
-                                                onSelectSub = selectSub,
-                                                onEnterPip = onEnterPip,
-                                                onTakeSnapshot = { vm.takeSnapshot() },
-                                                recording = recording,
-                                                recordingSince = activeSession?.takeIf { it.active }?.startT,
-                                                onToggleRecording = {
-                                                    if (recording) {
-                                                        haptics.performHapticFeedback(HapticFeedbackType.ToggleOff)
-                                                        vm.stopRecording()
-                                                    } else {
-                                                        showStartRecordingDialog = true
-                                                    }
-                                                },
-                                                onSaveRecent = { showSaveRecentDialog = true },
-                                            )
+                            } else {
+                                AnimatedContent(
+                                    targetState = Tab.entries[tab],
+                                    transitionSpec = { tabFadeThrough() },
+                                    label = "tab",
+                                ) { shown ->
+                                    CompositionLocalProvider(LocalFabClearance provides fabClearance) {
+                                        when (shown) {
+                                            Tab.OVERVIEW -> {
+                                                val history by vm.history.collectAsStateWithLifecycle()
+                                                OverviewScreen(
+                                                    state,
+                                                    history = history,
+                                                    capturing = snapshotState is SnapshotState.Capturing,
+                                                    onShowAllCells = { tab = Tab.CELLS.ordinal },
+                                                    onSelectSub = selectSub,
+                                                    onEnterPip = onEnterPip,
+                                                    onTakeSnapshot = { vm.takeSnapshot() },
+                                                    recording = recording,
+                                                    recordingSince = activeSession?.takeIf { it.active }?.startT,
+                                                    onToggleRecording = {
+                                                        if (recording) {
+                                                            haptics.performHapticFeedback(HapticFeedbackType.ToggleOff)
+                                                            vm.stopRecording()
+                                                        } else {
+                                                            showStartRecordingDialog = true
+                                                        }
+                                                    },
+                                                    onSaveRecent = { showSaveRecentDialog = true },
+                                                )
+                                            }
+
+                                            Tab.CELLS -> {
+                                                val history by vm.history.collectAsStateWithLifecycle()
+                                                val visitedCells by vm.visitedCells.collectAsStateWithLifecycle()
+                                                val visitedSites by vm.visitedSites.collectAsStateWithLifecycle()
+                                                val gnbBits by vm.gnbBits.collectAsStateWithLifecycle()
+                                                CellsScreen(state, history, visitedCells, visitedSites, gnbBits)
+                                            }
+
+                                            Tab.SIGNAL -> {
+                                                val history by vm.history.collectAsStateWithLifecycle()
+                                                val panels by vm.stackedPanels.collectAsStateWithLifecycle()
+                                                SignalScreen(state, history, panels, vm::setStackedPanels)
+                                            }
+
+                                            Tab.MAP -> {
+                                                val history by vm.history.collectAsStateWithLifecycle()
+                                                MapScreen(vm, state, history)
+                                            }
+
+                                            Tab.MORE -> MoreScreen(vm, state, onExit = onExit)
                                         }
-                                        Tab.CELLS -> {
-                                            val history by vm.history.collectAsStateWithLifecycle()
-                                            val visitedCells by vm.visitedCells.collectAsStateWithLifecycle()
-                                            val visitedSites by vm.visitedSites.collectAsStateWithLifecycle()
-                                            val gnbBits by vm.gnbBits.collectAsStateWithLifecycle()
-                                            CellsScreen(state, history, visitedCells, visitedSites, gnbBits)
-                                        }
-                                        Tab.SIGNAL -> {
-                                            val history by vm.history.collectAsStateWithLifecycle()
-                                            val panels by vm.stackedPanels.collectAsStateWithLifecycle()
-                                            SignalScreen(state, history, panels, vm::setStackedPanels)
-                                        }
-                                        Tab.MAP -> {
-                                            val history by vm.history.collectAsStateWithLifecycle()
-                                            MapScreen(vm, state, history)
-                                        }
-                                        Tab.MORE -> MoreScreen(vm, state, onExit = onExit)
                                     }
                                 }
                             }

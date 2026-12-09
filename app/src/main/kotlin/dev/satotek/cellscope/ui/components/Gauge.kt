@@ -40,10 +40,15 @@ fun ArcGauge(value: Int?, min: Int, max: Int, label: String, unit: String, color
             // tick marks at quartiles
             for (i in 0..4) {
                 val a = Math.toRadians((135 + 270.0 * i / 4))
-                val r1 = size.width / 2 - inset - stroke / 2 - 6.dp.toPx(); val r2 = r1 - 6.dp.toPx()
+                val r1 = size.width / 2 - inset - stroke / 2 - 6.dp.toPx()
+                val r2 = r1 - 6.dp.toPx()
                 val c = Offset(size.width / 2, size.height / 2)
-                drawLine(track, Offset(c.x + r1 * Math.cos(a).toFloat(), c.y + r1 * Math.sin(a).toFloat()),
-                    Offset(c.x + r2 * Math.cos(a).toFloat(), c.y + r2 * Math.sin(a).toFloat()), 2.dp.toPx())
+                drawLine(
+                    track,
+                    Offset(c.x + r1 * Math.cos(a).toFloat(), c.y + r1 * Math.sin(a).toFloat()),
+                    Offset(c.x + r2 * Math.cos(a).toFloat(), c.y + r2 * Math.sin(a).toFloat()),
+                    2.dp.toPx(),
+                )
             }
         }
         Column(horizontalAlignment = Alignment.CenterHorizontally) {

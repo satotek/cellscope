@@ -44,74 +44,74 @@ object Ndt7Client {
         val ua = "CellScope/$ver"
         trySend(SpeedProgress(SpeedPhase.LOCATE))
         withContext(Dispatchers.IO) {
-        val bound = CellularNetwork.bind(context)
-        val measuredSubId = bound.subscriptionId()
-        // Only attach a cell observed on the same subscription as the bound network.
-        val measuredCell = serving.takeIf { measuredSubId != null && measuredSubId == servingSubId }
-        val client = bound.client(ua)
-        Log.i(TAG, "viaCellular=${bound.viaCellular} serverPref=${customServer ?: "mlab"}")
-        try {
-            trySend(SpeedProgress(SpeedPhase.LOCATE, viaCellular = bound.viaCellular))
-            if (bound.viaCellular) delay(300)
-            val ep = if (customServer.isNullOrBlank()) locate(client) else parseCustom(customServer)
-            trySend(SpeedProgress(SpeedPhase.LOCATE, server = ep.label, viaCellular = bound.viaCellular))
-            Log.i(TAG, "viaCellular=${bound.viaCellular} server=${ep.label}")
+            val bound = CellularNetwork.bind(context)
+            val measuredSubId = bound.subscriptionId()
+            // Only attach a cell observed on the same subscription as the bound network.
+            val measuredCell = serving.takeIf { measuredSubId != null && measuredSubId == servingSubId }
+            val client = bound.client(ua)
+            Log.i(TAG, "viaCellular=${bound.viaCellular} serverPref=${customServer ?: "mlab"}")
+            try {
+                trySend(SpeedProgress(SpeedPhase.LOCATE, viaCellular = bound.viaCellular))
+                if (bound.viaCellular) delay(300)
+                val ep = if (customServer.isNullOrBlank()) locate(client) else parseCustom(customServer)
+                trySend(SpeedProgress(SpeedPhase.LOCATE, server = ep.label, viaCellular = bound.viaCellular))
+                Log.i(TAG, "viaCellular=${bound.viaCellular} server=${ep.label}")
 
-            val startedAt = System.currentTimeMillis()
-            var minRtt: Double? = null
+                val startedAt = System.currentTimeMillis()
+                var minRtt: Double? = null
 
-            val dl = measure(client, ep.download, upload = false, server = ep.label, via = bound.viaCellular) { p ->
-                minRtt = minOfRtt(minRtt, p.minRttMs)
-                trySend(p.copy(minRttMs = minRtt, server = ep.label, viaCellular = bound.viaCellular))
-            }
-            minRtt = minOfRtt(minRtt, dl.minRtt)
+                val dl = measure(client, ep.download, upload = false, server = ep.label, via = bound.viaCellular) { p ->
+                    minRtt = minOfRtt(minRtt, p.minRttMs)
+                    trySend(p.copy(minRttMs = minRtt, server = ep.label, viaCellular = bound.viaCellular))
+                }
+                minRtt = minOfRtt(minRtt, dl.minRtt)
 
-            val ul = measure(client, ep.upload, upload = true, server = ep.label, via = bound.viaCellular) { p ->
-                minRtt = minOfRtt(minRtt, p.minRttMs)
-                trySend(p.copy(minRttMs = minRtt, server = ep.label, viaCellular = bound.viaCellular))
-            }
-            minRtt = minOfRtt(minRtt, ul.minRtt)
+                val ul = measure(client, ep.upload, upload = true, server = ep.label, via = bound.viaCellular) { p ->
+                    minRtt = minOfRtt(minRtt, p.minRttMs)
+                    trySend(p.copy(minRttMs = minRtt, server = ep.label, viaCellular = bound.viaCellular))
+                }
+                minRtt = minOfRtt(minRtt, ul.minRtt)
 
-            val stableSubId = measuredSubId.takeIf { it == bound.subscriptionId() }
-            val resultCell = measuredCell.takeIf { stableSubId != null }
-            val result = SpeedResult(
-                t = startedAt,
-                dlMbps = dl.avg,
-                ulMbps = ul.avg,
-                minRttMs = minRtt,
-                server = ep.label,
-                rat = resultCell?.rat?.name ?: "—",
-                band = resultCell?.bandLabel ?: "—",
-                pci = resultCell?.pci,
-                rsrp = resultCell?.rsrp,
-                viaCellular = bound.viaCellular,
-                subId = stableSubId,
-                cellId = resultCell?.cellId,
-                sinr = resultCell?.sinr,
-            )
-            Log.i(TAG, "viaCellular=${bound.viaCellular} server=${ep.label} dl=${result.dlMbps} ul=${result.ulMbps} minRtt=$minRtt")
-            trySend(
-                SpeedProgress(
-                    SpeedPhase.DONE,
-                    elapsedMs = TEST_MS,
-                    mbps = ul.avg,
-                    avgMbps = ul.avg,
+                val stableSubId = measuredSubId.takeIf { it == bound.subscriptionId() }
+                val resultCell = measuredCell.takeIf { stableSubId != null }
+                val result = SpeedResult(
+                    t = startedAt,
+                    dlMbps = dl.avg,
+                    ulMbps = ul.avg,
                     minRttMs = minRtt,
                     server = ep.label,
+                    rat = resultCell?.rat?.name ?: "—",
+                    band = resultCell?.bandLabel ?: "—",
+                    pci = resultCell?.pci,
+                    rsrp = resultCell?.rsrp,
                     viaCellular = bound.viaCellular,
-                    result = result,
-                ),
-            )
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: Exception) {
-            Log.e(TAG, "error viaCellular=${bound.viaCellular}", e)
-            val (kind, detail) = speedError(e)
-            trySend(SpeedProgress(SpeedPhase.ERROR, viaCellular = bound.viaCellular, errorKind = kind, errorDetail = detail))
-        } finally {
-            bound.close()
-            val _ = runCatching { client.dispatcher.executorService.shutdown() }
-        }
+                    subId = stableSubId,
+                    cellId = resultCell?.cellId,
+                    sinr = resultCell?.sinr,
+                )
+                Log.i(TAG, "viaCellular=${bound.viaCellular} server=${ep.label} dl=${result.dlMbps} ul=${result.ulMbps} minRtt=$minRtt")
+                trySend(
+                    SpeedProgress(
+                        SpeedPhase.DONE,
+                        elapsedMs = TEST_MS,
+                        mbps = ul.avg,
+                        avgMbps = ul.avg,
+                        minRttMs = minRtt,
+                        server = ep.label,
+                        viaCellular = bound.viaCellular,
+                        result = result,
+                    ),
+                )
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Log.e(TAG, "error viaCellular=${bound.viaCellular}", e)
+                val (kind, detail) = speedError(e)
+                trySend(SpeedProgress(SpeedPhase.ERROR, viaCellular = bound.viaCellular, errorKind = kind, errorDetail = detail))
+            } finally {
+                bound.close()
+                val _ = runCatching { client.dispatcher.executorService.shutdown() }
+            }
         }
     }
 
@@ -186,38 +186,49 @@ object Ndt7Client {
             .url(url)
             .header("Sec-WebSocket-Protocol", SUBPROTOCOL)
             .build()
-        val ws = client.newWebSocket(req, object : WebSocketListener() {
-            override fun onOpen(webSocket: WebSocket, response: Response) {
-                opened.complete(webSocket)
-            }
-            override fun onMessage(webSocket: WebSocket, bytes: ByteString) {
-                if (!upload) localBytes.addAndGet(bytes.size.toLong())
-            }
-            override fun onMessage(webSocket: WebSocket, text: String) {
-                parseTcp(text, minRtt, serverBytes)
-            }
-            override fun onFailure(webSocket: WebSocket, t: Throwable, response: Response?) {
-                if (!opened.isCompleted) opened.completeExceptionally(t)
-                failed.compareAndSet(null, t)
-            }
-        })
+        val ws = client.newWebSocket(
+            req,
+            object : WebSocketListener() {
+                override fun onOpen(webSocket: WebSocket, response: Response) {
+                    opened.complete(webSocket)
+                }
+                override fun onMessage(webSocket: WebSocket, bytes: ByteString) {
+                    if (!upload) localBytes.addAndGet(bytes.size.toLong())
+                }
+                override fun onMessage(webSocket: WebSocket, text: String) {
+                    parseTcp(text, minRtt, serverBytes)
+                }
+                override fun onFailure(webSocket: WebSocket, t: Throwable, response: Response?) {
+                    if (!opened.isCompleted) opened.completeExceptionally(t)
+                    failed.compareAndSet(null, t)
+                }
+            },
+        )
         try {
             withTimeout(15_000) { opened.await() }
             val t0 = System.nanoTime()
             fun elapsed() = (System.nanoTime() - t0) / 1_000_000L
+
             // Bytes actually on the wire. Download: what we received. Upload: the server's TCPInfo
             // count is authoritative; until it arrives, subtract OkHttp's send queue from what we
             // enqueued, otherwise up to 8 MiB of queued-but-unsent data would inflate the number.
-            fun wired(): Long = if (!upload) localBytes.get() else {
+            fun wired(): Long = if (!upload) {
+                localBytes.get()
+            } else {
                 val sb = serverBytes.get()
                 if (sb > 0) sb else (localBytes.get() - ws.queueSize()).coerceAtLeast(0)
             }
-            var at2s = -1L                                   // wired() when the slow-start skip ended
-            val window = ArrayDeque<Pair<Long, Long>>()      // (elapsedMs, wired) — 1 s sliding window
+            var at2s = -1L // wired() when the slow-start skip ended
+            val window = ArrayDeque<Pair<Long, Long>>() // (elapsedMs, wired) — 1 s sliding window
             fun avg(e: Long): Double? {
                 val total = wired()
-                return if (e > SKIP_MS && at2s >= 0 && total > at2s) mbps(total - at2s, e - SKIP_MS)
-                else if (total > 0) mbps(total, e.coerceAtLeast(1)) else null
+                return if (e > SKIP_MS && at2s >= 0 && total > at2s) {
+                    mbps(total - at2s, e - SKIP_MS)
+                } else if (total > 0) {
+                    mbps(total, e.coerceAtLeast(1))
+                } else {
+                    null
+                }
             }
 
             val ticker = launch {
@@ -254,7 +265,7 @@ object Ndt7Client {
                 sender?.cancel()
             }
             val e = elapsed().coerceAtLeast(1)
-            if (upload) delay(300)   // let the last TCPInfo counter message land before reading it
+            if (upload) delay(300) // let the last TCPInfo counter message land before reading it
             if (e >= SKIP_MS && at2s < 0) at2s = wired()
             Log.i(TAG, "measure upload=$upload local=${localBytes.get()} server=${serverBytes.get()} wired=${wired()} minRtt=${minRtt.get()}")
             Measure(avg(e) ?: 0.0, minRtt.get())

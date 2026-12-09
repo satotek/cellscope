@@ -1,15 +1,15 @@
 package dev.satotek.cellscope.data.snapshot
 
-import dev.satotek.cellscope.BuildConfig
-import android.content.ClipboardManager
 import android.content.ClipData
+import android.content.ClipboardManager
 import android.content.ContentValues
-import android.os.Environment
-import android.provider.MediaStore
 import android.content.Context
 import android.content.Intent
 import android.graphics.Bitmap
+import android.os.Environment
+import android.provider.MediaStore
 import androidx.core.content.FileProvider
+import dev.satotek.cellscope.BuildConfig
 import dev.satotek.cellscope.data.model.CarrierComponent
 import dev.satotek.cellscope.data.model.CellEntry
 import dev.satotek.cellscope.data.model.DataCall
@@ -123,7 +123,8 @@ object SnapshotWriter {
         val resolver = context.contentResolver
         val uri = resolver.insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, values) ?: return
         resolver.openOutputStream(uri)?.use { out -> png.inputStream().use { it.copyTo(out) } }
-        values.clear(); values.put(MediaStore.Images.Media.IS_PENDING, 0)
+        values.clear()
+        values.put(MediaStore.Images.Media.IS_PENDING, 0)
         resolver.update(uri, values, null, null)
     }
 
@@ -176,28 +177,37 @@ object SnapshotWriter {
     fun toJson(s: Snapshot, takenAt: Long, includeLocation: Boolean = true): JSONObject = JSONObject().apply {
         put("takenAt", takenAt)
         s.sim?.let { sim ->
-            put("sim", JSONObject().apply {
-                put("subId", sim.subId)
-                put("slot", sim.slotIndex)
-                put("label", sim.label)
-                put("isDds", sim.isDds)
-            })
+            put(
+                "sim",
+                JSONObject().apply {
+                    put("subId", sim.subId)
+                    put("slot", sim.slotIndex)
+                    put("label", sim.label)
+                    put("isDds", sim.isDds)
+                },
+            )
         }
         s.serving?.let { put("serving", cellJson(it)) }
         put("secondaries", JSONArray().also { arr -> s.secondaries.forEach { arr.put(cellJson(it)) } })
         put("neighbours", JSONArray().also { arr -> s.neighbours.forEach { arr.put(cellJson(it)) } })
         put("network", networkJson(s.network))
-        put("root", JSONObject().apply {
-            put("physicalChannels", JSONArray().also { arr -> s.root.physicalChannels.forEach { arr.put(ccJson(it)) } })
-            put("dataCalls", JSONArray().also { arr -> s.root.dataCalls.forEach { arr.put(callJson(it)) } })
-        })
+        put(
+            "root",
+            JSONObject().apply {
+                put("physicalChannels", JSONArray().also { arr -> s.root.physicalChannels.forEach { arr.put(ccJson(it)) } })
+                put("dataCalls", JSONArray().also { arr -> s.root.dataCalls.forEach { arr.put(callJson(it)) } })
+            },
+        )
         if (includeLocation) {
             s.location?.let { loc ->
-                put("location", JSONObject().apply {
-                    put("lat", loc.first)
-                    put("lon", loc.second)
-                    s.locationAccuracyM?.let { put("accuracyM", it.toDouble()) }
-                })
+                put(
+                    "location",
+                    JSONObject().apply {
+                        put("lat", loc.first)
+                        put("lon", loc.second)
+                        s.locationAccuracyM?.let { put("accuracyM", it.toDouble()) }
+                    },
+                )
             }
         }
     }
@@ -293,9 +303,19 @@ object SnapshotWriter {
         putOptInt("netId", d.netId)
     }
 
-    private fun JSONObject.putOptStr(k: String, v: String?) { if (v != null) put(k, v) }
-    private fun JSONObject.putOptInt(k: String, v: Int?) { if (v != null) put(k, v) }
-    private fun JSONObject.putOptLong(k: String, v: Long?) { if (v != null) put(k, v) }
-    private fun JSONObject.putOptDouble(k: String, v: Double?) { if (v != null && v.isFinite()) put(k, v) }
-    private fun JSONObject.putOptBool(k: String, v: Boolean?) { if (v != null) put(k, v) }
+    private fun JSONObject.putOptStr(k: String, v: String?) {
+        if (v != null) put(k, v)
+    }
+    private fun JSONObject.putOptInt(k: String, v: Int?) {
+        if (v != null) put(k, v)
+    }
+    private fun JSONObject.putOptLong(k: String, v: Long?) {
+        if (v != null) put(k, v)
+    }
+    private fun JSONObject.putOptDouble(k: String, v: Double?) {
+        if (v != null && v.isFinite()) put(k, v)
+    }
+    private fun JSONObject.putOptBool(k: String, v: Boolean?) {
+        if (v != null) put(k, v)
+    }
 }

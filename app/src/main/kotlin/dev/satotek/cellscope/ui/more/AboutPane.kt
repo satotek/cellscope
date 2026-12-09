@@ -61,10 +61,10 @@ import dev.satotek.cellscope.data.update.NoteLine
 import dev.satotek.cellscope.data.update.Releases
 import dev.satotek.cellscope.data.update.UpdateState
 import dev.satotek.cellscope.ui.components.KeyValueRow
-import dev.satotek.cellscope.ui.components.labelRes
 import dev.satotek.cellscope.ui.components.Panel
 import dev.satotek.cellscope.ui.components.SwitchRow
 import dev.satotek.cellscope.ui.components.Tag
+import dev.satotek.cellscope.ui.components.labelRes
 import dev.satotek.cellscope.ui.theme.Mono
 import dev.satotek.cellscope.ui.theme.Palette
 import java.text.SimpleDateFormat
@@ -82,11 +82,17 @@ object AppInfo {
 
 @Composable
 internal fun AboutPane(
-    state: Snapshot, privApp: PrivAppInstaller.State?, onOpen: (String) -> Unit,
-    update: UpdateState = UpdateState.Unknown, updateAuto: Boolean = true,
-    onCheckUpdate: () -> Unit = {}, onUpdateAuto: (Boolean) -> Unit = {},
-    install: InstallState = InstallState.Idle, canInstall: Boolean = false,
-    onInstall: () -> Unit = {}, onDismissInstall: () -> Unit = {},
+    state: Snapshot,
+    privApp: PrivAppInstaller.State?,
+    onOpen: (String) -> Unit,
+    update: UpdateState = UpdateState.Unknown,
+    updateAuto: Boolean = true,
+    onCheckUpdate: () -> Unit = {},
+    onUpdateAuto: (Boolean) -> Unit = {},
+    install: InstallState = InstallState.Idle,
+    canInstall: Boolean = false,
+    onInstall: () -> Unit = {},
+    onDismissInstall: () -> Unit = {},
 ) {
     val context = LocalContext.current
     val pkgInfo = remember {
@@ -117,7 +123,9 @@ internal fun AboutPane(
                     Text("CellScope", style = MaterialTheme.typography.headlineSmall, color = Palette.text)
                     Text(
                         "$version ($code) · ${stringResource(if (debug) R.string.build_debug else R.string.build_release)}",
-                        fontFamily = Mono, fontSize = 13.sp, color = Palette.textDim,
+                        fontFamily = Mono,
+                        fontSize = 13.sp,
+                        color = Palette.textDim,
                     )
                     Text(AppInfo.COPYRIGHT, style = MaterialTheme.typography.bodySmall, color = Palette.textDim)
                 }
@@ -136,8 +144,10 @@ internal fun AboutPane(
             }
         }
         item {
-            UpdatePanel(update, updateAuto, privApp == PrivAppInstaller.State.ACTIVE, onCheckUpdate, onUpdateAuto, ::open,
-                install, canInstall, silent = state.root.available == true, onInstall, onDismissInstall)
+            UpdatePanel(
+                update, updateAuto, privApp == PrivAppInstaller.State.ACTIVE, onCheckUpdate, onUpdateAuto, ::open,
+                install, canInstall, silent = state.root.available == true, onInstall, onDismissInstall,
+            )
         }
         item {
             Panel(padding = 0.dp) {
@@ -156,10 +166,17 @@ internal fun AboutPane(
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 private fun UpdatePanel(
-    update: UpdateState, auto: Boolean, privApp: Boolean,
-    onCheck: () -> Unit, onAuto: (Boolean) -> Unit, open: (String) -> Unit,
-    install: InstallState, canInstall: Boolean, silent: Boolean,
-    onInstall: () -> Unit, onDismissInstall: () -> Unit,
+    update: UpdateState,
+    auto: Boolean,
+    privApp: Boolean,
+    onCheck: () -> Unit,
+    onAuto: (Boolean) -> Unit,
+    open: (String) -> Unit,
+    install: InstallState,
+    canInstall: Boolean,
+    silent: Boolean,
+    onInstall: () -> Unit,
+    onDismissInstall: () -> Unit,
 ) {
     val time = remember { SimpleDateFormat("yyyy/MM/dd HH:mm", Locale.getDefault()) }
     var confirm by remember { mutableStateOf(false) }
@@ -213,26 +230,34 @@ private fun UpdatePanel(
                 is InstallState.Downloading -> {
                     Text(stringResource(R.string.update_downloading), style = MaterialTheme.typography.bodySmall, color = Palette.text, modifier = Modifier.padding(top = 6.dp))
                     val f = install.fraction
-                    if (f == null) LinearWavyProgressIndicator(Modifier.fillMaxWidth().padding(top = 4.dp))
-                    else LinearWavyProgressIndicator(progress = { f }, modifier = Modifier.fillMaxWidth().padding(top = 4.dp))
+                    if (f == null) {
+                        LinearWavyProgressIndicator(Modifier.fillMaxWidth().padding(top = 4.dp))
+                    } else {
+                        LinearWavyProgressIndicator(progress = { f }, modifier = Modifier.fillMaxWidth().padding(top = 4.dp))
+                    }
                 }
+
                 // Verifying and a root install take seconds with nothing else moving; a bare line of
                 // text there looks like the download hung.
                 InstallState.Verifying -> {
                     Text(stringResource(R.string.update_verifying), style = MaterialTheme.typography.bodySmall, color = Palette.text, modifier = Modifier.padding(top = 6.dp))
                     LinearWavyProgressIndicator(Modifier.fillMaxWidth().padding(top = 4.dp))
                 }
+
                 InstallState.Installing -> {
                     Text(stringResource(if (silent) R.string.update_installing_root else R.string.update_installing), style = MaterialTheme.typography.bodySmall, color = Palette.text, modifier = Modifier.padding(top = 6.dp))
                     LinearWavyProgressIndicator(Modifier.fillMaxWidth().padding(top = 4.dp))
                 }
+
                 // Waiting on the system prompt, so nothing is in progress on our side.
                 is InstallState.NeedsConfirmation ->
                     Text(stringResource(if (silent) R.string.update_installing_root else R.string.update_installing), style = MaterialTheme.typography.bodySmall, color = Palette.text, modifier = Modifier.padding(top = 6.dp))
+
                 is InstallState.Failed -> Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(stringResource(R.string.update_install_failed, install.message), style = MaterialTheme.typography.bodySmall, color = Palette.poor, modifier = Modifier.weight(1f))
                     TextButton(onClick = onDismissInstall) { Text(stringResource(R.string.close)) }
                 }
+
                 InstallState.Idle -> {}
             }
             Spacer(Modifier.height(8.dp))
@@ -245,26 +270,41 @@ private fun UpdatePanel(
             if (update is UpdateState.Available) {
                 TextButton(onClick = { open(update.latest.url) }, contentPadding = PaddingValues(0.dp)) { Text(stringResource(R.string.update_open)) }
             }
-            if (confirm && update is UpdateState.Available) AlertDialog(
-                onDismissRequest = { confirm = false },
-                title = { Text(stringResource(R.string.update_install_title, update.latest.version)) },
-                text = {
-                    Column(Modifier.verticalScroll(rememberScrollState())) {
-                        Text(stringResource(when {
-                            silent && privApp -> R.string.update_install_body_privapp
-                            silent -> R.string.update_install_body_root
-                            else -> R.string.update_install_body
-                        }))
-                        if (notes.isNotEmpty()) {
-                            Text(stringResource(R.string.update_notes), style = MaterialTheme.typography.labelMedium,
-                                color = Palette.textDim, modifier = Modifier.padding(top = 12.dp))
-                            ReleaseNotes(notes)
+            if (confirm && update is UpdateState.Available) {
+                AlertDialog(
+                    onDismissRequest = { confirm = false },
+                    title = { Text(stringResource(R.string.update_install_title, update.latest.version)) },
+                    text = {
+                        Column(Modifier.verticalScroll(rememberScrollState())) {
+                            Text(
+                                stringResource(
+                                    when {
+                                        silent && privApp -> R.string.update_install_body_privapp
+                                        silent -> R.string.update_install_body_root
+                                        else -> R.string.update_install_body
+                                    },
+                                ),
+                            )
+                            if (notes.isNotEmpty()) {
+                                Text(
+                                    stringResource(R.string.update_notes),
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = Palette.textDim,
+                                    modifier = Modifier.padding(top = 12.dp),
+                                )
+                                ReleaseNotes(notes)
+                            }
                         }
-                    }
-                },
-                confirmButton = { Button(onClick = { confirm = false; onInstall() }) { Text(stringResource(R.string.update_install)) } },
-                dismissButton = { TextButton(onClick = { confirm = false }) { Text(stringResource(R.string.cancel)) } },
-            )
+                    },
+                    confirmButton = {
+                        Button(onClick = {
+                            confirm = false
+                            onInstall()
+                        }) { Text(stringResource(R.string.update_install)) }
+                    },
+                    dismissButton = { TextButton(onClick = { confirm = false }) { Text(stringResource(R.string.cancel)) } },
+                )
+            }
         }
         HorizontalDivider(color = Palette.outline)
         SwitchRow(
@@ -283,8 +323,11 @@ private const val NOTES_PREVIEW = 6
 private fun ReleaseNotes(lines: List<NoteLine>) {
     Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
         lines.forEach { line ->
-            if (line.heading) Text(line.text, style = MaterialTheme.typography.titleSmall, color = Palette.text, modifier = Modifier.padding(top = 4.dp))
-            else Text("• ${line.text}", fontSize = 13.sp, color = Palette.text)
+            if (line.heading) {
+                Text(line.text, style = MaterialTheme.typography.titleSmall, color = Palette.text, modifier = Modifier.padding(top = 4.dp))
+            } else {
+                Text("• ${line.text}", fontSize = 13.sp, color = Palette.text)
+            }
         }
     }
 }

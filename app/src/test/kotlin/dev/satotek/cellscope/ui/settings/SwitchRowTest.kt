@@ -46,7 +46,10 @@ class SwitchRowTest {
                     title = context.getString(R.string.ping),
                     icon = Icons.Outlined.NetworkPing,
                     checked = on,
-                    onCheckedChange = { on = it; changes += it },
+                    onCheckedChange = {
+                        on = it
+                        changes += it
+                    },
                     subtitle = context.getString(R.string.ping_summary),
                 )
             }

@@ -44,13 +44,20 @@ fun Panel(modifier: Modifier = Modifier, title: String? = null, accent: Color? =
             .fillMaxWidth()
             .clip(MaterialTheme.shapes.extraLarge)
             .background(Palette.surface)
-            .padding(padding)
+            .padding(padding),
     ) {
         if (title != null) {
             Row(Modifier.fillMaxWidth().padding(horizontal = if (padding == 0.dp) 16.dp else 0.dp), verticalAlignment = Alignment.CenterVertically) {
-                if (accent != null) Box(Modifier.size(8.dp).clip(CircleShape).background(accent)); if (accent != null) Spacer(Modifier.width(8.dp))
-                Text(title.uppercase(), style = MaterialTheme.typography.labelSmall, color = Palette.textDim,
-                    modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                if (accent != null) Box(Modifier.size(8.dp).clip(CircleShape).background(accent))
+                if (accent != null) Spacer(Modifier.width(8.dp))
+                Text(
+                    title.uppercase(),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = Palette.textDim,
+                    modifier = Modifier.weight(1f),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
                 if (titleTrailing != null) {
                     Spacer(Modifier.width(8.dp))
                     titleTrailing()
@@ -68,7 +75,10 @@ fun Metric(label: String, value: String, unit: String? = null, color: Color = Pa
         Text(label, style = MaterialTheme.typography.labelSmall, color = Palette.textDim, maxLines = 1, overflow = TextOverflow.Ellipsis)
         Row(verticalAlignment = Alignment.Bottom) {
             Text(value, fontFamily = Mono, fontWeight = FontWeight.SemiBold, fontSize = if (big) 26.sp else 17.sp, color = color, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            if (unit != null) { Spacer(Modifier.width(3.dp)); Text(unit, style = MaterialTheme.typography.bodySmall, color = Palette.textDim, modifier = Modifier.padding(bottom = 2.dp)) }
+            if (unit != null) {
+                Spacer(Modifier.width(3.dp))
+                Text(unit, style = MaterialTheme.typography.bodySmall, color = Palette.textDim, modifier = Modifier.padding(bottom = 2.dp))
+            }
         }
     }
 }
@@ -80,7 +90,7 @@ fun RatChip(rat: Rat, text: String = rat.label, filled: Boolean = true) {
         Modifier
             .clip(MaterialTheme.shapes.small)
             .background(if (filled) c else c.copy(alpha = 0.14f))
-            .padding(horizontal = 9.dp, vertical = 4.dp)
+            .padding(horizontal = 9.dp, vertical = 4.dp),
     ) { Text(text, fontFamily = Mono, fontWeight = FontWeight.Bold, style = MaterialTheme.typography.bodySmall, color = if (filled) Palette.bg else c) }
 }
 
@@ -125,7 +135,14 @@ fun EventRow(e: CellEvent) {
     Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
         Text(fmtT.format(Date(e.t)), fontFamily = Mono, style = MaterialTheme.typography.bodySmall, color = Palette.textDim)
         Spacer(Modifier.width(8.dp))
-        Tag(e.kind.code, when (e.kind) { CellEventKind.RAT -> Palette.wcdma; CellEventKind.BAND -> Palette.lte; else -> Palette.textDim })
+        Tag(
+            e.kind.code,
+            when (e.kind) {
+                CellEventKind.RAT -> Palette.wcdma
+                CellEventKind.BAND -> Palette.lte
+                else -> Palette.textDim
+            },
+        )
         Spacer(Modifier.width(8.dp))
         Text("${e.from.band} PCI ${fmt(e.from.pci)}", fontFamily = Mono, style = MaterialTheme.typography.bodySmall, color = Palette.rat(e.from.rat))
         Text("  →  ", fontFamily = Mono, style = MaterialTheme.typography.bodySmall, color = Palette.textDim)

@@ -40,11 +40,9 @@ import dev.satotek.cellscope.R
 import dev.satotek.cellscope.ui.components.Panel
 import dev.satotek.cellscope.ui.theme.Mono
 import dev.satotek.cellscope.ui.theme.Palette
-import java.io.File
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
-
-
+import java.io.File
 
 /**
  * Gmail-style deletion: a swiped row leaves the list immediately, a snackbar offers undo, and the
@@ -81,8 +79,9 @@ internal class PendingDeletes(
         hidden += paths
         scope.launch {
             val r = snackbar.showSnackbar(deletedMsg, undoLabel, duration = SnackbarDuration.Short)
-            if (r == SnackbarResult.ActionPerformed) hidden -= paths.toSet()
-            else {
+            if (r == SnackbarResult.ActionPerformed) {
+                hidden -= paths.toSet()
+            } else {
                 val pending = paths.filter { it in hidden }.map(::File)
                 hidden -= paths.toSet()
                 if (pending.isNotEmpty()) {
@@ -93,7 +92,11 @@ internal class PendingDeletes(
         }
     }
 
-    fun commit(f: File) { delete(f); hidden -= f.absolutePath; onDone() }
+    fun commit(f: File) {
+        delete(f)
+        hidden -= f.absolutePath
+        onDone()
+    }
 
     fun deleteAll(files: List<File>) {
         snackbar.currentSnackbarData?.dismiss()
@@ -148,4 +151,3 @@ internal fun rowColor(selected: Boolean) = if (selected) MaterialTheme.colorSche
 @Composable
 internal fun SelectedMark() =
     Icon(Icons.Filled.CheckCircle, null, Modifier.size(28.dp), tint = MaterialTheme.colorScheme.primary)
-

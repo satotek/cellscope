@@ -47,7 +47,8 @@ enum class SignalThresholds(
         rsrqFair = -18,
         sinrGood = 10,
         sinrFair = -3,
-    );
+    ),
+    ;
 
     fun rsrpQuality(v: Int): SignalQuality = when {
         v >= rsrpGood -> SignalQuality.GOOD

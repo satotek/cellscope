@@ -572,7 +572,10 @@ object StructuredDataCodecs {
         if (r.subId != null || r.simLabel != null) {
             append(",\n  \"sim\": {")
             var first = true
-            r.subId?.let { append("\"subId\": ").append(it); first = false }
+            r.subId?.let {
+                append("\"subId\": ").append(it)
+                first = false
+            }
             r.simLabel?.let {
                 if (!first) append(", ")
                 append("\"label\": \"").append(escapeJson(it)).append('"')

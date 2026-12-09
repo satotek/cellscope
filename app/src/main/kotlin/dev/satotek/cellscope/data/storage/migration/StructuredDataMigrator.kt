@@ -134,9 +134,11 @@ class StructuredDataMigrator(
                     prev != null && prev.status == FileMigrationStatus.COMPLETED && prev.fingerprint == c.fingerprint -> {
                         cleanupSource(c)
                     }
+
                     prev != null && prev.status == FileMigrationStatus.FAILED && prev.fingerprint == c.fingerprint -> {
                         recordFailed(c)
                     }
+
                     else -> toProcess.add(c)
                 }
             }

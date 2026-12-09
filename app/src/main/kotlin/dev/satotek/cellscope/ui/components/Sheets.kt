@@ -1,8 +1,6 @@
 package dev.satotek.cellscope.ui.components
 
 import androidx.compose.foundation.layout.Column
-import dev.satotek.cellscope.R
-import androidx.compose.ui.res.stringResource
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -23,7 +21,9 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import dev.satotek.cellscope.R
 import dev.satotek.cellscope.ui.theme.Palette
 
 /** ⓘ button that opens a bottom sheet with a title and explanatory paragraphs – keeps list rows terse. */

@@ -273,8 +273,17 @@ class CellMapperTest {
     }
 
     @Test fun nrMapsSignalCsiAndTimingAdvanceMicros() {
-        val cell = CellMapper.map(nrInfo(ssRsrp = -95, ssRsrq = -11, ssSinr = 8,
-            csiRsrp = -96, csiRsrq = -12, csiSinr = 9, ta = 5))!!
+        val cell = CellMapper.map(
+            nrInfo(
+                ssRsrp = -95,
+                ssRsrq = -11,
+                ssSinr = 8,
+                csiRsrp = -96,
+                csiRsrq = -12,
+                csiSinr = 9,
+                ta = 5,
+            ),
+        )!!
         assertEquals(-95, cell.rsrp)
         assertEquals(-11, cell.rsrq)
         assertEquals(8, cell.sinr)

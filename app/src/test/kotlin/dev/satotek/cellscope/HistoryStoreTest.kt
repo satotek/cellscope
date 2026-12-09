@@ -1,6 +1,5 @@
 package dev.satotek.cellscope
 
-import dev.satotek.cellscope.engine.HistoryStore
 import dev.satotek.cellscope.data.model.CellEventKind
 import dev.satotek.cellscope.data.model.HistoryWindow
 import dev.satotek.cellscope.data.model.Rat
@@ -8,6 +7,7 @@ import dev.satotek.cellscope.data.model.SignalSample
 import dev.satotek.cellscope.data.storage.EventRecord
 import dev.satotek.cellscope.data.storage.MeasurementRepository
 import dev.satotek.cellscope.data.storage.SampleRecord
+import dev.satotek.cellscope.engine.HistoryStore
 import dev.satotek.cellscope.ui.components.ChartWindows
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers

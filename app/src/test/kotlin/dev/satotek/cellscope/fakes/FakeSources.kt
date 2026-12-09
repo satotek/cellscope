@@ -32,9 +32,15 @@ class FakeTelephonySource(override val subId: Int) : TelephonySource {
     override fun isPrivileged(): Boolean = privileged
     override fun allowedNetworkTypes(): Long? = null
     override fun setRatLock(mode: RatLock.Mode): String? = null
-    override fun start() { startCount++ }
-    override fun stop() { stopCount++ }
-    override fun refresh() { refreshCount++ }
+    override fun start() {
+        startCount++
+    }
+    override fun stop() {
+        stopCount++
+    }
+    override fun refresh() {
+        refreshCount++
+    }
 }
 
 /** Active-SIM feed whose value the test rewrites to simulate a DDS switch or SIM removal. */
@@ -47,11 +53,19 @@ class FakeSimSource(sims: List<SimInfo> = emptyList()) : SimSource {
     var refreshCount = 0
         private set
 
-    fun update(list: List<SimInfo>) { sims.value = list }
+    fun update(list: List<SimInfo>) {
+        sims.value = list
+    }
 
-    override fun start() { startCount++ }
-    override fun stop() { stopCount++ }
-    override fun refresh() { refreshCount++ }
+    override fun start() {
+        startCount++
+    }
+    override fun stop() {
+        stopCount++
+    }
+    override fun refresh() {
+        refreshCount++
+    }
 }
 
 /** Passive summaries for standby SIMs. */
@@ -64,7 +78,9 @@ class FakeSimSummarySource(
     var stopCount = 0
         private set
 
-    override fun sync(sims: List<SimInfo>) { synced = sims }
+    override fun sync(sims: List<SimInfo>) {
+        synced = sims
+    }
     override fun stop() {
         stopCount++
         summaries.value = emptyMap()
@@ -77,11 +93,15 @@ class FakeLocationSource : LocationSource {
     var stopCount = 0
         private set
 
-    override fun start(onLocation: (LocationReading) -> Unit) { callback = onLocation }
+    override fun start(onLocation: (LocationReading) -> Unit) {
+        callback = onLocation
+    }
     override fun stop() {
         callback = null
         stopCount++
     }
 
-    fun emit(reading: LocationReading) { callback?.invoke(reading) }
+    fun emit(reading: LocationReading) {
+        callback?.invoke(reading)
+    }
 }

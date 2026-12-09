@@ -4,7 +4,6 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -14,35 +13,36 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.ButtonGroupDefaults
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.ToggleButton
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.remember
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.unit.dp
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.geometry.CornerRadius
-import androidx.compose.material3.HorizontalDivider
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import dev.satotek.cellscope.R
 import dev.satotek.cellscope.data.model.CellEventKind
@@ -55,13 +55,13 @@ import dev.satotek.cellscope.ui.components.ChartWindows
 import dev.satotek.cellscope.ui.components.EventRow
 import dev.satotek.cellscope.ui.components.Metric
 import dev.satotek.cellscope.ui.components.Panel
+import dev.satotek.cellscope.ui.components.fmtMbps
+import dev.satotek.cellscope.ui.components.fmtMs
+import dev.satotek.cellscope.ui.components.fmtSpan
 import dev.satotek.cellscope.ui.theme.LocalSignalThresholds
 import dev.satotek.cellscope.ui.theme.Mono
 import dev.satotek.cellscope.ui.theme.Palette
 import java.util.Locale
-import dev.satotek.cellscope.ui.components.fmtMbps
-import dev.satotek.cellscope.ui.components.fmtMs
-import dev.satotek.cellscope.ui.components.fmtSpan
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
@@ -81,7 +81,8 @@ fun StatsScreen(history: HistoryWindow) {
                         Text(stringResource(R.string.tab_stats), style = MaterialTheme.typography.headlineMedium, color = Palette.text)
                         Text(
                             "${agg.sampleCount} samples · ${fmtSpan(agg.caTotal)}",
-                            style = MaterialTheme.typography.bodySmall, color = Palette.textDim,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = Palette.textDim,
                         )
                     }
                 }
@@ -89,7 +90,9 @@ fun StatsScreen(history: HistoryWindow) {
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(ButtonGroupDefaults.ConnectedSpaceBetween)) {
                     ChartWindows.minutes.forEachIndexed { i, m ->
                         ToggleButton(
-                            checked = minutes == m, onCheckedChange = { minutes = m }, modifier = Modifier.weight(1f),
+                            checked = minutes == m,
+                            onCheckedChange = { minutes = m },
+                            modifier = Modifier.weight(1f),
                             shapes = when (i) {
                                 0 -> ButtonGroupDefaults.connectedLeadingButtonShapes()
                                 ChartWindows.minutes.lastIndex -> ButtonGroupDefaults.connectedTrailingButtonShapes()
@@ -104,14 +107,26 @@ fun StatsScreen(history: HistoryWindow) {
         item { CellChangesPanel(agg) }
         item {
             DistributionPanel(
-                title = stringResource(R.string.stats_rsrp), unit = "dBm", bins = agg.rsrp, min = -140, max = -44,
-                poorBelow = thresholds.rsrpFair, goodFrom = thresholds.rsrpGood, colorOf = { Palette.rsrp(it) },
+                title = stringResource(R.string.stats_rsrp),
+                unit = "dBm",
+                bins = agg.rsrp,
+                min = -140,
+                max = -44,
+                poorBelow = thresholds.rsrpFair,
+                goodFrom = thresholds.rsrpGood,
+                colorOf = { Palette.rsrp(it) },
             )
         }
         item {
             DistributionPanel(
-                title = stringResource(R.string.stats_sinr), unit = "dB", bins = agg.sinr, min = -10, max = 30,
-                poorBelow = thresholds.sinrFair, goodFrom = thresholds.sinrGood, colorOf = { Palette.sinr(it) },
+                title = stringResource(R.string.stats_sinr),
+                unit = "dB",
+                bins = agg.sinr,
+                min = -10,
+                max = 30,
+                poorBelow = thresholds.sinrFair,
+                goodFrom = thresholds.sinrGood,
+                colorOf = { Palette.sinr(it) },
             )
         }
         item { CaPanel(agg) }
@@ -125,7 +140,10 @@ fun StatsScreen(history: HistoryWindow) {
 private fun BandSharePanel(agg: StatsAgg) {
     val colors = agg.bands.map { Palette.rat(it.rat) }
     Panel(title = stringResource(R.string.stats_rat_band), accent = Palette.accent) {
-        if (agg.bandTotal <= 0L) { Text("—", fontFamily = Mono, color = Palette.textDim); return@Panel }
+        if (agg.bandTotal <= 0L) {
+            Text("—", fontFamily = Mono, color = Palette.textDim)
+            return@Panel
+        }
         StackedBar(agg.bands.map { it.ms.toFloat() / agg.bandTotal }, colors)
         Spacer(Modifier.height(10.dp))
         agg.bands.take(6).forEachIndexed { i, b ->
@@ -167,7 +185,13 @@ private fun CellChangesPanel(agg: StatsAgg) {
  */
 @Composable
 private fun DistributionPanel(
-    title: String, unit: String, bins: List<DistBin>, min: Int, max: Int, poorBelow: Int, goodFrom: Int,
+    title: String,
+    unit: String,
+    bins: List<DistBin>,
+    min: Int,
+    max: Int,
+    poorBelow: Int,
+    goodFrom: Int,
     colorOf: @Composable (Int) -> Color,
 ) {
     val total = bins.sumOf { it.ms }
@@ -175,14 +199,31 @@ private fun DistributionPanel(
     val goodMs = bins.filter { it.mid >= goodFrom }.sumOf { it.ms }
     val fairMs = total - poorMs - goodMs
     val barColors = bins.map { colorOf(it.mid) }
-    val good = Palette.good; val fair = Palette.fair; val poor = Palette.poor
+    val good = Palette.good
+    val fair = Palette.fair
+    val poor = Palette.poor
     val track = Palette.outline
     val step = if (bins.size > 1) (max - min) / bins.size else 1
-    Panel(title = title, accent = if (total <= 0L) Palette.textDim else if (goodMs >= total / 2) good else if (poorMs >= total / 2) poor else fair) {
-        if (total <= 0L) { Text("—", fontFamily = Mono, color = Palette.textDim); return@Panel }
+    Panel(
+        title = title,
+        accent = if (total <= 0L) {
+            Palette.textDim
+        } else if (goodMs >= total / 2) {
+            good
+        } else if (poorMs >= total / 2) {
+            poor
+        } else {
+            fair
+        },
+    ) {
+        if (total <= 0L) {
+            Text("—", fontFamily = Mono, color = Palette.textDim)
+            return@Panel
+        }
         val maxMs = bins.maxOf { it.ms }.coerceAtLeast(1L)
         Canvas(Modifier.fillMaxWidth().height(96.dp)) {
-            val w = size.width; val h = size.height
+            val w = size.width
+            val h = size.height
             fun x(v: Int) = ((v - min).toFloat() / (max - min)) * w
             // zone backgrounds
             drawRect(poor.copy(alpha = 0.08f), Offset(0f, 0f), Size(x(poorBelow), h))
@@ -208,7 +249,10 @@ private fun DistributionPanel(
             listOf(poorBelow, goodFrom).forEach { v ->
                 val frac = (v - min).toFloat() / (max - min)
                 Text(
-                    "$v", fontFamily = Mono, fontSize = 10.sp, color = Palette.textDim,
+                    "$v",
+                    fontFamily = Mono,
+                    fontSize = 10.sp,
+                    color = Palette.textDim,
                     modifier = Modifier.align(Alignment.CenterStart).offset(x = w * frac - 12.dp),
                 )
             }
@@ -248,7 +292,10 @@ private fun CaPanel(agg: StatsAgg) {
     val lteLabels = listOf(R.string.stats_cc1, R.string.stats_cc2, R.string.stats_cc3, R.string.stats_cc4p).map { stringResource(it) }
     val nrLabels = listOf("—", stringResource(R.string.stats_cc1), stringResource(R.string.stats_cc2p))
     Panel(title = stringResource(R.string.stats_ca), accent = Palette.lte) {
-        if (agg.caTotal <= 0L) { Text("—", fontFamily = Mono, color = Palette.textDim); return@Panel }
+        if (agg.caTotal <= 0L) {
+            Text("—", fontFamily = Mono, color = Palette.textDim)
+            return@Panel
+        }
         CaRow("LTE", agg.caLte.toList(), lteLabels, caColors, agg.caTotal)
         if (agg.caNr[1] + agg.caNr[2] > 0) {
             Spacer(Modifier.height(12.dp))
@@ -294,7 +341,19 @@ private fun RatePanel(agg: StatsAgg) {
             Spacer(Modifier.height(8.dp))
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(stringResource(R.string.stats_loss), style = MaterialTheme.typography.labelSmall, color = Palette.textDim, modifier = Modifier.width(96.dp))
-                Text(String.format(Locale.US, "%.1f %%", it), fontFamily = Mono, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold, color = if (it > 5) Palette.poor else if (it > 0) Palette.fair else Palette.good)
+                Text(
+                    String.format(Locale.US, "%.1f %%", it),
+                    fontFamily = Mono,
+                    style = MaterialTheme.typography.bodyMedium,
+                    fontWeight = FontWeight.SemiBold,
+                    color = if (it > 5) {
+                        Palette.poor
+                    } else if (it > 0) {
+                        Palette.fair
+                    } else {
+                        Palette.good
+                    },
+                )
             }
         }
     }

@@ -1,6 +1,7 @@
 package dev.satotek.cellscope.ui.components
 
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -13,7 +14,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.background
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -51,10 +51,15 @@ fun SimSummaries(s: Snapshot, onSelect: (Int) -> Unit) {
             ) {
                 Column(Modifier.padding(horizontal = 12.dp, vertical = 8.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text(sim.label, style = MaterialTheme.typography.titleSmall,
+                        Text(
+                            sim.label,
+                            style = MaterialTheme.typography.titleSmall,
                             fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
                             color = if (selected) Palette.text else Palette.textDim,
-                            maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f, fill = false),
+                        )
                         if (sim.isDds) {
                             Spacer(Modifier.width(6.dp))
                             Box(Modifier.size(6.dp).clip(CircleShape).background(Palette.accent))
@@ -63,12 +68,19 @@ fun SimSummaries(s: Snapshot, onSelect: (Int) -> Unit) {
                         }
                     }
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text(summary?.rat?.takeUnless { it == "UNKNOWN" } ?: "—",
-                            style = MaterialTheme.typography.labelMedium, color = Palette.textDim)
+                        Text(
+                            summary?.rat?.takeUnless { it == "UNKNOWN" } ?: "—",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = Palette.textDim,
+                        )
                         Spacer(Modifier.weight(1f))
-                        Text(rsrp?.let { "$it dBm" } ?: stringResource(R.string.cell_pending_short),
-                            fontFamily = Mono, style = MaterialTheme.typography.labelLarge,
-                            color = rsrp?.let { Palette.rsrp(it) } ?: Palette.textDim, maxLines = 1)
+                        Text(
+                            rsrp?.let { "$it dBm" } ?: stringResource(R.string.cell_pending_short),
+                            fontFamily = Mono,
+                            style = MaterialTheme.typography.labelLarge,
+                            color = rsrp?.let { Palette.rsrp(it) } ?: Palette.textDim,
+                            maxLines = 1,
+                        )
                     }
                 }
             }

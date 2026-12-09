@@ -70,11 +70,21 @@ private class AndroidPrefStore(private val prefs: SharedPreferences) : PrefStore
     override fun edit(block: PrefEditor.() -> Unit) {
         val editor = prefs.edit()
         object : PrefEditor {
-            override fun putString(key: String, value: String) { editor.putString(key, value) }
-            override fun putBoolean(key: String, value: Boolean) { editor.putBoolean(key, value) }
-            override fun putInt(key: String, value: Int) { editor.putInt(key, value) }
-            override fun putLong(key: String, value: Long) { editor.putLong(key, value) }
-            override fun remove(key: String) { editor.remove(key) }
+            override fun putString(key: String, value: String) {
+                editor.putString(key, value)
+            }
+            override fun putBoolean(key: String, value: Boolean) {
+                editor.putBoolean(key, value)
+            }
+            override fun putInt(key: String, value: Int) {
+                editor.putInt(key, value)
+            }
+            override fun putLong(key: String, value: Long) {
+                editor.putLong(key, value)
+            }
+            override fun remove(key: String) {
+                editor.remove(key)
+            }
         }.block()
         editor.apply()
     }
@@ -127,13 +137,18 @@ class SettingsStore internal constructor(
     val speedServer = stringPref("speed_server", "")
 
     /** "system" | "light" | "dark". The old fourth mode "black" is dark with [pureBlack], which defaults on. */
-    val themeMode = observe(Pref(
-        key = "theme",
-        read = {
-            when (val mode = prefs.getString("theme", "system") ?: "system") { "black" -> "dark"; else -> mode }
-        },
-        write = { value -> prefs.edit { putString("theme", value) } },
-    ))
+    val themeMode = observe(
+        Pref(
+            key = "theme",
+            read = {
+                when (val mode = prefs.getString("theme", "system") ?: "system") {
+                    "black" -> "dark"
+                    else -> mode
+                }
+            },
+            write = { value -> prefs.edit { putString("theme", value) } },
+        ),
+    )
 
     val pureBlack = boolPref("pure_black", true)
 
@@ -165,85 +180,105 @@ class SettingsStore internal constructor(
     val updateAuto = boolPref("update_auto", true)
 
     /** Absent until the user toggles root mode, so first launch still auto-enables when su is available. */
-    val rootEnabled = observe(Pref<Boolean?>(
-        key = "root_enabled",
-        read = { if (prefs.contains("root_enabled")) prefs.getBoolean("root_enabled", true) else null },
-        write = { value ->
-            prefs.edit {
-                if (value == null) remove("root_enabled") else putBoolean("root_enabled", value)
-            }
-        },
-    ))
+    val rootEnabled = observe(
+        Pref<Boolean?>(
+            key = "root_enabled",
+            read = { if (prefs.contains("root_enabled")) prefs.getBoolean("root_enabled", true) else null },
+            write = { value ->
+                prefs.edit {
+                    if (value == null) remove("root_enabled") else putBoolean("root_enabled", value)
+                }
+            },
+        ),
+    )
 
-    val signalThresholds = observe(Pref(
-        key = "signal_thresholds",
-        read = { SignalThresholds.fromKey(prefs.getString("signal_thresholds", SignalThresholds.STANDARD.key)) },
-        write = { value -> prefs.edit { putString("signal_thresholds", value.key) } },
-    ))
+    val signalThresholds = observe(
+        Pref(
+            key = "signal_thresholds",
+            read = { SignalThresholds.fromKey(prefs.getString("signal_thresholds", SignalThresholds.STANDARD.key)) },
+            write = { value -> prefs.edit { putString("signal_thresholds", value.key) } },
+        ),
+    )
 
-    val hudSize = observe(Pref(
-        key = "hud_size",
-        read = { HudSize.fromKey(prefs.getString("hud_size", HudSize.STANDARD.key)) },
-        write = { value -> prefs.edit { putString("hud_size", value.key) } },
-    ))
+    val hudSize = observe(
+        Pref(
+            key = "hud_size",
+            read = { HudSize.fromKey(prefs.getString("hud_size", HudSize.STANDARD.key)) },
+            write = { value -> prefs.edit { putString("hud_size", value.key) } },
+        ),
+    )
 
     val hudOpacity = intPref("hud_opacity", 100) { it.coerceIn(60, 100) }
 
     /** Saved overlay origin in dp; null uses the default top-left offset. */
-    val hudPosDp = observe(Pref<Pair<Int, Int>?>(
-        key = "hud_x_dp",
-        read = {
-            if (prefs.contains("hud_x_dp") && prefs.contains("hud_y_dp")) {
-                prefs.getInt("hud_x_dp", 24) to prefs.getInt("hud_y_dp", 120)
-            } else null
-        },
-        write = { value ->
-            prefs.edit {
-                if (value == null) {
-                    remove("hud_x_dp")
-                    remove("hud_y_dp")
+    val hudPosDp = observe(
+        Pref<Pair<Int, Int>?>(
+            key = "hud_x_dp",
+            read = {
+                if (prefs.contains("hud_x_dp") && prefs.contains("hud_y_dp")) {
+                    prefs.getInt("hud_x_dp", 24) to prefs.getInt("hud_y_dp", 120)
                 } else {
-                    putInt("hud_x_dp", value.first)
-                    putInt("hud_y_dp", value.second)
+                    null
                 }
-            }
-        },
-    ))
+            },
+            write = { value ->
+                prefs.edit {
+                    if (value == null) {
+                        remove("hud_x_dp")
+                        remove("hud_y_dp")
+                    } else {
+                        putInt("hud_x_dp", value.first)
+                        putInt("hud_y_dp", value.second)
+                    }
+                }
+            },
+        ),
+    )
 
-    val ratTileCycle = observe(Pref(
-        key = "rat_tile_cycle",
-        read = {
-            val raw = prefs.getString("rat_tile_cycle", null)
-            if (raw == null) RatLock.DEFAULT_CYCLE else {
-                val parsed = raw.split(',').mapNotNull { name -> RatLock.Mode.entries.firstOrNull { it.name == name } }
-                RatLock.normalizeCycle(parsed)
-            }
-        },
-        write = { value ->
-            val clean = RatLock.normalizeCycle(value)
-            prefs.edit { putString("rat_tile_cycle", clean.joinToString(",") { it.name }) }
-        },
-    ))
+    val ratTileCycle = observe(
+        Pref(
+            key = "rat_tile_cycle",
+            read = {
+                val raw = prefs.getString("rat_tile_cycle", null)
+                if (raw == null) {
+                    RatLock.DEFAULT_CYCLE
+                } else {
+                    val parsed = raw.split(',').mapNotNull { name -> RatLock.Mode.entries.firstOrNull { it.name == name } }
+                    RatLock.normalizeCycle(parsed)
+                }
+            },
+            write = { value ->
+                val clean = RatLock.normalizeCycle(value)
+                prefs.edit { putString("rat_tile_cycle", clean.joinToString(",") { it.name }) }
+            },
+        ),
+    )
 
     val backgroundMonitoring = boolPref("bg_monitoring", false)
 
-    val statusBarMetric = observe(Pref(
-        key = "status_bar_metric",
-        read = { StatusBarMetric.fromKey(prefs.getString("status_bar_metric", StatusBarMetric.RAT_RSRP.key)) },
-        write = { value -> prefs.edit { putString("status_bar_metric", value.key) } },
-    ))
+    val statusBarMetric = observe(
+        Pref(
+            key = "status_bar_metric",
+            read = { StatusBarMetric.fromKey(prefs.getString("status_bar_metric", StatusBarMetric.RAT_RSRP.key)) },
+            write = { value -> prefs.edit { putString("status_bar_metric", value.key) } },
+        ),
+    )
 
-    val statusBarStyle = observe(Pref(
-        key = "status_bar_style",
-        read = { StatusBarStyle.fromKey(prefs.getString("status_bar_style", StatusBarStyle.CHIP.key)) },
-        write = { value -> prefs.edit { putString("status_bar_style", value.key) } },
-    ))
+    val statusBarStyle = observe(
+        Pref(
+            key = "status_bar_style",
+            read = { StatusBarStyle.fromKey(prefs.getString("status_bar_style", StatusBarStyle.CHIP.key)) },
+            write = { value -> prefs.edit { putString("status_bar_style", value.key) } },
+        ),
+    )
 
-    val mapTrackMetric = observe(Pref(
-        key = "map_track_metric",
-        read = { TrackMetric.fromKey(prefs.getString("map_track_metric", TrackMetric.RSRP.key)) },
-        write = { value -> prefs.edit { putString("map_track_metric", value.key) } },
-    ))
+    val mapTrackMetric = observe(
+        Pref(
+            key = "map_track_metric",
+            read = { TrackMetric.fromKey(prefs.getString("map_track_metric", TrackMetric.RSRP.key)) },
+            write = { value -> prefs.edit { putString("map_track_metric", value.key) } },
+        ),
+    )
 
     val mapShowSites = boolPref("map_show_sites", false)
 
@@ -264,18 +299,22 @@ class SettingsStore internal constructor(
     val recordingFrame = boolPref("recording_frame", true)
 
     /** Chart metrics of the full-screen stack, in display order. */
-    val stackedPanels = observe(Pref(
-        key = KEY_STACKED_PANELS,
-        read = {
-            val raw = prefs.getString(KEY_STACKED_PANELS, null)
-            if (raw == null) DEFAULT_STACKED_PANELS else {
-                raw.split(',').map { it.trim() }.filter { it.isNotEmpty() }.ifEmpty { DEFAULT_STACKED_PANELS }
-            }
-        },
-        write = { value ->
-            prefs.edit { putString(KEY_STACKED_PANELS, value.joinToString(",")) }
-        },
-    ))
+    val stackedPanels = observe(
+        Pref(
+            key = KEY_STACKED_PANELS,
+            read = {
+                val raw = prefs.getString(KEY_STACKED_PANELS, null)
+                if (raw == null) {
+                    DEFAULT_STACKED_PANELS
+                } else {
+                    raw.split(',').map { it.trim() }.filter { it.isNotEmpty() }.ifEmpty { DEFAULT_STACKED_PANELS }
+                }
+            },
+            write = { value ->
+                prefs.edit { putString(KEY_STACKED_PANELS, value.joinToString(",")) }
+            },
+        ),
+    )
 
     /** Re-reads every setting; the change listener calls this after an external rewrite of the prefs. */
     internal fun refresh() {
@@ -292,29 +331,37 @@ class SettingsStore internal constructor(
 
     private fun <T> observe(pref: Pref<T>): Pref<T> = pref.also { observed += it }
 
-    private fun stringPref(key: String, default: String): Pref<String> = observe(Pref(
-        key = key,
-        read = { prefs.getString(key, default) ?: default },
-        write = { value -> prefs.edit { putString(key, value) } },
-    ))
+    private fun stringPref(key: String, default: String): Pref<String> = observe(
+        Pref(
+            key = key,
+            read = { prefs.getString(key, default) ?: default },
+            write = { value -> prefs.edit { putString(key, value) } },
+        ),
+    )
 
-    private fun boolPref(key: String, default: Boolean): Pref<Boolean> = observe(Pref(
-        key = key,
-        read = { prefs.getBoolean(key, default) },
-        write = { value -> prefs.edit { putBoolean(key, value) } },
-    ))
+    private fun boolPref(key: String, default: Boolean): Pref<Boolean> = observe(
+        Pref(
+            key = key,
+            read = { prefs.getBoolean(key, default) },
+            write = { value -> prefs.edit { putBoolean(key, value) } },
+        ),
+    )
 
-    private fun intPref(key: String, default: Int, normalize: (Int) -> Int = { it }): Pref<Int> = observe(Pref(
-        key = key,
-        read = { normalize(prefs.getInt(key, default)) },
-        write = { value -> prefs.edit { putInt(key, normalize(value)) } },
-    ))
+    private fun intPref(key: String, default: Int, normalize: (Int) -> Int = { it }): Pref<Int> = observe(
+        Pref(
+            key = key,
+            read = { normalize(prefs.getInt(key, default)) },
+            write = { value -> prefs.edit { putInt(key, normalize(value)) } },
+        ),
+    )
 
-    private fun longPref(key: String, default: Long, normalize: (Long) -> Long = { it }): Pref<Long> = observe(Pref(
-        key = key,
-        read = { normalize(prefs.getLong(key, default)) },
-        write = { value -> prefs.edit { putLong(key, normalize(value)) } },
-    ))
+    private fun longPref(key: String, default: Long, normalize: (Long) -> Long = { it }): Pref<Long> = observe(
+        Pref(
+            key = key,
+            read = { normalize(prefs.getLong(key, default)) },
+            write = { value -> prefs.edit { putLong(key, normalize(value)) } },
+        ),
+    )
 
     companion object {
         const val LEGACY_SPEED_RESULTS_KEY = "speed_results"

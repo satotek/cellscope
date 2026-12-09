@@ -1,7 +1,5 @@
 package dev.satotek.cellscope.ui.map
 
-import dev.satotek.cellscope.ui.components.Legend
-
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
@@ -34,6 +32,7 @@ import androidx.compose.ui.window.DialogProperties
 import dev.satotek.cellscope.R
 import dev.satotek.cellscope.data.model.CellEvent
 import dev.satotek.cellscope.data.replay.TrackPoint
+import dev.satotek.cellscope.ui.components.Legend
 import dev.satotek.cellscope.ui.components.Panel
 import dev.satotek.cellscope.ui.components.TrackMap
 import dev.satotek.cellscope.ui.theme.LocalSignalThresholds
@@ -57,22 +56,43 @@ fun TrackPanel(
     Panel {
         Text(title, style = MaterialTheme.typography.labelSmall, color = Palette.textDim)
         Spacer(Modifier.height(6.dp))
-        TrackMap(points, events, selectedT, onSelect, Modifier.fillMaxWidth().height(260.dp),
-            resetKey = resetKey, live = live, onExpand = { wide = true })
+        TrackMap(
+            points,
+            events,
+            selectedT,
+            onSelect,
+            Modifier.fillMaxWidth().height(260.dp),
+            resetKey = resetKey,
+            live = live,
+            onExpand = { wide = true },
+        )
         Spacer(Modifier.height(6.dp))
         TrackLegend(live)
     }
-    if (wide) Dialog(onDismissRequest = { wide = false }, properties = DialogProperties(usePlatformDefaultWidth = false)) {
-        Surface(Modifier.fillMaxSize(), color = Palette.bg) {
-            Column(Modifier.systemBarsPadding().padding(12.dp)) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(title, style = MaterialTheme.typography.titleMedium, color = Palette.text, modifier = Modifier.weight(1f))
-                    IconButton(onClick = { wide = false }) { Icon(Icons.Default.CloseFullscreen, stringResource(R.string.map_collapse)) }
+    if (wide) {
+        Dialog(onDismissRequest = { wide = false }, properties = DialogProperties(usePlatformDefaultWidth = false)) {
+            Surface(Modifier.fillMaxSize(), color = Palette.bg) {
+                Column(Modifier.systemBarsPadding().padding(12.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(title, style = MaterialTheme.typography.titleMedium, color = Palette.text, modifier = Modifier.weight(1f))
+                        IconButton(onClick = { wide = false }) { Icon(Icons.Default.CloseFullscreen, stringResource(R.string.map_collapse)) }
+                    }
+                    TrackMap(
+                        points,
+                        events,
+                        selectedT,
+                        onSelect = {
+                            wide = false
+                            onSelect(it)
+                        },
+                        Modifier.fillMaxWidth().weight(1f),
+                        resetKey = resetKey,
+                        live = live,
+                        panWithOneFinger = true,
+                    )
+                    Spacer(Modifier.height(8.dp))
+                    TrackLegend(live)
                 }
-                TrackMap(points, events, selectedT, onSelect = { wide = false; onSelect(it) },
-                    Modifier.fillMaxWidth().weight(1f), resetKey = resetKey, live = live, panWithOneFinger = true)
-                Spacer(Modifier.height(8.dp))
-                TrackLegend(live)
             }
         }
     }

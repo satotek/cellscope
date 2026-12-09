@@ -3,57 +3,57 @@ package dev.satotek.cellscope.ui.components
 import android.content.res.Resources
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Schedule
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LoadingIndicator
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.TimePicker
 import androidx.compose.material3.rememberTimePickerState
+import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.StrokeCap
-import dev.satotek.cellscope.engine.HistoryStore
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.dp
+import dev.satotek.cellscope.R
+import dev.satotek.cellscope.data.storage.ExportFormat
 import dev.satotek.cellscope.data.storage.RangePreview
 import dev.satotek.cellscope.data.storage.SessionRecord
+import dev.satotek.cellscope.engine.HistoryStore
 import dev.satotek.cellscope.ui.theme.Mono
+import dev.satotek.cellscope.ui.theme.Palette
 import java.text.NumberFormat
 import java.text.SimpleDateFormat
 import java.util.Calendar
 import java.util.Date
 import java.util.Locale
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
-import androidx.compose.material3.FilterChip
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
-import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
-import androidx.compose.ui.Modifier
-import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.unit.dp
-import dev.satotek.cellscope.R
-import dev.satotek.cellscope.data.storage.ExportFormat
-import dev.satotek.cellscope.ui.theme.Palette
 
 /** Where a range starts; it always ends now. Shared by "start recording" and "save recent". */
 private sealed interface RangeStart {
@@ -67,7 +67,10 @@ private sealed interface RangeStart {
     data object Today : RangeStart {
         override fun startAt(now: Long): Long = Calendar.getInstance().apply {
             timeInMillis = now
-            set(Calendar.HOUR_OF_DAY, 0); set(Calendar.MINUTE, 0); set(Calendar.SECOND, 0); set(Calendar.MILLISECOND, 0)
+            set(Calendar.HOUR_OF_DAY, 0)
+            set(Calendar.MINUTE, 0)
+            set(Calendar.SECOND, 0)
+            set(Calendar.MILLISECOND, 0)
         }.timeInMillis
     }
     data class At(val t: Long) : RangeStart {
@@ -147,8 +150,10 @@ private fun RangeChips(state: RangeState, alwaysRecord: Boolean, includeNow: Boo
                     picking = false
                     val now = System.currentTimeMillis()
                     val t = Calendar.getInstance().apply {
-                        set(Calendar.HOUR_OF_DAY, picker.hour); set(Calendar.MINUTE, picker.minute)
-                        set(Calendar.SECOND, 0); set(Calendar.MILLISECOND, 0)
+                        set(Calendar.HOUR_OF_DAY, picker.hour)
+                        set(Calendar.MINUTE, picker.minute)
+                        set(Calendar.SECOND, 0)
+                        set(Calendar.MILLISECOND, 0)
                         // A time later than now means that time yesterday: the range always ends now.
                         if (timeInMillis > now) add(Calendar.DAY_OF_MONTH, -1)
                     }.timeInMillis
@@ -164,11 +169,21 @@ private fun RangeChips(state: RangeState, alwaysRecord: Boolean, includeNow: Boo
 private fun RangeSummary(preview: RangePreview?) {
     Text(
         preview?.let { p ->
-            if (p.sampleCount == 0) stringResource(R.string.save_range_empty)
-            else stringResource(R.string.save_range_summary, clockLabel(p.fromT), clockLabel(p.toT),
-                NumberFormat.getIntegerInstance().format(p.sampleCount), p.cellChanges)
+            if (p.sampleCount == 0) {
+                stringResource(R.string.save_range_empty)
+            } else {
+                stringResource(
+                    R.string.save_range_summary,
+                    clockLabel(p.fromT),
+                    clockLabel(p.toT),
+                    NumberFormat.getIntegerInstance().format(p.sampleCount),
+                    p.cellChanges,
+                )
+            }
         } ?: "…",
-        style = MaterialTheme.typography.bodyMedium, fontFamily = Mono, color = Palette.text,
+        style = MaterialTheme.typography.bodyMedium,
+        fontFamily = Mono,
+        color = Palette.text,
     )
 }
 
@@ -278,7 +293,10 @@ private fun RangePreviewGraph(preview: RangePreview?) {
             var prev: Offset? = null
             for (i in 0 until n) {
                 val v = preview.rsrp[i]
-                if (v == null) { prev = null; continue }
+                if (v == null) {
+                    prev = null
+                    continue
+                }
                 val pt = Offset(step * (i + 0.5f), y(v))
                 val c = colours?.getOrNull(i) ?: tick
                 prev?.let { drawLine(c, it, pt, strokeWidth = 2.dp.toPx(), cap = StrokeCap.Round) }

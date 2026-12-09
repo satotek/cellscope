@@ -10,7 +10,6 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.content.pm.ServiceInfo
-import dev.satotek.cellscope.data.model.SignalThresholds
 import android.content.res.Configuration
 import android.os.Build
 import android.os.IBinder
@@ -22,6 +21,7 @@ import dev.satotek.cellscope.CellScopeApp
 import dev.satotek.cellscope.MainActivity
 import dev.satotek.cellscope.MainViewModel
 import dev.satotek.cellscope.R
+import dev.satotek.cellscope.data.model.SignalThresholds
 import dev.satotek.cellscope.data.model.Snapshot
 import dev.satotek.cellscope.overlay.HudOverlay
 import kotlinx.coroutines.CoroutineScope
@@ -149,18 +149,23 @@ class MonitorService : Service() {
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         when (intent?.action) {
             ACTION_STOP_RECORDING -> vm.stopRecording()
+
             ACTION_STOP_MONITORING -> vm.setBackgroundMonitoring(false)
+
             ACTION_CLOSE_HUD -> vm.setOverlayEnabled(false)
+
             ACTION_NOTIFICATION_DISMISSED -> {
                 // Respect user dismissal for the rest of this session so polling does not repost it.
                 dismissedInSession = true
             }
+
             ACTION_REFRESH_NOTIFICATION -> {
                 locationTypeRejected = false
                 lastPostedKey = null
                 dismissedInSession = false
                 applyInputs(currentInputs(), forceStartForeground = currentFgsTypes == 0)
             }
+
             else -> {
                 // Returning to the foreground resets a prior background location-FGS rejection so
                 // an overlay started from a Quick Settings tile can upgrade to location+specialUse.
@@ -330,8 +335,11 @@ class MonitorService : Service() {
         return when {
             overlayActive && hasLocation ->
                 ServiceInfo.FOREGROUND_SERVICE_TYPE_LOCATION or ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE
+
             overlayActive -> ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE
+
             monitoringActive && hasLocation -> ServiceInfo.FOREGROUND_SERVICE_TYPE_LOCATION
+
             else -> 0
         }
     }
@@ -370,8 +378,11 @@ class MonitorService : Service() {
             .setOngoing(true)
             .setSilent(true)
             .build()
-        val type = if (hasLocationPermission()) ServiceInfo.FOREGROUND_SERVICE_TYPE_LOCATION
-            else ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE
+        val type = if (hasLocationPermission()) {
+            ServiceInfo.FOREGROUND_SERVICE_TYPE_LOCATION
+        } else {
+            ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE
+        }
         val _ = runCatching { startForeground(NOTIF_ID, fallbackNotif, type) }
         stopSelf()
     }
@@ -482,8 +493,11 @@ class MonitorService : Service() {
         return runCatching {
             val style = Notification.MetricStyle().setMetrics(
                 metrics.map { m ->
-                    val value = if (m.intValue != null) Notification.Metric.FixedInt(m.intValue, m.unit)
-                        else Notification.Metric.FixedText(m.text.orEmpty())
+                    val value = if (m.intValue != null) {
+                        Notification.Metric.FixedInt(m.intValue, m.unit)
+                    } else {
+                        Notification.Metric.FixedText(m.text.orEmpty())
+                    }
                     Notification.Metric(value, m.label)
                 },
             )
@@ -497,11 +511,13 @@ class MonitorService : Service() {
         return NotificationCompat.ProgressStyle()
             // Keep each band its own colour instead of tinting everything up to the needle.
             .setStyledByProgress(false)
-            .setProgressSegments(listOf(
-                NotificationCompat.ProgressStyle.Segment(t.rsrpFair - min).setColor(QualityColors.POOR),
-                NotificationCompat.ProgressStyle.Segment(t.rsrpGood - t.rsrpFair).setColor(QualityColors.FAIR),
-                NotificationCompat.ProgressStyle.Segment(MeterSpec.MAX_DBM - t.rsrpGood).setColor(QualityColors.GOOD),
-            ))
+            .setProgressSegments(
+                listOf(
+                    NotificationCompat.ProgressStyle.Segment(t.rsrpFair - min).setColor(QualityColors.POOR),
+                    NotificationCompat.ProgressStyle.Segment(t.rsrpGood - t.rsrpFair).setColor(QualityColors.FAIR),
+                    NotificationCompat.ProgressStyle.Segment(MeterSpec.MAX_DBM - t.rsrpGood).setColor(QualityColors.GOOD),
+                ),
+            )
             .setProgress(m.rsrp - min)
             .setProgressTrackerIcon(iconRenderer.renderTracker(t.rsrpQuality(m.rsrp)))
     }
@@ -537,10 +553,12 @@ class MonitorService : Service() {
         private const val RESUME_NOTIF_ID = 8
 
         /** Whether MonitorService is currently alive in this process. */
-        @Volatile var running = false; private set
+        @Volatile var running = false
+            private set
 
         /** The saved overlay preference survives a killed process; this says whether the HUD is up. */
-        @Volatile var overlayRunning = false; private set
+        @Volatile var overlayRunning = false
+            private set
 
         fun start(ctx: Context) {
             val intent = Intent(ctx, MonitorService::class.java).setAction(ACTION_SYNC)

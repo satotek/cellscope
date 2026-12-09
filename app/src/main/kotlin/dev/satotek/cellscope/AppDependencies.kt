@@ -3,36 +3,36 @@ package dev.satotek.cellscope
 import android.app.UiModeManager
 import android.content.Context
 import dev.satotek.cellscope.data.DeviceRepository
-import dev.satotek.cellscope.engine.HistoryStore
 import dev.satotek.cellscope.data.backup.BackupArchive
 import dev.satotek.cellscope.data.backup.MeasurementBackupMode
+import dev.satotek.cellscope.data.location.LocationRepository
+import dev.satotek.cellscope.data.location.PlaceNameResolver
+import dev.satotek.cellscope.data.settings.SettingsStore
 import dev.satotek.cellscope.data.snapshot.SnapshotWriter
 import dev.satotek.cellscope.data.speed.DbSpeedResultStore
 import dev.satotek.cellscope.data.storage.CellScopeDatabase
 import dev.satotek.cellscope.data.storage.MeasurementDb
-import java.io.InputStream
-import java.io.OutputStream
-import dev.satotek.cellscope.data.storage.migration.LegacyLogMigrator
 import dev.satotek.cellscope.data.storage.MeasurementRepository
-import dev.satotek.cellscope.data.storage.migration.PrefsMigrationStateStore
 import dev.satotek.cellscope.data.storage.RetentionPolicy
+import dev.satotek.cellscope.data.storage.migration.LegacyLogMigrator
+import dev.satotek.cellscope.data.storage.migration.PrefsMigrationStateStore
 import dev.satotek.cellscope.data.storage.migration.SettingsSpeedPrefsSource
 import dev.satotek.cellscope.data.storage.migration.StructuredDataMigrator
-import java.io.File
 import dev.satotek.cellscope.data.telephony.CellMapper
 import dev.satotek.cellscope.data.telephony.SimRepository
 import dev.satotek.cellscope.data.telephony.SimSummaryMonitor
 import dev.satotek.cellscope.data.telephony.TelephonyRepository
-import dev.satotek.cellscope.data.visits.VisitedCellsStore
-import dev.satotek.cellscope.data.location.LocationRepository
-import dev.satotek.cellscope.data.location.PlaceNameResolver
-import dev.satotek.cellscope.data.settings.SettingsStore
 import dev.satotek.cellscope.data.update.UpdateRepository
+import dev.satotek.cellscope.data.visits.VisitedCellsStore
+import dev.satotek.cellscope.engine.HistoryStore
 import dev.satotek.cellscope.engine.SamplingEngine
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import java.io.File
+import java.io.InputStream
+import java.io.OutputStream
 
 /** Owns shared data sources independently of Compose and activity recreation. */
 class AppDependencies(
@@ -105,7 +105,9 @@ class AppDependencies(
         )
     }
 
-    init { applyThemeMode(settings.themeMode.value) }
+    init {
+        applyThemeMode(settings.themeMode.value)
+    }
 
     /**
      * Tells the system which night mode this app wants. Compose alone cannot reach the splash screen

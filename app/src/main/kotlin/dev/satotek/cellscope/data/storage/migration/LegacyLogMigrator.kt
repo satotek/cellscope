@@ -122,10 +122,12 @@ class LegacyLogMigrator(
                         // Already verified and imported; attempt cleanup if files still remain.
                         c.filesToDelete.forEach { it.delete() }
                     }
+
                     prev != null && prev.status == FileMigrationStatus.FAILED && prev.fingerprint == c.fingerprint -> {
                         // Unchanged failing file: skip re-parsing on later launches but keep the notice visible.
                         retainedFailed.add(c.displayName)
                     }
+
                     else -> toProcess.add(c)
                 }
             }

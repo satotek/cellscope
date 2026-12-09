@@ -34,7 +34,8 @@ class RatLockTest {
     }
 
     @Suppress("DEPRECATION")
-    @Test fun lteCaBitAloneOrWithLteIsStillAnLteMode() {
+    @Test
+    fun lteCaBitAloneOrWithLteIsStillAnLteMode() {
         assertEquals(RatLock.Mode.LTE_ONLY, RatLock.Mode.of(NETWORK_TYPE_BITMASK_LTE_CA))
         assertEquals(RatLock.Mode.LTE_ONLY, RatLock.Mode.of(NETWORK_TYPE_BITMASK_LTE or NETWORK_TYPE_BITMASK_LTE_CA))
         assertEquals(RatLock.Mode.NR_LTE, RatLock.Mode.of(NETWORK_TYPE_BITMASK_NR or NETWORK_TYPE_BITMASK_LTE_CA))

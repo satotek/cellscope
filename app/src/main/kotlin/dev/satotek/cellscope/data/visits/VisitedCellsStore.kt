@@ -135,9 +135,11 @@ class VisitedCellsStore(
         val updated = when {
             SiteLocationEstimator.shouldRecordObservation(existing, nowMs, lat, lon) ->
                 SiteLocationEstimator.recordObservation(existing, plmn, rat, siteId, lat, lon, rsrp!!, taDistanceM, nowMs)
+
             existing != null && taDistanceM != null &&
                 (existing.taSamples.isEmpty() || nowMs - existing.lastObservedAt >= SiteLocationEstimator.MIN_OBS_INTERVAL_MS) ->
                 SiteLocationEstimator.addTaOnly(existing, lat, lon, taDistanceM)
+
             else -> return null
         }
         return if (updated == existing) null else updated

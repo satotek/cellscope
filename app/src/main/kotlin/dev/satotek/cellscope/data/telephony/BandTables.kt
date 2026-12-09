@@ -14,6 +14,7 @@ object BandTables {
     private val NONE = Freq(null, null, null, emptyList())
 
     // ---- LTE (TS 36.101 Table 5.7.3-1) ----------------------------------------------------------------
+
     /** band, NOffs-DL, last DL EARFCN, FDL_low (MHz), UL offset (MHz; 0 = TDD, null = SDL). */
     private data class LteBand(val band: Int, val nOffs: Int, val nHigh: Int, val fLow: Double, val ulOffset: Double?)
 
@@ -90,11 +91,16 @@ object BandTables {
         if (earfcn == null || earfcn < 0 || earfcn == Int.MAX_VALUE) return NONE
         val b = lte.firstOrNull { earfcn in it.nOffs..it.nHigh } ?: return NONE
         val dl = b.fLow + 0.1 * (earfcn - b.nOffs)
-        val ul = when (b.ulOffset) { null -> null; 0.0 -> dl; else -> dl + b.ulOffset }
+        val ul = when (b.ulOffset) {
+            null -> null
+            0.0 -> dl
+            else -> dl + b.ulOffset
+        }
         return Freq(b.band, round1(dl), ul?.let(::round1))
     }
 
     // ---- NR (TS 38.101-1 Table 5.4.2.3-1, TS 38.101-2 Table 5.4.2.3-1) ---------------------------------
+
     /** NR global frequency raster (TS 38.101-1 Table 5.4.2.1-1). */
     fun nrArfcnToMhz(arfcn: Int?): Double? {
         if (arfcn == null || arfcn < 0 || arfcn == Int.MAX_VALUE) return null
@@ -148,6 +154,7 @@ object BandTables {
     }
 
     // ---- UMTS (TS 25.101 Table 5.0) ---------------------------------------------------------------------
+
     /** band, DL UARFCN range, FDL = 0.2·N + offset (MHz), UL offset from DL (MHz). */
     private data class UmtsBand(val band: Int, val low: Int, val high: Int, val offset: Double, val duplex: Double)
 

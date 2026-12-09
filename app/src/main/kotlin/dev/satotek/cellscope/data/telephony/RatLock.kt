@@ -23,6 +23,7 @@ object RatLock {
     const val GSM_MASK = NETWORK_TYPE_BITMASK_GSM or NETWORK_TYPE_BITMASK_GPRS or NETWORK_TYPE_BITMASK_EDGE
     const val WCDMA_MASK = NETWORK_TYPE_BITMASK_UMTS or NETWORK_TYPE_BITMASK_HSDPA or NETWORK_TYPE_BITMASK_HSUPA or
         NETWORK_TYPE_BITMASK_HSPA or NETWORK_TYPE_BITMASK_HSPAP or NETWORK_TYPE_BITMASK_TD_SCDMA
+
     // LTE_CA is deprecated and folded into LTE when written, but a modem can still report it when
     // read back; dropping it here would stop recognising those masks as LTE modes.
     @Suppress("DEPRECATION")
@@ -33,15 +34,18 @@ object RatLock {
     enum class Mode(val mask: Long) {
         AUTO(NR_MASK or LTE_MASK or WCDMA_MASK or GSM_MASK),
         NR_LTE(NR_MASK or LTE_MASK),
-        NR_ONLY(NR_MASK),          // SA only: NSA needs an LTE anchor, so this drops EN-DC entirely
+        NR_ONLY(NR_MASK), // SA only: NSA needs an LTE anchor, so this drops EN-DC entirely
         LTE_ONLY(LTE_MASK),
         LTE_WCDMA(LTE_MASK or WCDMA_MASK),
-        WCDMA_ONLY(WCDMA_MASK);
+        WCDMA_ONLY(WCDMA_MASK),
+        ;
 
         companion object {
             fun of(mask: Long): Mode? {
-                val nr = mask and NR_MASK != 0L; val lte = mask and LTE_MASK != 0L
-                val w = mask and WCDMA_MASK != 0L; val g = mask and GSM_MASK != 0L
+                val nr = mask and NR_MASK != 0L
+                val lte = mask and LTE_MASK != 0L
+                val w = mask and WCDMA_MASK != 0L
+                val g = mask and GSM_MASK != 0L
                 return when {
                     nr && lte && (w || g) -> AUTO
                     nr && lte -> NR_LTE

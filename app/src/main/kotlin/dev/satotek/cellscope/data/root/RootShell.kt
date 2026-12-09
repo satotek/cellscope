@@ -16,12 +16,18 @@ object RootShell {
     suspend fun run(cmd: String, timeoutSec: Long = 10): Result = withContext(Dispatchers.IO) {
         runCatching {
             val p = ProcessBuilder("su", "-c", cmd).redirectErrorStream(false).start()
-            val out = StringBuilder(); val err = StringBuilder()
+            val out = StringBuilder()
+            val err = StringBuilder()
             val t1 = Thread { BufferedReader(InputStreamReader(p.inputStream)).use { r -> r.lineSequence().forEach { out.appendLine(it) } } }
             val t2 = Thread { BufferedReader(InputStreamReader(p.errorStream)).use { r -> r.lineSequence().forEach { err.appendLine(it) } } }
-            t1.start(); t2.start()
-            if (!p.waitFor(timeoutSec, TimeUnit.SECONDS)) { p.destroyForcibly(); return@withContext Result(-1, out.toString(), "timeout") }
-            t1.join(1000); t2.join(1000)
+            t1.start()
+            t2.start()
+            if (!p.waitFor(timeoutSec, TimeUnit.SECONDS)) {
+                p.destroyForcibly()
+                return@withContext Result(-1, out.toString(), "timeout")
+            }
+            t1.join(1000)
+            t2.join(1000)
             Result(p.exitValue(), out.toString(), err.toString())
         }.getOrElse { Result(-2, "", it.message ?: it.toString()) }
     }

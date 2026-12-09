@@ -1,83 +1,83 @@
 package dev.satotek.cellscope.ui.overview
 
-import androidx.compose.ui.draw.clip
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.background
-import dev.satotek.cellscope.ui.LocalFabClearance
-import dev.satotek.cellscope.ui.components.nrStatusLabel
-import dev.satotek.cellscope.ui.components.SimSummaries
-import dev.satotek.cellscope.ui.components.MeasurementGrid
-import dev.satotek.cellscope.ui.components.MeasurementValue
-import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
-import androidx.compose.material.icons.filled.MoreVert
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.semantics.semantics
-import androidx.compose.foundation.layout.Arrangement
-import dev.satotek.cellscope.R
-import androidx.compose.ui.res.stringResource
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.FiberManualRecord
+import androidx.compose.material.icons.filled.MoreVert
+import androidx.compose.material.icons.filled.Stop
 import androidx.compose.material.icons.outlined.PhotoCamera
 import androidx.compose.material.icons.outlined.PictureInPictureAlt
 import androidx.compose.material.icons.outlined.Save
-import androidx.compose.material.icons.filled.FiberManualRecord
-import androidx.compose.material.icons.filled.Stop
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.runtime.produceState
-import androidx.compose.ui.semantics.contentDescription
-import dev.satotek.cellscope.ui.components.RecRed
-import kotlinx.coroutines.delay
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.TextButton
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import dev.satotek.cellscope.ui.components.CellFreshness
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import dev.satotek.cellscope.R
 import dev.satotek.cellscope.data.model.CarrierComponent
-import dev.satotek.cellscope.data.model.ccLong
-import dev.satotek.cellscope.data.model.ccSplit
 import dev.satotek.cellscope.data.model.CellEntry
 import dev.satotek.cellscope.data.model.HistoryWindow
 import dev.satotek.cellscope.data.model.PrivilegeLevel
 import dev.satotek.cellscope.data.model.Rat
 import dev.satotek.cellscope.data.model.Snapshot
+import dev.satotek.cellscope.data.model.ccLong
+import dev.satotek.cellscope.data.model.ccSplit
+import dev.satotek.cellscope.ui.LocalFabClearance
+import dev.satotek.cellscope.ui.components.CellFreshness
 import dev.satotek.cellscope.ui.components.LevelBar
+import dev.satotek.cellscope.ui.components.MeasurementGrid
+import dev.satotek.cellscope.ui.components.MeasurementValue
 import dev.satotek.cellscope.ui.components.Panel
 import dev.satotek.cellscope.ui.components.RatChip
+import dev.satotek.cellscope.ui.components.RecRed
+import dev.satotek.cellscope.ui.components.SimSummaries
 import dev.satotek.cellscope.ui.components.Tag
 import dev.satotek.cellscope.ui.components.fmt
 import dev.satotek.cellscope.ui.components.fmtBw
 import dev.satotek.cellscope.ui.components.fmtMhz
+import dev.satotek.cellscope.ui.components.nrStatusLabel
 import dev.satotek.cellscope.ui.theme.Mono
 import dev.satotek.cellscope.ui.theme.Palette
+import kotlinx.coroutines.delay
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -108,9 +108,11 @@ fun OverviewScreen(
         val cc = s.root.physicalChannels
         // With nothing to list, the "CA" field under network details already says enough.
         // CA comes and goes with load and coverage; animating it keeps the cards below from jumping.
-        if (cc.isNotEmpty() || s.secondaries.isNotEmpty()) item(key = "ca") {
-            Box(Modifier.animateItem()) {
-                if (cc.isNotEmpty()) CarrierAggregationCard(cc, s.privilege) else SecondaryCard(s.secondaries)
+        if (cc.isNotEmpty() || s.secondaries.isNotEmpty()) {
+            item(key = "ca") {
+                Box(Modifier.animateItem()) {
+                    if (cc.isNotEmpty()) CarrierAggregationCard(cc, s.privilege) else SecondaryCard(s.secondaries)
+                }
             }
         }
         if (serving != null) item(key = "neighbours") { Box(Modifier.animateItem()) { NeighboursCard(s, onShowAllCells) } }
@@ -124,32 +126,54 @@ private fun Header(s: Snapshot, capturing: Boolean, onEnterPip: () -> Unit, onTa
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
-                Text(s.network.operatorName, style = MaterialTheme.typography.headlineLarge,
-                    fontWeight = FontWeight.SemiBold, color = Palette.text)
+                Text(
+                    s.network.operatorName,
+                    style = MaterialTheme.typography.headlineLarge,
+                    fontWeight = FontWeight.SemiBold,
+                    color = Palette.text,
+                )
                 // The SIM label usually repeats the operator shown just above; only keep it when it differs.
-                Text(listOfNotNull((s.sim?.label ?: s.network.simOperator).takeIf { it != s.network.operatorName },
-                    if (s.sim?.isDds == true) stringResource(R.string.sim_data_badge) else null,
-                    s.network.plmn.takeIf { it != "—" }).joinToString(" · "),
-                    style = MaterialTheme.typography.bodyMedium, color = Palette.textDim)
+                Text(
+                    listOfNotNull(
+                        (s.sim?.label ?: s.network.simOperator).takeIf { it != s.network.operatorName },
+                        if (s.sim?.isDds == true) stringResource(R.string.sim_data_badge) else null,
+                        s.network.plmn.takeIf { it != "—" },
+                    ).joinToString(" · "),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = Palette.textDim,
+                )
             }
             Spacer(Modifier.width(8.dp))
             RecordButton(recording, recordingSince, onToggleRecording, nowMillis)
             if (recording) Spacer(Modifier.width(4.dp))
             IconButton(onClick = onTakeSnapshot, enabled = !capturing) {
-                if (capturing) LoadingIndicator(Modifier.size(24.dp))
-                else Icon(Icons.Outlined.PhotoCamera, stringResource(R.string.snapshot_take), tint = Palette.textDim)
+                if (capturing) {
+                    LoadingIndicator(Modifier.size(24.dp))
+                } else {
+                    Icon(Icons.Outlined.PhotoCamera, stringResource(R.string.snapshot_take), tint = Palette.textDim)
+                }
             }
             Box {
                 IconButton(onClick = { menuOpen = true }) {
                     Icon(Icons.Filled.MoreVert, stringResource(R.string.dashboard_actions), tint = Palette.textDim)
                 }
                 DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
-                    DropdownMenuItem(text = { Text(stringResource(R.string.dashboard_save_recent)) },
-                        onClick = { menuOpen = false; onSaveRecent() },
-                        leadingIcon = { Icon(Icons.Outlined.Save, null) })
-                    DropdownMenuItem(text = { Text(stringResource(R.string.pip_enter)) },
-                        onClick = { menuOpen = false; onEnterPip() },
-                        leadingIcon = { Icon(Icons.Outlined.PictureInPictureAlt, null) })
+                    DropdownMenuItem(
+                        text = { Text(stringResource(R.string.dashboard_save_recent)) },
+                        onClick = {
+                            menuOpen = false
+                            onSaveRecent()
+                        },
+                        leadingIcon = { Icon(Icons.Outlined.Save, null) },
+                    )
+                    DropdownMenuItem(
+                        text = { Text(stringResource(R.string.pip_enter)) },
+                        onClick = {
+                            menuOpen = false
+                            onEnterPip()
+                        },
+                        leadingIcon = { Icon(Icons.Outlined.PictureInPictureAlt, null) },
+                    )
                 }
             }
         }
@@ -205,7 +229,10 @@ private fun formatElapsed(ms: Long): String {
 @Composable
 private fun UpdatedAgo(lastUpdate: Long, nowMillis: Long?) {
     val now = nowMillis ?: produceState(System.currentTimeMillis()) {
-        while (true) { delay(1_000L); value = System.currentTimeMillis() }
+        while (true) {
+            delay(1_000L)
+            value = System.currentTimeMillis()
+        }
     }.value
     if (lastUpdate <= 0) return
     val age = ((now - lastUpdate) / 1000).coerceAtLeast(0)
@@ -232,12 +259,22 @@ fun CarrierAggregationCard(cc: List<CarrierComponent>, priv: PrivilegeLevel) {
                     Spacer(Modifier.width(8.dp))
                     Text(c.bandLabel, fontFamily = Mono, fontWeight = FontWeight.Bold, style = MaterialTheme.typography.bodyLarge, color = Palette.rat(c.rat))
                     Spacer(Modifier.weight(1f))
-                    Text("${fmtBw(c.dlKhz)}↓${c.ulKhz?.let { "  " + fmtBw(it) + "↑" } ?: ""}", fontFamily = Mono,
-                        style = MaterialTheme.typography.bodyMedium, color = Palette.text, maxLines = 1)
+                    Text(
+                        "${fmtBw(c.dlKhz)}↓${c.ulKhz?.let { "  " + fmtBw(it) + "↑" } ?: ""}",
+                        fontFamily = Mono,
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = Palette.text,
+                        maxLines = 1,
+                    )
                 }
                 Spacer(Modifier.height(2.dp))
-                Text(listOfNotNull("PCI ${fmt(c.pci)}", "ARFCN ${fmt(c.dlArfcn)}", c.dlFreqKhz?.let { "${it / 1000} MHz" } ?: c.frequencyRange).joinToString(" · "),
-                    fontFamily = Mono, fontSize = 12.sp, color = Palette.textDim, maxLines = 1)
+                Text(
+                    listOfNotNull("PCI ${fmt(c.pci)}", "ARFCN ${fmt(c.dlArfcn)}", c.dlFreqKhz?.let { "${it / 1000} MHz" } ?: c.frequencyRange).joinToString(" · "),
+                    fontFamily = Mono,
+                    fontSize = 12.sp,
+                    color = Palette.textDim,
+                    maxLines = 1,
+                )
             }
         }
     }

@@ -1,13 +1,8 @@
 package dev.satotek.cellscope.ui.map
 
-import dev.satotek.cellscope.ui.components.Legend
-import dev.satotek.cellscope.ui.components.SelectedSitePanel
-import dev.satotek.cellscope.ui.components.shareFiles
-import dev.satotek.cellscope.ui.signal.SampleSheet
-
-import android.location.LocationManager
-import android.content.Context
 import android.annotation.SuppressLint
+import android.content.Context
+import android.location.LocationManager
 import android.widget.Toast
 import androidx.annotation.StringRes
 import androidx.compose.foundation.clickable
@@ -93,11 +88,16 @@ import dev.satotek.cellscope.data.storage.SessionRecord
 import dev.satotek.cellscope.data.storage.TrackRangeResult
 import dev.satotek.cellscope.data.visits.SiteLocationEstimator
 import dev.satotek.cellscope.data.visits.SiteSummaries
+import dev.satotek.cellscope.ui.components.Legend
 import dev.satotek.cellscope.ui.components.Panel
+import dev.satotek.cellscope.ui.components.SelectedSitePanel
 import dev.satotek.cellscope.ui.components.Tag
 import dev.satotek.cellscope.ui.components.TrackMap
 import dev.satotek.cellscope.ui.components.TrackMapController
+import dev.satotek.cellscope.ui.components.fmtDuration
 import dev.satotek.cellscope.ui.components.noServiceLabel
+import dev.satotek.cellscope.ui.components.shareFiles
+import dev.satotek.cellscope.ui.signal.SampleSheet
 import dev.satotek.cellscope.ui.theme.LocalSignalThresholds
 import dev.satotek.cellscope.ui.theme.Mono
 import dev.satotek.cellscope.ui.theme.Palette
@@ -105,7 +105,6 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.util.Locale
-import dev.satotek.cellscope.ui.components.fmtDuration
 
 /** Short live windows backed by in-memory history. */
 private val MapWindows = listOf(5, 15, 60)
@@ -160,6 +159,7 @@ fun MapScreen(vm: MainViewModel, s: Snapshot, history: HistoryWindow = HistoryWi
                 dbRange = runCatching { vm.loadTrackRange(from, now, s.sim?.subId) }.getOrNull()
                 loadingRange = false
             }
+
             PERIOD_SESSION -> {
                 if (pickedSessionId <= 0L) {
                     dbRange = null
@@ -173,6 +173,7 @@ fun MapScreen(vm: MainViewModel, s: Snapshot, history: HistoryWindow = HistoryWi
                     loadingRange = false
                 }
             }
+
             else -> {
                 dbRange = null
                 loadedSession = null
@@ -686,8 +687,11 @@ private fun MapLayersSheet(
                         color = Palette.text,
                     )
                     Text(
-                        if (estimatedSiteCount > 0) stringResource(R.string.map_layer_sites_summary, estimatedSiteCount)
-                        else stringResource(R.string.map_layer_sites_empty),
+                        if (estimatedSiteCount > 0) {
+                            stringResource(R.string.map_layer_sites_summary, estimatedSiteCount)
+                        } else {
+                            stringResource(R.string.map_layer_sites_empty)
+                        },
                         style = MaterialTheme.typography.bodySmall,
                         color = Palette.textDim,
                     )
@@ -871,6 +875,7 @@ private fun HeaderCard(s: Snapshot, placeName: String?, servingSiteDistanceM: Do
                     )
                     Text(" dBm", style = MaterialTheme.typography.bodySmall, color = Palette.textDim)
                 }
+
                 // Out of service is the answer, not missing data, so say it where the reading goes.
                 c == null && noService != null -> Text(
                     noServiceLabel(noService, compact = true),
@@ -878,6 +883,7 @@ private fun HeaderCard(s: Snapshot, placeName: String?, servingSiteDistanceM: Do
                     style = MaterialTheme.typography.titleLarge,
                     color = Palette.poor,
                 )
+
                 else -> Text(
                     stringResource(R.string.cell_pending_short),
                     style = MaterialTheme.typography.titleMedium,

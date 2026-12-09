@@ -16,8 +16,8 @@ import androidx.compose.ui.Modifier
 import dev.satotek.cellscope.data.telephony.SimInfo
 import dev.satotek.cellscope.data.telephony.SimSummary
 import dev.satotek.cellscope.ui.cells.CellsScreen
-import dev.satotek.cellscope.ui.signal.DEFAULT_STACKED_PANELS
 import dev.satotek.cellscope.ui.overview.OverviewScreen
+import dev.satotek.cellscope.ui.signal.DEFAULT_STACKED_PANELS
 import dev.satotek.cellscope.ui.signal.SignalScreen
 import dev.satotek.cellscope.ui.theme.CellScopeTheme
 import dev.satotek.cellscope.ui.theme.Palette
@@ -34,7 +34,9 @@ class DemoActivity : ComponentActivity() {
         val dual = intent.getBooleanExtra("dual", false)
         val screen = intent.getStringExtra("screen")
         val base = PreviewData.snapshot
-        val snapshot = if (!dual) base else {
+        val snapshot = if (!dual) {
+            base
+        } else {
             val povo = SimInfo(1, 0, 0, "povo", isEmbedded = false, isDds = true, isDefaultVoice = true)
             val iij = SimInfo(2, 1, 0, "IIJmio", isEmbedded = true, isDds = false, isDefaultVoice = false)
             base.copy(
@@ -51,10 +53,12 @@ class DemoActivity : ComponentActivity() {
                 Box(Modifier.fillMaxSize().background(Palette.bg).safeDrawingPadding()) {
                     when (screen) {
                         "cells" -> CellsScreen(snapshot, PreviewData.historyWindow)
+
                         "signal" -> {
                             var panels by remember { mutableStateOf(DEFAULT_STACKED_PANELS) }
                             SignalScreen(snapshot, PreviewData.historyWindow, panels, { panels = it })
                         }
+
                         else -> OverviewScreen(snapshot, PreviewData.historyWindow)
                     }
                 }

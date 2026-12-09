@@ -119,8 +119,11 @@ class MainActivity : ComponentActivity() {
                 launch {
                     try {
                         vm.keepScreenOn.collect { on ->
-                            if (on) window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
-                            else window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+                            if (on) {
+                                window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+                            } else {
+                                window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+                            }
                         }
                     } finally {
                         window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
@@ -166,7 +169,8 @@ class MainActivity : ComponentActivity() {
                     getString(R.string.hud_cycle),
                     getString(R.string.hud_cycle),
                     PendingIntent.getBroadcast(
-                        this, 0,
+                        this,
+                        0,
                         Intent(ACTION_PIP_CYCLE).setPackage(packageName),
                         PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
                     ),
@@ -185,7 +189,9 @@ class MainActivity : ComponentActivity() {
         val _ = runCatching { enterPictureInPictureMode(pipParams(autoEnter = vm.pipAuto.value && !vm.overlayEnabled.value)) }
     }
 
-    private fun requestPerms() { permLauncher.launch(perms) }
+    private fun requestPerms() {
+        permLauncher.launch(perms)
+    }
 
     /** Stop polling / overlay / recording, drop the task, then let the process go (the VM is process-wide). */
     private fun exitApp() {

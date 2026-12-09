@@ -284,9 +284,11 @@ object LogFileParser {
                         out.add(cur.toString())
                         cur.setLength(0)
                     }
+
                     '"' -> {
                         if (cur.isEmpty()) inQuotes = true else cur.append(ch)
                     }
+
                     else -> cur.append(ch)
                 }
             }

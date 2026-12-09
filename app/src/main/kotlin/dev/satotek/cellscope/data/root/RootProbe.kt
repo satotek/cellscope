@@ -70,7 +70,8 @@ object RootProbe {
         val objs = Regex("\\{([^{}]*)\\}").findAll(body).map { it.groupValues[1] }.toList()
         return objs.mapNotNull { obj ->
             val kv = obj.split(',').mapNotNull { part ->
-                val i = part.indexOf('='); if (i < 0) null else part.substring(0, i).trim() to part.substring(i + 1).trim()
+                val i = part.indexOf('=')
+                if (i < 0) null else part.substring(0, i).trim() to part.substring(i + 1).trim()
             }.toMap()
             // mContextIds=[1, 2] gets split on ',' – recover it separately.
             val ctx = Regex("mContextIds=\\[([^\\]]*)]").find(obj)?.groupValues?.get(1)
@@ -79,7 +80,13 @@ object RootProbe {
             val status = kv["mConnectionStatus"] ?: return@mapNotNull null
             CarrierComponent(
                 status = status,
-                rat = when (kv["mNetworkType"]) { "NR" -> Rat.NR; "LTE" -> Rat.LTE; "UMTS", "HSPA", "HSPAP" -> Rat.WCDMA; "GSM", "EDGE" -> Rat.GSM; else -> Rat.UNKNOWN },
+                rat = when (kv["mNetworkType"]) {
+                    "NR" -> Rat.NR
+                    "LTE" -> Rat.LTE
+                    "UMTS", "HSPA", "HSPAP" -> Rat.WCDMA
+                    "GSM", "EDGE" -> Rat.GSM
+                    else -> Rat.UNKNOWN
+                },
                 band = int("mBand"),
                 dlArfcn = int("mDownlinkChannelNumber"), ulArfcn = int("mUplinkChannelNumber"),
                 dlKhz = int("mCellBandwidthDownlinkKhz"), ulKhz = int("mCellBandwidthUplinkKhz"),
@@ -98,7 +105,11 @@ object RootProbe {
 
     private fun parseImsTransport(raw: String, phoneId: Int = 0): String? =
         imsToken(raw, phoneId, "mImsTransportType", "\\d+|\\w+")?.let {
-            when (it) { "1" -> "WWAN"; "2" -> "WLAN"; else -> it }
+            when (it) {
+                "1" -> "WWAN"
+                "2" -> "WLAN"
+                else -> it
+            }
         }
 
     /** Phone 0 still accepts the historical unindexed line. Any other phone must match its own block. */
@@ -178,7 +189,15 @@ object RootProbe {
     }
 
     /** ImsRegistrationImplBase.REGISTRATION_TECH_* */
-    fun imsTechName(t: Int?): String? = when (t) { null -> null; -1 -> "NONE"; 0 -> "LTE"; 1 -> "IWLAN"; 2 -> "CROSS_SIM"; 3 -> "NR"; else -> "T$t" }
+    fun imsTechName(t: Int?): String? = when (t) {
+        null -> null
+        -1 -> "NONE"
+        0 -> "LTE"
+        1 -> "IWLAN"
+        2 -> "CROSS_SIM"
+        3 -> "NR"
+        else -> "T$t"
+    }
 
     /** NetworkTypeController state → human label (same semantics as the hidden ServiceState.nrState). */
     fun nrStateLabel(machine: String?): String? = when (machine) {

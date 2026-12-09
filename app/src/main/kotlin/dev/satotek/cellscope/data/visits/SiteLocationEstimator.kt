@@ -150,7 +150,9 @@ object SiteLocationEstimator {
     fun addTaSample(existing: List<TaSample>, sample: TaSample): List<TaSample> {
         if (!sample.lat.isFinite() || !sample.lon.isFinite() || !sample.distanceM.isFinite() ||
             sample.distanceM !in 0.0..MAX_TA_DISTANCE_M
-        ) return existing
+        ) {
+            return existing
+        }
         val list = existing.toMutableList()
         var nearestIdx = -1
         var nearestDist = Double.MAX_VALUE

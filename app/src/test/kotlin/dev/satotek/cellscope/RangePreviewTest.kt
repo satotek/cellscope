@@ -13,7 +13,8 @@ class RangePreviewTest {
     @Test
     fun bucketsAverageRsrpAndLeaveGapsEmpty() {
         val p = RangePreview.of(
-            fromT = 0, toT = 4_000,
+            fromT = 0,
+            toT = 4_000,
             samples = listOf(s(0, 1, -80), s(500, 1, -90), s(3_500, 1, -100)),
             buckets = 4,
         )
@@ -27,7 +28,8 @@ class RangePreviewTest {
     @Test
     fun cellChangesArePlacedAsFractionsOfTheRange() {
         val p = RangePreview.of(
-            fromT = 0, toT = 10_000,
+            fromT = 0,
+            toT = 10_000,
             samples = listOf(s(0, 1, -80), s(2_500, 2, -85), s(5_000, 2, -85), s(7_500, 3, -90)),
         )
         assertEquals(2, p.cellChanges)

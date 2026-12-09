@@ -71,8 +71,10 @@ class SimSummaryMonitor(private val context: Context) : SimSummarySource {
         _summaries.value = emptyMap()
     }
 
-    private inner class Listener(private val subId: Int) : TelephonyCallback(),
-        TelephonyCallback.SignalStrengthsListener, TelephonyCallback.ServiceStateListener,
+    private inner class Listener(private val subId: Int) :
+        TelephonyCallback(),
+        TelephonyCallback.SignalStrengthsListener,
+        TelephonyCallback.ServiceStateListener,
         TelephonyCallback.DisplayInfoListener {
         private var rat = "UNKNOWN"
         private var override = "NONE"
@@ -94,16 +96,35 @@ class SimSummaryMonitor(private val context: Context) : SimSummarySource {
             val nrRsrq = nr?.ssRsrq?.takeIf { it in -43..20 }
             val nrSinr = nr?.ssSinr?.takeIf { it in -23..40 }
             val summary = when {
-                !inService -> SimSummary(subId, operator, rat, override, service,
-                    NrConnection.state(rat, override, endc, available, restricted, inService = false))
-                rat == "NR" -> SimSummary(subId, operator, rat, override, service,
+                !inService -> SimSummary(
+                    subId,
+                    operator,
+                    rat,
+                    override,
+                    service,
+                    NrConnection.state(rat, override, endc, available, restricted, inService = false),
+                )
+
+                rat == "NR" -> SimSummary(
+                    subId, operator, rat, override, service,
                     NrConnection.state(rat, override, endc, available, restricted, inService = true),
-                    nrRsrp, nrRsrq, nrSinr)
-                rat == "LTE" -> SimSummary(subId, operator, rat, override, service,
+                    nrRsrp, nrRsrq, nrSinr,
+                )
+
+                rat == "LTE" -> SimSummary(
+                    subId, operator, rat, override, service,
                     NrConnection.state(rat, override, endc, available, restricted, inService = true),
-                    lteRsrp, lteRsrq, lteSinr, nrRsrp, nrRsrq, nrSinr)
-                else -> SimSummary(subId, operator, rat, override, service,
-                    NrConnection.state(rat, override, endc, available, restricted, inService = true))
+                    lteRsrp, lteRsrq, lteSinr, nrRsrp, nrRsrq, nrSinr,
+                )
+
+                else -> SimSummary(
+                    subId,
+                    operator,
+                    rat,
+                    override,
+                    service,
+                    NrConnection.state(rat, override, endc, available, restricted, inService = true),
+                )
             }
             _summaries.update { it + (subId to summary) }
         }
@@ -120,11 +141,16 @@ class SimSummaryMonitor(private val context: Context) : SimSummarySource {
                 ServiceState.STATE_EMERGENCY_ONLY -> "EMERGENCY_ONLY"
                 else -> "OUT_OF_SERVICE"
             }
-            operator = try { state.operatorAlphaLong?.takeIf { it.isNotBlank() } ?: "—" }
-                catch (_: SecurityException) { "—" }
+            operator = try {
+                state.operatorAlphaLong?.takeIf { it.isNotBlank() } ?: "—"
+            } catch (_: SecurityException) {
+                "—"
+            }
             val raw = state.toString()
             fun flag(key: String) = Regex("$key\\s*=\\s*(true|false)").find(raw)?.groupValues?.get(1)?.toBoolean()
-            endc = flag("isEnDcAvailable"); available = flag("isNrAvailable"); restricted = flag("isDcNrRestricted")
+            endc = flag("isEnDcAvailable")
+            available = flag("isNrAvailable")
+            restricted = flag("isDcNrRestricted")
             publish()
         }
         override fun onSignalStrengthsChanged(signal: SignalStrength) {

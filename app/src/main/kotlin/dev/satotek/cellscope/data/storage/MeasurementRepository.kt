@@ -1,11 +1,11 @@
 package dev.satotek.cellscope.data.storage
 
-import dev.satotek.cellscope.engine.HistoryStore
 import dev.satotek.cellscope.data.map.TrackDownsampler
 import dev.satotek.cellscope.data.model.CellEvent
 import dev.satotek.cellscope.data.model.SignalSample
 import dev.satotek.cellscope.data.replay.Track
 import dev.satotek.cellscope.data.replay.TrackPoint
+import dev.satotek.cellscope.engine.HistoryStore
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -41,13 +41,18 @@ class MeasurementRepository(
     private val pendingSamples = ArrayList<SampleRecord>()
     private val pendingEvents = ArrayList<EventRecord>()
     private val dbMutex = Mutex()
+
     @Volatile private var retentionHorizonMs: Long = retentionMs
+
     @Volatile private var sizeCapBytes: Long = maxSizeBytes
+
     @Volatile private var alwaysRecordEnabled: Boolean = alwaysRecord
+
     @Volatile private var recordingOpen: Boolean = false
     private var lastPruneSessionsExceedCap = false
 
     private val _lastWriteMs = MutableStateFlow(0L)
+
     /** Epoch ms of the most recent committed batch; readers observe this to reload ranges. */
     val lastWriteMs: StateFlow<Long> = _lastWriteMs
 
@@ -65,6 +70,7 @@ class MeasurementRepository(
 
     private var flushJob: Job? = null
     private var pruneJob: Job? = null
+
     @Volatile private var started = false
 
     /**

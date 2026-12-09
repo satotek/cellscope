@@ -46,14 +46,17 @@ fun RecordingFrame(visible: Boolean, modifier: Modifier = Modifier) {
                     width.animateTo(settledPx, tween(durationMillis = 900, delayMillis = 300, easing = FastOutSlowInEasing))
                 }
                 launch {
-                    alpha.animateTo(1f, keyframes {
-                        durationMillis = 900
-                        1f at 0
-                        0.3f at 250
-                        1f at 500
-                        0.3f at 700
-                        1f at 900
-                    })
+                    alpha.animateTo(
+                        1f,
+                        keyframes {
+                            durationMillis = 900
+                            1f at 0
+                            0.3f at 250
+                            1f at 500
+                            0.3f at 700
+                            1f at 900
+                        },
+                    )
                 }
             }
         } else {

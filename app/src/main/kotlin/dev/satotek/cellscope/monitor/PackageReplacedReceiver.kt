@@ -18,6 +18,7 @@ class PackageReplacedReceiver : BroadcastReceiver() {
             // The overlay runs as a special-use service, which this broadcast may start from the
             // background; it picks location back up once the app is next in the foreground.
             vm.overlayEnabled.value && Settings.canDrawOverlays(context) -> vm.reconcileForegroundService()
+
             // Monitoring needs the location type, which a background start never gets without
             // background location access, so ask for the one tap that restarts it.
             vm.backgroundMonitoring.value -> MonitorService.postResumeNotification(context)

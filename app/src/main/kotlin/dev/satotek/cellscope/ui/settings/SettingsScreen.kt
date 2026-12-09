@@ -26,7 +26,7 @@ import dev.satotek.cellscope.data.model.Snapshot
 fun SettingsScreen(vm: MainViewModel, s: Snapshot, section: String) {
     val host by vm.pingHost.collectAsStateWithLifecycle()
     val speedServer by vm.speedServer.collectAsStateWithLifecycle()
-    var confirm by remember { mutableStateOf<String?>(null) }   // "install" | "remove" | "reboot"
+    var confirm by remember { mutableStateOf<String?>(null) } // "install" | "remove" | "reboot"
     var textDialog by remember { mutableStateOf<String?>(null) } // "ping" | "speed"
 
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(vertical = 8.dp)) {
@@ -49,7 +49,12 @@ fun SettingsScreen(vm: MainViewModel, s: Snapshot, section: String) {
     }
     confirm?.let { k ->
         ConfirmDialog(k, onDismiss = { confirm = null }) {
-            when (k) { "install" -> vm.installPrivApp(); "remove" -> vm.uninstallPrivApp(); "clear" -> vm.clearHistory(); else -> vm.rebootDevice() }
+            when (k) {
+                "install" -> vm.installPrivApp()
+                "remove" -> vm.uninstallPrivApp()
+                "clear" -> vm.clearHistory()
+                else -> vm.rebootDevice()
+            }
         }
     }
     when (textDialog) {
@@ -61,6 +66,7 @@ fun SettingsScreen(vm: MainViewModel, s: Snapshot, section: String) {
             onDismiss = { textDialog = null },
             onConfirm = { vm.setPingHost(it) },
         )
+
         "speed" -> TextSettingDialog(
             title = stringResource(R.string.speed_server),
             initial = speedServer,

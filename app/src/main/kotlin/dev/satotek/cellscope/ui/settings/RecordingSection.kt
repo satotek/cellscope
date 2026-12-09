@@ -62,10 +62,10 @@ import dev.satotek.cellscope.ui.components.SwitchRow
 import dev.satotek.cellscope.ui.components.savedRangeMessage
 import dev.satotek.cellscope.ui.theme.Mono
 import dev.satotek.cellscope.ui.theme.Palette
+import kotlinx.coroutines.launch
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
-import kotlinx.coroutines.launch
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 internal fun LazyListScope.recordSection(
@@ -127,24 +127,31 @@ internal fun LazyListScope.recordSection(
         Column {
             SettingHeading(stringResource(R.string.group_recording), Icons.Outlined.FiberManualRecord)
             SwitchRow(
-                stringResource(R.string.always_record), Icons.Outlined.Storage, alwaysRecord,
+                stringResource(R.string.always_record),
+                Icons.Outlined.Storage,
+                alwaysRecord,
                 { vm.setAlwaysRecord(it) },
                 subtitle = stringResource(R.string.always_record_summary),
                 info = { InfoButton(stringResource(R.string.always_record), stringResource(R.string.always_record_p1), stringResource(R.string.always_record_p2)) },
             )
             SwitchRow(
-                stringResource(R.string.session_recording), Icons.Outlined.FiberManualRecord, recording,
+                stringResource(R.string.session_recording),
+                Icons.Outlined.FiberManualRecord,
+                recording,
                 { on -> if (on) showStartDialog = true else vm.stopRecording() },
                 subtitle = if (recording) activeSession?.name ?: stringResource(R.string.csv_recording) else stringResource(R.string.csv_stopped),
                 info = { InfoButton(stringResource(R.string.session_recording), stringResource(R.string.session_recording_p1), stringResource(R.string.session_recording_p2)) },
             )
             SwitchRow(
-                stringResource(R.string.recording_frame), Icons.Outlined.CropFree, recordingFrame,
+                stringResource(R.string.recording_frame),
+                Icons.Outlined.CropFree,
+                recordingFrame,
                 { vm.setRecordingFrame(it) },
                 subtitle = stringResource(R.string.recording_frame_summary),
             )
             SettingRow(
-                stringResource(R.string.session_save_recent), Icons.Outlined.Save,
+                stringResource(R.string.session_save_recent),
+                Icons.Outlined.Save,
                 subtitle = { Text(stringResource(R.string.session_save_recent_summary)) },
                 onClick = { showSaveRecentDialog = true },
             )
@@ -178,7 +185,8 @@ internal fun LazyListScope.recordSection(
                 )
             }
             SettingRow(
-                stringResource(R.string.gps), Icons.Outlined.MyLocation,
+                stringResource(R.string.gps),
+                Icons.Outlined.MyLocation,
                 subtitle = { Text(stringResource(R.string.gps_summary)) },
                 trailing = { InfoButton(stringResource(R.string.gps), stringResource(R.string.gps_p1), stringResource(R.string.gps_p2)) },
             )
@@ -190,13 +198,16 @@ internal fun LazyListScope.recordSection(
             GroupDivider()
             SettingHeading(stringResource(R.string.group_monitoring), Icons.Outlined.NotificationsActive)
             SwitchRow(
-                stringResource(R.string.bg_monitoring), Icons.Outlined.Sensors, backgroundMonitoring,
+                stringResource(R.string.bg_monitoring),
+                Icons.Outlined.Sensors,
+                backgroundMonitoring,
                 { on -> if (on) runWithNotifPrompt { vm.setBackgroundMonitoring(true) } else vm.setBackgroundMonitoring(false) },
                 subtitle = stringResource(R.string.bg_monitoring_summary),
                 info = { InfoButton(stringResource(R.string.bg_monitoring), stringResource(R.string.bg_monitoring_p1), stringResource(R.string.bg_monitoring_p2)) },
             )
             SettingRow(
-                stringResource(R.string.status_bar_metric), Icons.Outlined.SignalCellularAlt,
+                stringResource(R.string.status_bar_metric),
+                Icons.Outlined.SignalCellularAlt,
                 subtitle = { Text(stringResource(R.string.status_bar_metric_summary)) },
                 trailing = { InfoButton(stringResource(R.string.status_bar_metric), stringResource(R.string.status_bar_metric_p1), stringResource(R.string.status_bar_metric_p2)) },
             )
@@ -239,19 +250,31 @@ internal fun LazyListScope.recordSection(
             GroupDivider()
             SettingHeading(stringResource(R.string.more_snapshots), Icons.Outlined.PhotoLibrary)
             SwitchRow(
-                stringResource(R.string.snapshot_include_location), Icons.Outlined.Map, snapshotIncludeLocation, { vm.setSnapshotIncludeLocation(it) },
+                stringResource(R.string.snapshot_include_location),
+                Icons.Outlined.Map,
+                snapshotIncludeLocation,
+                { vm.setSnapshotIncludeLocation(it) },
                 subtitle = stringResource(R.string.snapshot_include_location_summary),
             )
             SwitchRow(
-                stringResource(R.string.snapshot_include_details), Icons.Outlined.Tune, snapshotIncludeDetails, { vm.setSnapshotIncludeDetails(it) },
+                stringResource(R.string.snapshot_include_details),
+                Icons.Outlined.Tune,
+                snapshotIncludeDetails,
+                { vm.setSnapshotIncludeDetails(it) },
                 subtitle = stringResource(R.string.snapshot_include_details_summary),
             )
             SwitchRow(
-                stringResource(R.string.snapshot_include_device), Icons.Outlined.Smartphone, snapshotIncludeDevice, { vm.setSnapshotIncludeDevice(it) },
+                stringResource(R.string.snapshot_include_device),
+                Icons.Outlined.Smartphone,
+                snapshotIncludeDevice,
+                { vm.setSnapshotIncludeDevice(it) },
                 subtitle = stringResource(R.string.snapshot_include_device_summary),
             )
             SwitchRow(
-                stringResource(R.string.snapshot_save_gallery), Icons.Outlined.PhotoLibrary, snapshotSaveGallery, { vm.setSnapshotSaveGallery(it) },
+                stringResource(R.string.snapshot_save_gallery),
+                Icons.Outlined.PhotoLibrary,
+                snapshotSaveGallery,
+                { vm.setSnapshotSaveGallery(it) },
                 subtitle = stringResource(R.string.snapshot_save_gallery_summary),
             )
             GroupDivider()
@@ -271,7 +294,8 @@ internal fun LazyListScope.recordSection(
                 stringResource(R.string.storage_oldest_sample, oldestFmt.format(Date(it)))
             } ?: stringResource(R.string.storage_no_samples)
             SettingRow(
-                stringResource(R.string.storage_usage), Icons.Outlined.Storage,
+                stringResource(R.string.storage_usage),
+                Icons.Outlined.Storage,
                 subtitle = {
                     Column {
                         Text(usageText, fontFamily = Mono)
@@ -312,7 +336,8 @@ internal fun LazyListScope.recordSection(
                 )
             }
             SettingRow(
-                stringResource(R.string.storage_retention_days), Icons.Outlined.CalendarToday,
+                stringResource(R.string.storage_retention_days),
+                Icons.Outlined.CalendarToday,
                 subtitle = { Text(stringResource(R.string.storage_retention_days_summary)) },
             )
             ChoiceChips(
@@ -323,7 +348,8 @@ internal fun LazyListScope.recordSection(
                 { vm.setRetentionDays(it) },
             )
             SettingRow(
-                stringResource(R.string.storage_size_cap), Icons.Outlined.DataUsage,
+                stringResource(R.string.storage_size_cap),
+                Icons.Outlined.DataUsage,
                 subtitle = { Text(stringResource(R.string.storage_size_cap_summary)) },
             )
             ChoiceChips(
@@ -334,7 +360,8 @@ internal fun LazyListScope.recordSection(
                 { vm.setSizeCapMb(it) },
             )
             SettingRow(
-                stringResource(R.string.clear_history), Icons.Outlined.DeleteSweep,
+                stringResource(R.string.clear_history),
+                Icons.Outlined.DeleteSweep,
                 subtitle = {
                     val h by vm.history.collectAsStateWithLifecycle()
                     Text("${h.samples.size} samples · ${h.events.size} events", fontFamily = Mono)
