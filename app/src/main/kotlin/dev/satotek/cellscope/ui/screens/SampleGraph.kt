@@ -1,7 +1,9 @@
 package dev.satotek.cellscope.ui.screens
 
 import dev.satotek.cellscope.ui.components.ChartWindows
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CloseFullscreen
 import androidx.compose.material.icons.filled.OpenInFull
@@ -9,12 +11,15 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import dev.satotek.cellscope.R
 import dev.satotek.cellscope.data.model.CellEvent
@@ -25,6 +30,46 @@ import dev.satotek.cellscope.ui.theme.Mono
 import dev.satotek.cellscope.ui.theme.Palette
 import java.text.SimpleDateFormat
 import java.util.Date
+
+private val METRICS = listOf("RSRP", "RSRQ", "SINR")
+
+private fun servingPick(metric: String): (SignalSample) -> Int? = when (metric) {
+    "RSRQ" -> { s -> s.rsrq }
+    "SINR" -> { s -> s.sinr }
+    else -> { s -> s.rsrp }
+}
+
+private fun nrPick(metric: String): (SignalSample) -> Int? = when (metric) {
+    "RSRQ" -> { s -> s.nrRsrq }
+    "SINR" -> { s -> s.nrSinr }
+    else -> { s -> s.nrRsrp }
+}
+
+private fun unitOf(metric: String) = if (metric == "RSRP") "dBm" else "dB"
+
+@Composable
+private fun metricColor(metric: String, v: Int?): Color = when (metric) {
+    "RSRQ" -> Palette.rsrq(v)
+    "SINR" -> Palette.sinr(v)
+    else -> Palette.rsrp(v)
+}
+
+/** The fixed scale the sheet uses, so one glance compares with another. */
+private fun fullScale(metric: String) = when (metric) {
+    "RSRQ" -> Triple(-25, 0, 5)
+    "SINR" -> Triple(-10, 40, 10)
+    else -> Triple(-140, -40, 20)
+}
+
+/** A scale fitted to what is on screen, for panels too short to spend on the empty part of the range. */
+private fun fittedScale(metric: String, values: List<Int>): Triple<Int, Int, Int> {
+    val bounds = fullScale(metric)
+    if (values.isEmpty()) return bounds
+    val step = if (metric == "RSRP") 10 else 5
+    val lo = (Math.floorDiv(values.min() - step / 2, step) * step).coerceAtLeast(bounds.first)
+    val hi = (-Math.floorDiv(-(values.max() + step / 2), step) * step).coerceAtMost(bounds.second)
+    return Triple(lo, maxOf(hi, lo + step * 2), step)
+}
 
 /** The same frozen timeline is used in the sheet and the full-screen inspector. */
 @Composable
@@ -40,45 +85,39 @@ internal fun SampleGraph(
     val span = minOf(minutes * 60_000L, (samples.last().t - samples.first().t).coerceAtLeast(1_000L))
     val end = (anchor + span / 2).coerceIn(samples.first().t + span, maxOf(samples.last().t, samples.first().t + span))
     val range = (end - span)..end
-    val unit = if (metric == "RSRP") "dBm" else "dB"
-    val pick: (SignalSample) -> Int? = when (metric) {
-        "RSRQ" -> { s -> s.rsrq }
-        "SINR" -> { s -> s.sinr }
-        else -> { s -> s.rsrp }
-    }
-    val nrPick: (SignalSample) -> Int? = when (metric) {
-        "RSRQ" -> { s -> s.nrRsrq }
-        "SINR" -> { s -> s.nrSinr }
-        else -> { s -> s.nrRsrp }
-    }
-    val hasNr = samples.any { it.t in range && nrPick(it) != null }
-    val bounds = when (metric) { "RSRQ" -> Triple(-25, 0, 5); "SINR" -> Triple(-10, 40, 10); else -> Triple(-140, -40, 20) }
-    // The full-screen graph is several times taller, so the fixed full range left the lines in a
-    // narrow band; there it fits the window shown, on a finer grid.
-    val (yMin, yMax, yStep) = if (!fullScreen) bounds else {
-        val step = if (metric == "RSRP") 10 else 5
-        val shown = samples.filter { it.t in range }.flatMap { listOfNotNull(pick(it), if (hasNr) nrPick(it) else null) }
-        if (shown.isEmpty()) bounds else {
-            val lo = (Math.floorDiv(shown.min() - step / 2, step) * step).coerceAtLeast(bounds.first)
-            val hi = (-Math.floorDiv(-(shown.max() + step / 2), step) * step).coerceAtMost(bounds.second)
-            Triple(lo, maxOf(hi, lo + step * 2), step)
-        }
-    }
     val time = SimpleDateFormat("HH:mm:ss", LocalConfiguration.current.locales[0]).format(Date(selected.t))
-    val description = stringResource(R.string.signal_inspect_chart, metric, time)
     val previous = stringResource(R.string.signal_previous_sample)
     val next = stringResource(R.string.signal_next_sample)
     val idx = samples.indexOf(selected)
-    Column(if (fullScreen) Modifier.fillMaxSize().safeDrawingPadding().padding(16.dp) else Modifier.fillMaxWidth(),
-        verticalArrangement = Arrangement.spacedBy(4.dp)) {
+
+    @Composable
+    fun chart(m: String, scale: Triple<Int, Int, Int>, heightDp: Int, modifier: Modifier = Modifier, timeLabels: Boolean = true) {
+        val hasNr = samples.any { it.t in range && nrPick(m)(it) != null }
+        val description = stringResource(R.string.signal_inspect_chart, m, time)
+        SignalChart(samples, events, listOfNotNull(
+            Series("serving", Palette.rat(selected.rat), servingPick(m)),
+            if (hasNr) Series("NR", Palette.nr, nrPick(m)) else null),
+            yMin = scale.first, yMax = scale.second, yStep = scale.third,
+            zones = emptyList(), range = range, heightDp = heightDp,
+            cursorT = selected.t, pillsFor = 0, onTapSample = onSelect,
+            scrubEnabled = true, onScrubbing = onScrubbing, timeLabels = timeLabels,
+            modifier = modifier.semantics {
+                contentDescription = description
+                customActions = listOf(
+                    CustomAccessibilityAction(previous) { samples.getOrNull(idx - 1)?.let(onSelect); idx > 0 },
+                    CustomAccessibilityAction(next) { samples.getOrNull(idx + 1)?.let(onSelect); idx < samples.lastIndex })
+            })
+    }
+
+    @Composable
+    fun header(value: (@Composable () -> Unit)?) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
                 Text(time, style = MaterialTheme.typography.titleLarge, fontFamily = Mono, color = Palette.text)
                 Text("${selected.rat.label} · ${selected.band} · PCI ${selected.pci ?: "—"}",
                     style = MaterialTheme.typography.bodySmall, color = Palette.textDim)
             }
-            Text("${pick(selected) ?: "—"} $unit", style = MaterialTheme.typography.titleLarge,
-                fontFamily = Mono, color = Palette.text)
+            value?.invoke()
             when (live) {
                 true -> Text(stringResource(R.string.signal_live), style = MaterialTheme.typography.labelMedium,
                     color = Palette.accent, modifier = Modifier.padding(start = 8.dp))
@@ -90,62 +129,88 @@ internal fun SampleGraph(
                     contentDescription = stringResource(if (fullScreen) R.string.signal_exit_fullscreen else R.string.signal_fullscreen))
             }
         }
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            listOf("RSRP", "RSRQ", "SINR").forEach { name ->
-                FilterChip(selected = metric == name, onClick = { onMetric(name) },
-                    modifier = Modifier.weight(1f), label = { Text(name) })
-            }
-        }
+    }
+
+    @Composable
+    fun windows() {
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             ChartWindows.minutes.forEach { value ->
                 FilterChip(selected = minutes == value, onClick = { onMinutes(value) },
                     modifier = Modifier.weight(1f), label = { Text(stringResource(R.string.signal_minutes, value)) })
             }
         }
-        if (fullScreen) {
-            // The sheet lists these under the graph; full screen has no room for that list, so the
-            // other two metrics of the selected moment stay in view here.
-            Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-                listOf(
-                    Triple("RSRP", selected.rsrp, Palette.rsrp(selected.rsrp)),
-                    Triple("RSRQ", selected.rsrq, Palette.rsrq(selected.rsrq)),
-                    Triple("SINR", selected.sinr, Palette.sinr(selected.sinr)),
-                ).filter { it.first != metric }.forEach { (name, v, color) ->
-                    Row(verticalAlignment = Alignment.Bottom) {
-                        Text(name, style = MaterialTheme.typography.labelSmall, color = Palette.textDim)
-                        Spacer(Modifier.width(6.dp))
-                        Text(v?.toString() ?: "—", fontFamily = Mono, style = MaterialTheme.typography.titleMedium, color = color)
+    }
+
+    @Composable
+    fun hint() {
+        Text(stringResource(if (live == false) R.string.signal_paused_hint else R.string.signal_scrub_hint),
+            style = MaterialTheme.typography.labelSmall, color = Palette.textDim)
+    }
+
+    if (fullScreen) {
+        // A portrait screen is tall rather than wide, so one stretched graph only spread its lines
+        // apart. Stacking all three metrics on the same time axis and cursor uses that height to
+        // show how they moved together, which the sheet's one-at-a-time view cannot.
+        Column(Modifier.fillMaxSize().safeDrawingPadding().padding(horizontal = 16.dp, vertical = 8.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            header(null)
+            windows()
+            METRICS.forEach { m ->
+                val pick = servingPick(m)
+                val nr = nrPick(m)
+                val shown = samples.filter { it.t in range }
+                val hasNr = shown.any { nr(it) != null }
+                val values = shown.flatMap { listOfNotNull(pick(it), if (hasNr) nr(it) else null) }
+                Column(Modifier.weight(1f).fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(Palette.surface)
+                    .padding(start = 12.dp, end = 12.dp, top = 10.dp, bottom = 4.dp)) {
+                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Bottom) {
+                        Text(m, style = MaterialTheme.typography.labelLarge, color = Palette.textDim)
+                        Spacer(Modifier.weight(1f))
+                        if (hasNr) {
+                            Text("NR ", style = MaterialTheme.typography.labelSmall, color = Palette.nr)
+                            Text(nr(selected)?.toString() ?: "—", fontFamily = Mono,
+                                style = MaterialTheme.typography.titleMedium, color = metricColor(m, nr(selected)))
+                            Spacer(Modifier.width(14.dp))
+                        }
+                        val v = pick(selected)
+                        Text(v?.toString() ?: "—", fontFamily = Mono, fontWeight = FontWeight.Bold,
+                            style = MaterialTheme.typography.headlineSmall, color = metricColor(m, v))
+                        Text(" ${unitOf(m)}", style = MaterialTheme.typography.labelSmall, color = Palette.textDim)
                     }
-                }
-                selected.nrPci?.let {
-                    Row(verticalAlignment = Alignment.Bottom) {
-                        Text("NR SCC", style = MaterialTheme.typography.labelSmall, color = Palette.textDim)
-                        Spacer(Modifier.width(6.dp))
-                        Text("PCI $it", fontFamily = Mono, style = MaterialTheme.typography.titleMedium, color = Palette.nr)
+                    BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()) {
+                        chart(m, fittedScale(m, values), maxHeight.value.toInt().coerceAtLeast(60), timeLabels = m == METRICS.last())
                     }
                 }
             }
+            Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+                Legend(Palette.rat(selected.rat), stringResource(R.string.signal_serving))
+                Legend(Palette.nr, "NR SCC")
+                Spacer(Modifier.weight(1f))
+            }
+            hint()
         }
+        return
+    }
+
+    val unit = unitOf(metric)
+    val hasNr = samples.any { it.t in range && nrPick(metric)(it) != null }
+    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        header {
+            Text("${servingPick(metric)(selected) ?: "—"} $unit", style = MaterialTheme.typography.titleLarge,
+                fontFamily = Mono, color = Palette.text)
+        }
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            METRICS.forEach { name ->
+                FilterChip(selected = metric == name, onClick = { onMetric(name) },
+                    modifier = Modifier.weight(1f), label = { Text(name) })
+            }
+        }
+        windows()
         Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
             Legend(Palette.rat(selected.rat), stringResource(R.string.signal_serving))
-            if (hasNr) Legend(Palette.nr, "NR · ${nrPick(selected) ?: "—"} $unit")
+            if (hasNr) Legend(Palette.nr, "NR · ${nrPick(metric)(selected) ?: "—"} $unit")
         }
-        BoxWithConstraints(if (fullScreen) Modifier.weight(1f).fillMaxWidth() else Modifier.fillMaxWidth()) {
-            SignalChart(samples, events, listOfNotNull(
-                Series("serving", Palette.rat(selected.rat), pick),
-                if (hasNr) Series("NR", Palette.nr, nrPick) else null),
-                yMin = yMin, yMax = yMax, yStep = yStep,
-                zones = emptyList(), range = range,
-                heightDp = if (fullScreen) maxHeight.value.toInt().coerceAtLeast(60) else 190,
-                cursorT = selected.t, pillsFor = 0, onTapSample = onSelect,
-                scrubEnabled = true, onScrubbing = onScrubbing,
-                modifier = Modifier.semantics {
-                    contentDescription = description
-                    customActions = listOf(
-                        CustomAccessibilityAction(previous) { samples.getOrNull(idx - 1)?.let(onSelect); idx > 0 },
-                        CustomAccessibilityAction(next) { samples.getOrNull(idx + 1)?.let(onSelect); idx < samples.lastIndex })
-                })
-        }
-        Text(stringResource(if (live == false) R.string.signal_paused_hint else R.string.signal_scrub_hint), style = MaterialTheme.typography.labelSmall, color = Palette.textDim)
+        chart(metric, fullScale(metric), 190, Modifier.fillMaxWidth())
+        hint()
     }
 }

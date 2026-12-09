@@ -57,6 +57,7 @@ fun SignalChart(
     range: LongRange? = null,        // when set, x-axis is [start, end] and windowMs is ignored
     scrubEnabled: Boolean = false,
     onScrubbing: (Boolean) -> Unit = {},
+    timeLabels: Boolean = true,      // off for charts stacked over one that already labels the shared axis
 ) {
     val tm = rememberTextMeasurer()
     val grid = Palette.outline; val dim = Palette.textDim; val hoColor = Palette.wcdma
@@ -100,7 +101,7 @@ fun SignalChart(
         }
     }
     Canvas(modifier.fillMaxWidth().height(heightDp.dp).then(tapMod)) {
-        val leftPad = 34.dp.toPx(); val rightPad = chartRightPad(pillsFor, series.size).toPx(); val bottomPad = 16.dp.toPx(); val topPad = 6.dp.toPx()
+        val leftPad = 34.dp.toPx(); val rightPad = chartRightPad(pillsFor, series.size).toPx(); val bottomPad = (if (timeLabels) 16 else 6).dp.toPx(); val topPad = 6.dp.toPx()
         val plot = Rect(leftPad, topPad, size.width - rightPad, size.height - bottomPad)
         val now = samples.lastOrNull()?.t ?: System.currentTimeMillis()
         val t0: Long
@@ -138,8 +139,10 @@ fun SignalChart(
         while (tick <= t1) {
             val xx = x(tick)
             drawLine(grid, Offset(xx, plot.top), Offset(xx, plot.bottom), 1f, pathEffect = PathEffect.dashPathEffect(floatArrayOf(4f, 6f)))
-            val txt = tm.measure(tickFmt.format(Date(tick)), axisStyle)
-            drawText(txt, topLeft = Offset(xx - txt.size.width / 2, plot.bottom + 2.dp.toPx()))
+            if (timeLabels) {
+                val txt = tm.measure(tickFmt.format(Date(tick)), axisStyle)
+                drawText(txt, topLeft = Offset(xx - txt.size.width / 2, plot.bottom + 2.dp.toPx()))
+            }
             tick += tickStep
         }
         // cell-change markers
