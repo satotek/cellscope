@@ -6,6 +6,7 @@ import android.database.Cursor
 import android.database.sqlite.SQLiteDatabase
 import android.database.sqlite.SQLiteOpenHelper
 import android.database.sqlite.SQLiteStatement
+import androidx.core.database.sqlite.transaction
 import dev.satotek.cellscope.data.model.NbSample
 import dev.satotek.cellscope.data.speed.SpeedResult
 import dev.satotek.cellscope.data.visits.VisitedCell
@@ -257,8 +258,7 @@ class CellScopeDatabase(context: Context, name: String = DB_NAME) :
         if (samples.isEmpty() && events.isEmpty()) return
         val db = writableDatabase
         // Non-exclusive transaction lets UI readers query WAL snapshots concurrently.
-        db.beginTransactionNonExclusive()
-        try {
+        db.transaction(exclusive = false) {
             if (samples.isNotEmpty()) {
                 val sampleStmt = db.compileStatement(INSERT_SAMPLE_SQL)
                 val nbStmt = db.compileStatement(INSERT_NEIGHBOUR_SQL)
@@ -339,9 +339,6 @@ class CellScopeDatabase(context: Context, name: String = DB_NAME) :
                     eventStmt.close()
                 }
             }
-            db.setTransactionSuccessful()
-        } finally {
-            db.endTransaction()
         }
     }
 
@@ -475,8 +472,7 @@ class CellScopeDatabase(context: Context, name: String = DB_NAME) :
 
     override fun closeOrphanedSessions(): Int {
         val db = writableDatabase
-        db.beginTransactionNonExclusive()
-        try {
+        return db.transaction(exclusive = false) {
             val openIds = ArrayList<Pair<Long, Long>>()
             db.rawQuery("SELECT id, start_t, sub_id FROM sessions WHERE end_t IS NULL", null).use { c ->
                 while (c.moveToNext()) {
@@ -491,10 +487,7 @@ class CellScopeDatabase(context: Context, name: String = DB_NAME) :
                 val cv = ContentValues(1).apply { put("end_t", endT) }
                 db.update("sessions", cv, "id = ?", arrayOf(id.toString()))
             }
-            db.setTransactionSuccessful()
-            return openIds.size
-        } finally {
-            db.endTransaction()
+            openIds.size
         }
     }
 
@@ -580,8 +573,7 @@ class CellScopeDatabase(context: Context, name: String = DB_NAME) :
     override fun deleteSessions(ids: Collection<Long>) {
         if (ids.isEmpty()) return
         val db = writableDatabase
-        db.beginTransactionNonExclusive()
-        try {
+        db.transaction(exclusive = false) {
             val stmt = db.compileStatement("DELETE FROM sessions WHERE id = ?")
             try {
                 for (id in ids) {
@@ -592,16 +584,12 @@ class CellScopeDatabase(context: Context, name: String = DB_NAME) :
             } finally {
                 stmt.close()
             }
-            db.setTransactionSuccessful()
-        } finally {
-            db.endTransaction()
         }
     }
 
     override fun pruneOlderThan(cutoffT: Long): Int {
         val db = writableDatabase
-        db.beginTransactionNonExclusive()
-        try {
+        return db.transaction(exclusive = false) {
             val arg = arrayOf(cutoffT.toString())
             val deletedSamples = db.delete(
                 "samples",
@@ -613,23 +601,16 @@ class CellScopeDatabase(context: Context, name: String = DB_NAME) :
                 "t < ? AND NOT EXISTS ($SESSION_PROTECTS_EVENT)",
                 arg,
             )
-            db.setTransactionSuccessful()
-            return deletedSamples
-        } finally {
-            db.endTransaction()
+            deletedSamples
         }
     }
 
     override fun clearUnprotected(): Int {
         val db = writableDatabase
-        db.beginTransactionNonExclusive()
-        try {
+        return db.transaction(exclusive = false) {
             val deletedSamples = db.delete("samples", "NOT EXISTS ($SESSION_PROTECTS_SAMPLE)", null)
             db.delete("events", "NOT EXISTS ($SESSION_PROTECTS_EVENT)", null)
-            db.setTransactionSuccessful()
-            return deletedSamples
-        } finally {
-            db.endTransaction()
+            deletedSamples
         }
     }
 
@@ -780,16 +761,12 @@ class CellScopeDatabase(context: Context, name: String = DB_NAME) :
         if (results.isEmpty()) return 0
         val db = writableDatabase
         var inserted = 0
-        db.beginTransactionNonExclusive()
-        try {
+        return db.transaction(exclusive = false) {
             for (r in results) {
                 val id = db.insertWithOnConflict("speed_tests", null, speedValues(r), SQLiteDatabase.CONFLICT_IGNORE)
                 if (id != -1L) inserted++
             }
-            db.setTransactionSuccessful()
-            return inserted
-        } finally {
-            db.endTransaction()
+            inserted
         }
     }
 
@@ -826,15 +803,11 @@ class CellScopeDatabase(context: Context, name: String = DB_NAME) :
 
     override fun upsertVisitObservation(cell: VisitedCell, site: VisitedSite?) {
         val db = writableDatabase
-        db.beginTransactionNonExclusive()
-        try {
+        db.transaction(exclusive = false) {
             db.insertWithOnConflict("visited_cells", null, visitedCellValues(cell), SQLiteDatabase.CONFLICT_REPLACE)
             if (site != null) {
                 db.insertWithOnConflict("visited_sites", null, visitedSiteValues(site), SQLiteDatabase.CONFLICT_REPLACE)
             }
-            db.setTransactionSuccessful()
-        } finally {
-            db.endTransaction()
         }
     }
 
@@ -853,8 +826,7 @@ class CellScopeDatabase(context: Context, name: String = DB_NAME) :
         var cellsSkipped = 0
         var sitesImported = 0
         var sitesSkipped = 0
-        db.beginTransactionNonExclusive()
-        try {
+        return db.transaction(exclusive = false) {
             for (incoming in cells) {
                 val existing = getVisitedCellInternal(db, incoming.key)
                 if (existing == null) {
@@ -885,15 +857,12 @@ class CellScopeDatabase(context: Context, name: String = DB_NAME) :
                     }
                 }
             }
-            db.setTransactionSuccessful()
-            return VisitMergeResult(
+            VisitMergeResult(
                 cellsImported = cellsImported,
                 cellsSkipped = cellsSkipped,
                 sitesImported = sitesImported,
                 sitesSkipped = sitesSkipped,
             )
-        } finally {
-            db.endTransaction()
         }
     }
 
@@ -939,8 +908,7 @@ class CellScopeDatabase(context: Context, name: String = DB_NAME) :
         if (filePaths.isEmpty()) return 0
         val db = writableDatabase
         var removed = 0
-        db.beginTransactionNonExclusive()
-        try {
+        return db.transaction(exclusive = false) {
             val stmt = db.compileStatement("DELETE FROM snapshots WHERE file_path = ?")
             try {
                 for (path in filePaths) {
@@ -951,10 +919,7 @@ class CellScopeDatabase(context: Context, name: String = DB_NAME) :
             } finally {
                 stmt.close()
             }
-            db.setTransactionSuccessful()
-            return removed
-        } finally {
-            db.endTransaction()
+            removed
         }
     }
 

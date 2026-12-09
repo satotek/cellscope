@@ -2,11 +2,11 @@ package dev.satotek.cellscope.tile
 
 import android.app.PendingIntent
 import android.content.Intent
-import android.net.Uri
 import android.provider.Settings
 import android.service.quicksettings.Tile
 import android.service.quicksettings.TileService
 import androidx.annotation.StringRes
+import androidx.core.net.toUri
 import dev.satotek.cellscope.CellScopeApp
 import dev.satotek.cellscope.R
 import dev.satotek.cellscope.data.telephony.RatLock
@@ -37,7 +37,7 @@ class HudTileService : TileService() {
     override fun onClick() {
         if (!Settings.canDrawOverlays(this)) {
             // The grant lives on a system screen, so the tile can only send the user there.
-            val intent = Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:$packageName"))
+            val intent = Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, "package:$packageName".toUri())
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
             startActivityAndCollapse(PendingIntent.getActivity(this, 0, intent, PendingIntent.FLAG_IMMUTABLE))
             return

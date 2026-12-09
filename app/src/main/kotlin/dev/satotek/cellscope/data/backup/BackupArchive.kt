@@ -1,5 +1,6 @@
 package dev.satotek.cellscope.data.backup
 
+import android.annotation.SuppressLint
 import android.content.Context
 import com.google.gson.JsonObject
 import com.google.gson.JsonParser
@@ -928,6 +929,8 @@ object BackupArchive {
         return WriteOutcome(target.name, Written.NEW)
     }
 
+    // SharedPreferences.edit(commit = true) discards commit()'s Boolean return value.
+    @SuppressLint("UseKtx")
     private fun applySettings(context: Context, o: JSONObject): Boolean {
         val ed = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
         o.keys().forEach { k ->

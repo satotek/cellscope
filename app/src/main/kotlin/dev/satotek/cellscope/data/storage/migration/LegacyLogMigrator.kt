@@ -1,6 +1,7 @@
 package dev.satotek.cellscope.data.storage.migration
 
 import android.content.Context
+import androidx.core.content.edit
 import dev.satotek.cellscope.data.storage.LogFileParser
 import dev.satotek.cellscope.data.storage.MeasurementRepository
 import dev.satotek.cellscope.data.storage.SessionKind
@@ -54,11 +55,11 @@ class PrefsMigrationStateStore(
     }
 
     override fun put(key: String, record: FileMigrationRecord) {
-        prefs.edit().putString(key, "${record.status.name}|${record.fingerprint}").apply()
+        prefs.edit { putString(key, "${record.status.name}|${record.fingerprint}") }
     }
 
     override fun remove(key: String) {
-        prefs.edit().remove(key).apply()
+        prefs.edit { remove(key) }
     }
 
     override fun keys(): Set<String> = prefs.all.keys.toSet()

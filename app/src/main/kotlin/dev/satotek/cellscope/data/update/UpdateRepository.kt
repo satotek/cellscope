@@ -1,6 +1,7 @@
 package dev.satotek.cellscope.data.update
 
 import android.content.Context
+import androidx.core.content.edit
 import dev.satotek.cellscope.BuildConfig
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -105,9 +106,13 @@ class UpdateRepository(context: Context, private val now: () -> Long = System::c
         _state.value = runCatching { fetch() }.fold(
             onSuccess = { info ->
                 val at = now()
-                prefs.edit().putString("latest_version", info.version).putString("latest_url", info.url)
-                    .putString("latest_apk", info.apkUrl).putString("latest_notes", info.notes)
-                    .putLong("checked_at", at).apply()
+                prefs.edit {
+                    putString("latest_version", info.version)
+                    putString("latest_url", info.url)
+                    putString("latest_apk", info.apkUrl)
+                    putString("latest_notes", info.notes)
+                    putLong("checked_at", at)
+                }
                 if (Releases.isNewer(info.version, current)) UpdateState.Available(info, at) else UpdateState.UpToDate(info, at)
             },
             onFailure = { e ->

@@ -6,6 +6,7 @@ import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
 import android.graphics.Typeface
+import androidx.core.graphics.createBitmap
 import androidx.core.graphics.drawable.IconCompat
 import dev.satotek.cellscope.data.model.SignalQuality
 import kotlin.math.roundToInt
@@ -28,7 +29,7 @@ class StatusBarIconRenderer(private val context: Context) {
         val key = spec to sizePx
         lastIcon?.takeIf { lastKey == key }?.let { return it }
 
-        val bitmap = Bitmap.createBitmap(sizePx, sizePx, Bitmap.Config.ARGB_8888)
+        val bitmap = createBitmap(sizePx, sizePx)
         val canvas = Canvas(bitmap)
         val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             color = Color.WHITE
@@ -87,7 +88,7 @@ class StatusBarIconRenderer(private val context: Context) {
      */
     fun renderBadge(spec: BadgeSpec): Bitmap {
         val sizePx = (BADGE_SIZE_DP * context.resources.displayMetrics.density).roundToInt()
-        val bitmap = Bitmap.createBitmap(sizePx, sizePx, Bitmap.Config.ARGB_8888)
+        val bitmap = createBitmap(sizePx, sizePx)
         val canvas = Canvas(bitmap)
         val r = sizePx / 2f
         canvas.drawCircle(r, r, r, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = QualityColors.of(spec.quality) })
@@ -110,7 +111,7 @@ class StatusBarIconRenderer(private val context: Context) {
         val colour = QualityColors.of(quality)
         trackerCache?.takeIf { it.first == colour }?.let { return it.second }
         val sizePx = (TRACKER_SIZE_DP * context.resources.displayMetrics.density).roundToInt()
-        val bitmap = Bitmap.createBitmap(sizePx, sizePx, Bitmap.Config.ARGB_8888)
+        val bitmap = createBitmap(sizePx, sizePx)
         val canvas = Canvas(bitmap)
         val r = sizePx / 2f
         val paint = Paint(Paint.ANTI_ALIAS_FLAG)

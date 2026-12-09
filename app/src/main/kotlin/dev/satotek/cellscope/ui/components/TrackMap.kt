@@ -55,6 +55,7 @@ import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
+import androidx.core.graphics.createBitmap
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
@@ -830,7 +831,7 @@ private fun installOverlayLayers(
 
 private fun createHeadingArrowBitmap(fillArgb: Int): Bitmap {
     val size = 64
-    val bmp = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888).apply {
+    val bmp = createBitmap(size, size).apply {
         // Mark as xhdpi (2x) so MapLibre renders the 64px glyph at ~32dp before iconSize scaling.
         density = DisplayMetrics.DENSITY_XHIGH
     }

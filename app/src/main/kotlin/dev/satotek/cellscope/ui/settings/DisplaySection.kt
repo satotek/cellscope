@@ -2,7 +2,6 @@ package dev.satotek.cellscope.ui.settings
 
 import android.app.LocaleManager
 import android.content.Intent
-import android.net.Uri
 import android.os.LocaleList
 import android.provider.Settings
 import androidx.compose.animation.animateColorAsState
@@ -60,6 +59,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
+import androidx.core.net.toUri
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.satotek.cellscope.MainViewModel
 import dev.satotek.cellscope.R
@@ -131,7 +131,7 @@ internal fun LazyListScope.displaySection(vm: MainViewModel) {
                 { on ->
                     if (on && !Settings.canDrawOverlays(context)) {
                         vm.setOverlayEnabled(true)
-                        context.startActivity(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:${context.packageName}")))
+                        context.startActivity(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, "package:${context.packageName}".toUri()))
                     } else {
                         vm.setOverlayEnabled(on)
                     }
