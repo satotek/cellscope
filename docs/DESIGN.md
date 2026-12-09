@@ -216,3 +216,4 @@ UI の見た目回帰は公式の Compose Preview Screenshot Testing（AGP test-
 - **リファレンス更新**: `./gradlew :app:updateDebugScreenshotTestDefaultTestSuite`
 - **検証実行**: `./gradlew :app:testDebugScreenshotTestDefaultTestSuite`（差分レポートは `app/build/reports/tests/testDebugScreenshotTestDefaultTestSuite/index.html`）
 - **決定性**: `ScreenshotFixtures` でタイムゾーンを UTC・ロケールを `Locale.US` に固定し、`OverviewScreen` の相対経過時間は固定時刻 `nowMillis` を渡してホスト環境に依存しない画像にする。
+- **静的解析・整形**: `./gradlew :app:lintDebug`（`app/lint.xml` の除外以外は警告もエラー扱い）、`./gradlew spotlessCheck` / `./gradlew spotlessApply`（ktlint）。
