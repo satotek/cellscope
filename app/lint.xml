@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<lint>
+    <!-- CellScope logs directly with android.util.Log and does not depend on Timber. -->
+    <issue id="LogNotTimber" severity="ignore" />
+
+    <!-- Dependency updates are made deliberately rather than driven by lint. -->
+    <issue id="NewerVersionAvailable" severity="ignore" />
+    <issue id="GradleDependency" severity="ignore" />
+
+    <!-- arm64-v8a only by design; see the abiFilters comment in app/build.gradle.kts. -->
+    <issue id="ChromeOsAbiSupport" severity="ignore" />
+</lint>

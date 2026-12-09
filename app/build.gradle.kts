@@ -92,6 +92,12 @@ android {
     installation {
         installOptions += "-g"
     }
+    lint {
+        lintConfig = file("lint.xml")
+        warningsAsErrors = true
+        abortOnError = true
+        checkDependencies = false
+    }
     testOptions {
         // Robolectric-based Compose UI tests need the merged resources (strings, themes).
         unitTests.isIncludeAndroidResources = true
@@ -145,7 +151,7 @@ androidComponents {
 }
 
 dependencies {
-    testImplementation("junit:junit:4.13.2")
+    testImplementation(libs.junit)
     testImplementation(libs.kotlinx.coroutines.test)
     testImplementation(platform(libs.androidx.compose.bom))
     testImplementation(libs.androidx.compose.ui.test.junit4)
