@@ -331,7 +331,7 @@ private fun CellSheetHost(
 }
 
 @Composable
-private fun SectionLabel(text: String, trailing: String? = null, modifier: Modifier = Modifier) {
+private fun SectionLabel(text: String, modifier: Modifier = Modifier, trailing: String? = null) {
     Row(modifier.fillMaxWidth().padding(top = 10.dp, bottom = 2.dp), verticalAlignment = Alignment.Bottom) {
         Text(text, style = MaterialTheme.typography.titleSmall, color = Palette.textDim, modifier = Modifier.weight(1f))
         trailing?.let { Text(it, style = MaterialTheme.typography.labelSmall, color = Palette.textDim) }

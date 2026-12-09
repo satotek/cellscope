@@ -29,11 +29,12 @@ internal fun ChartPanel(
     color: Color,
     hasNr: Boolean,
     nrNow: Int?,
+    modifier: Modifier = Modifier,
     subtitle: String? = null,
     servingColor: Color = Palette.lte,
     chart: @Composable () -> Unit,
 ) {
-    Panel {
+    Panel(modifier = modifier) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
                 Text(title.uppercase(), style = MaterialTheme.typography.labelSmall, color = Palette.textDim)
@@ -48,7 +49,7 @@ internal fun ChartPanel(
             }
             if (subtitle == null) {
                 if (hasNr) {
-                    Metric("NR", fmt(nrNow), unit, Palette.nr)
+                    Metric("NR", fmt(nrNow), unit = unit, color = Palette.nr)
                     Spacer(Modifier.width(16.dp))
                 }
                 Text(fmt(now), fontFamily = Mono, fontWeight = FontWeight.Bold, style = MaterialTheme.typography.headlineSmall, color = color)

@@ -61,9 +61,9 @@ fun SignalChart(
     yMax: Int,
     yStep: Int,
     zones: List<Zone>,
+    modifier: Modifier = Modifier,
     windowMs: Long = 5 * 60_000L,
     heightDp: Int = 190,
-    modifier: Modifier = Modifier,
     yFormat: (Int) -> String = { it.toString() },
     pillsFor: Int = Int.MAX_VALUE, // how many leading series get a current-value pill
     cursorT: Long? = null, // draws a vertical cursor at this sample time
@@ -291,7 +291,7 @@ fun SignalChart(
 
 /** Horizontal strip coloured by RAT / band per sample – a compact "what was I on" timeline. */
 @Composable
-fun RatStrip(samples: List<SignalSample>, windowMs: Long = 5 * 60_000L, modifier: Modifier = Modifier, range: LongRange? = null) {
+fun RatStrip(samples: List<SignalSample>, modifier: Modifier = Modifier, windowMs: Long = 5 * 60_000L, range: LongRange? = null) {
     val colors = dev.satotek.cellscope.data.model.Rat.entries.associateWith { Palette.rat(it) }
     val track = Palette.outline
     val ca = Palette.accent

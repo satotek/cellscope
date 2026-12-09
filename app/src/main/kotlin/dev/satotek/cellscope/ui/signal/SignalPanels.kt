@@ -174,24 +174,24 @@ fun SampleSheet(
 internal fun SampleDetails(smp: SignalSample, inspectedEvents: List<CellEvent>) {
     Column(Modifier.fillMaxWidth()) {
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-            Metric("RSRP", fmt(smp.rsrp), "dBm", Palette.rsrp(smp.rsrp), big = true)
-            Metric("RSRQ", fmt(smp.rsrq), "dB", Palette.rsrq(smp.rsrq), big = true)
-            Metric("SINR", fmt(smp.sinr), "dB", Palette.sinr(smp.sinr), big = true)
-            Metric("RTT", smp.rttMs?.let { if (it < 0) "LOST" else it.toInt().toString() } ?: "—", "ms", big = true)
+            Metric("RSRP", fmt(smp.rsrp), unit = "dBm", color = Palette.rsrp(smp.rsrp), big = true)
+            Metric("RSRQ", fmt(smp.rsrq), unit = "dB", color = Palette.rsrq(smp.rsrq), big = true)
+            Metric("SINR", fmt(smp.sinr), unit = "dB", color = Palette.sinr(smp.sinr), big = true)
+            Metric("RTT", smp.rttMs?.let { if (it < 0) "LOST" else it.toInt().toString() } ?: "—", unit = "ms", big = true)
         }
         if (smp.nrRsrp != null) {
             Spacer(Modifier.height(10.dp))
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                 Metric("NR SCC", "PCI ${fmt(smp.nrPci)}", color = Palette.nr)
-                Metric("SS-RSRP", fmt(smp.nrRsrp), "dBm", Palette.rsrp(smp.nrRsrp))
-                Metric("SS-RSRQ", fmt(smp.nrRsrq), "dB", Palette.rsrq(smp.nrRsrq))
-                Metric("SS-SINR", fmt(smp.nrSinr), "dB", Palette.sinr(smp.nrSinr))
+                Metric("SS-RSRP", fmt(smp.nrRsrp), unit = "dBm", color = Palette.rsrp(smp.nrRsrp))
+                Metric("SS-RSRQ", fmt(smp.nrRsrq), unit = "dB", color = Palette.rsrq(smp.nrRsrq))
+                Metric("SS-SINR", fmt(smp.nrSinr), unit = "dB", color = Palette.sinr(smp.nrSinr))
             }
         }
         Spacer(Modifier.height(10.dp))
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-            Metric("▼", fmtMbps(smp.rxBps), "Mbps", Palette.nr)
-            Metric("▲", fmtMbps(smp.txBps), "Mbps", Palette.wcdma)
+            Metric("▼", fmtMbps(smp.rxBps), unit = "Mbps", color = Palette.nr)
+            Metric("▲", fmtMbps(smp.txBps), unit = "Mbps", color = Palette.wcdma)
             Metric("CC", ccShort(smp.ccLte, smp.ccNr))
             Metric(stringResource(R.string.signal_neighbours_short), smp.neighbours.size.toString())
         }

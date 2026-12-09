@@ -70,7 +70,7 @@ fun Panel(modifier: Modifier = Modifier, title: String? = null, accent: Color? =
 }
 
 @Composable
-fun Metric(label: String, value: String, unit: String? = null, color: Color = Palette.text, modifier: Modifier = Modifier, big: Boolean = false) {
+fun Metric(label: String, value: String, modifier: Modifier = Modifier, unit: String? = null, color: Color = Palette.text, big: Boolean = false) {
     Column(modifier) {
         Text(label, style = MaterialTheme.typography.labelSmall, color = Palette.textDim, maxLines = 1, overflow = TextOverflow.Ellipsis)
         Row(verticalAlignment = Alignment.Bottom) {

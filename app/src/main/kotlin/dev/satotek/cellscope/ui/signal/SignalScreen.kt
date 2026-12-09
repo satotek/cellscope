@@ -239,7 +239,7 @@ fun SignalScreen(
             item {
                 // RAT / CA strip with legend
                 Column {
-                    RatStrip(h, windowMs, Modifier.clip(androidx.compose.foundation.shape.RoundedCornerShape(4.dp)).then(pan), range = range)
+                    RatStrip(h, Modifier.clip(androidx.compose.foundation.shape.RoundedCornerShape(4.dp)).then(pan), windowMs = windowMs, range = range)
                     Spacer(Modifier.height(4.dp))
                     Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                         Legend(Palette.nr, "NR")
@@ -259,7 +259,7 @@ fun SignalScreen(
                             Series("serving", servingColor) { it.rsrp },
                             if (hasNr) Series("NR SCC", Palette.nr) { it.nrRsrp } else null,
                         ),
-                        -140, -60, 20, zonesRsrp, windowMs, heightDp = 140, cursorT = cursor?.t, onTapSample = onTap,
+                        -140, -60, 20, zonesRsrp, windowMs = windowMs, heightDp = 140, cursorT = cursor?.t, onTapSample = onTap,
                         range = range, modifier = pan.semantics { contentDescription = description },
                         scrubOnLongPress = true, onScrubbing = onScrub,
                     )
@@ -274,7 +274,7 @@ fun SignalScreen(
                             Series("serving", servingColor) { it.rsrq },
                             if (hasNr) Series("NR SCC", Palette.nr) { it.nrRsrq } else null,
                         ),
-                        -25, 0, 5, zonesRsrq, windowMs, heightDp = 120, cursorT = cursor?.t, onTapSample = onTap,
+                        -25, 0, 5, zonesRsrq, windowMs = windowMs, heightDp = 120, cursorT = cursor?.t, onTapSample = onTap,
                         range = range, modifier = pan.semantics { contentDescription = description },
                         scrubOnLongPress = true, onScrubbing = onScrub,
                     )
@@ -289,7 +289,7 @@ fun SignalScreen(
                             Series("serving", servingColor) { it.sinr },
                             if (hasNr) Series("NR SCC", Palette.nr) { it.nrSinr } else null,
                         ),
-                        -10, 30, 10, zonesSinr, windowMs, heightDp = 120, cursorT = cursor?.t, onTapSample = onTap,
+                        -10, 30, 10, zonesSinr, windowMs = windowMs, heightDp = 120, cursorT = cursor?.t, onTapSample = onTap,
                         range = range, modifier = pan.semantics { contentDescription = description },
                         scrubOnLongPress = true, onScrubbing = onScrub,
                     )
@@ -320,7 +320,7 @@ fun SignalScreen(
                         listOf(Series("serving", servingColor) { it.rsrp }) + keys.map { k ->
                             Series(k, neighbourColor(k)) { smp -> smp.neighbours.firstOrNull { it.key == k }?.rsrp }
                         },
-                        -140, -60, 20, zonesRsrp, windowMs, heightDp = 150, pillsFor = 1, cursorT = cursor?.t, onTapSample = onTap,
+                        -140, -60, 20, zonesRsrp, windowMs = windowMs, heightDp = 150, pillsFor = 1, cursorT = cursor?.t, onTapSample = onTap,
                         range = range, modifier = pan.semantics { contentDescription = description },
                         scrubOnLongPress = true, onScrubbing = onScrub,
                     )
@@ -328,8 +328,8 @@ fun SignalScreen(
             }
             // Moved here from the old Traffic tab: they are time series like the radio charts and
             // read best against the same window.
-            item { ThroughputChartPanel(h, events, windowMs, range, cursor?.t, onTap, pan, at = cursor, scrubOnLongPress = true, onScrubbing = onScrub) }
-            item { RttChartPanel(h, events, windowMs, range, cursor?.t, onTap, pan, at = cursor, scrubOnLongPress = true, onScrubbing = onScrub) }
+            item { ThroughputChartPanel(h, events, windowMs, range = range, cursorT = cursor?.t, onTapSample = onTap, chartModifier = pan, at = cursor, scrubOnLongPress = true, onScrubbing = onScrub) }
+            item { RttChartPanel(h, events, windowMs, range = range, cursorT = cursor?.t, onTapSample = onTap, chartModifier = pan, at = cursor, scrubOnLongPress = true, onScrubbing = onScrub) }
             item {
                 // The same window as the charts above, so the map and the curves describe one stretch of time.
                 val track = remember(vis) { Track.points(vis) }
