@@ -23,7 +23,10 @@ object RatLock {
     const val GSM_MASK = NETWORK_TYPE_BITMASK_GSM or NETWORK_TYPE_BITMASK_GPRS or NETWORK_TYPE_BITMASK_EDGE
     const val WCDMA_MASK = NETWORK_TYPE_BITMASK_UMTS or NETWORK_TYPE_BITMASK_HSDPA or NETWORK_TYPE_BITMASK_HSUPA or
         NETWORK_TYPE_BITMASK_HSPA or NETWORK_TYPE_BITMASK_HSPAP or NETWORK_TYPE_BITMASK_TD_SCDMA
-    const val LTE_MASK = NETWORK_TYPE_BITMASK_LTE
+    // LTE_CA is deprecated and folded into LTE when written, but a modem can still report it when
+    // read back; dropping it here would stop recognising those masks as LTE modes.
+    @Suppress("DEPRECATION")
+    const val LTE_MASK = NETWORK_TYPE_BITMASK_LTE or TelephonyManager.NETWORK_TYPE_BITMASK_LTE_CA
     const val NR_MASK = NETWORK_TYPE_BITMASK_NR
 
     /** Presets shown in Settings. [mask] is what we write; the current mode is matched by which RAT families are present. */
