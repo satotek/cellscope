@@ -1,5 +1,8 @@
 package dev.satotek.cellscope.ui.screens
 
+import androidx.compose.ui.draw.clip
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.background
 import dev.satotek.cellscope.ui.LocalFabClearance
 import dev.satotek.cellscope.ui.components.nrStatusLabel
 import dev.satotek.cellscope.ui.components.SimSummaries
@@ -96,7 +99,8 @@ fun OverviewScreen(
     LazyColumn(Modifier.fillMaxSize(), contentPadding = androidx.compose.foundation.layout.PaddingValues(start = 16.dp, top = 16.dp, end = 16.dp, bottom = 16.dp + LocalFabClearance.current), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         item(key = "header") { Header(s, capturing, onEnterPip, onTakeSnapshot, recording, recordingSince, onToggleRecording, onSaveRecent) }
         if (s.sims.size >= 2) item(key = "sim_summaries") { Box(Modifier.animateItem()) { SimSummaries(s, onSelectSub) } }
-        item(key = "serving") { ServingCard(serving, s) }
+        item(key = "serving") { ServingHero(serving, s) }
+        item(key = "network") { Box(Modifier.animateItem()) { NetworkChips(s) } }
         val cc = s.root.physicalChannels
         // With nothing to list, the "CA" field under network details already says enough.
         // CA comes and goes with load and coverage; animating it keeps the cards below from jumping.
@@ -105,12 +109,7 @@ fun OverviewScreen(
                 if (cc.isNotEmpty()) CarrierAggregationCard(cc, s.privilege) else SecondaryCard(s.secondaries)
             }
         }
-        item(key = "network") { Box(Modifier.animateItem()) { NetworkDetails(s) } }
-        item(key = "cells_link") {
-            TextButton(onClick = onShowAllCells, modifier = Modifier.fillMaxWidth()) {
-                Text(stringResource(R.string.home_cells_link, s.cells.size, s.neighbours.size))
-            }
-        }
+        if (serving != null) item(key = "neighbours") { Box(Modifier.animateItem()) { NeighboursCard(s, onShowAllCells) } }
     }
 }
 
@@ -123,7 +122,8 @@ private fun Header(s: Snapshot, capturing: Boolean, onEnterPip: () -> Unit, onTa
             Column(Modifier.weight(1f)) {
                 Text(s.network.operatorName, style = MaterialTheme.typography.headlineLarge,
                     fontWeight = FontWeight.SemiBold, color = Palette.text)
-                Text(listOfNotNull(s.sim?.label ?: s.network.simOperator,
+                // The SIM label usually repeats the operator shown just above; only keep it when it differs.
+                Text(listOfNotNull((s.sim?.label ?: s.network.simOperator).takeIf { it != s.network.operatorName },
                     if (s.sim?.isDds == true) stringResource(R.string.sim_data_badge) else null,
                     s.network.plmn.takeIf { it != "—" }).joinToString(" · "),
                     style = MaterialTheme.typography.bodyMedium, color = Palette.textDim)
@@ -149,9 +149,7 @@ private fun Header(s: Snapshot, capturing: Boolean, onEnterPip: () -> Unit, onTa
                 }
             }
         }
-        Text(stringResource(R.string.dashboard_updated,
-            if (s.lastUpdate > 0) SimpleDateFormat("yyyy/MM/dd HH:mm:ss", Locale.US).format(Date(s.lastUpdate)) else "—"),
-            style = MaterialTheme.typography.bodySmall, fontFamily = Mono, color = Palette.textDim)
+        UpdatedAgo(s.lastUpdate)
     }
 }
 
@@ -195,112 +193,18 @@ private fun formatElapsed(ms: Long): String {
     return if (h > 0) "%d:%02d:%02d".format(h, m, sec) else "%d:%02d".format(m, sec)
 }
 
+/** Age rather than a clock time: the timestamp changed every second and said less than "2 s ago". */
 @Composable
-private fun ServingCard(c: CellEntry?, s: Snapshot) {
-    val rat = c?.rat ?: Rat.UNKNOWN
-    Panel(accent = Palette.rat(rat), title = stringResource(R.string.dashboard_serving),
-        titleTrailing = { CellFreshness(c, standby = s.sim?.isDds == false, compact = true, noService = s.network.noService) },
-    ) {
-        if (c == null) {
-            CellFreshness(null, standby = s.sim?.isDds == false, noService = s.network.noService)
-            return@Panel
-        }
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            RatChip(rat)
-            Spacer(Modifier.width(8.dp))
-            val override = s.network.overrideNetworkType
-            if (override != "NONE") Tag(override.replace("_", " "), Palette.accent)
-            Spacer(Modifier.weight(1f))
-            Text(c.bandLabel, fontFamily = Mono, fontWeight = FontWeight.Bold,
-                style = MaterialTheme.typography.headlineMedium, color = Palette.rat(rat))
-        }
-        Spacer(Modifier.height(16.dp))
-        MeasurementGrid(listOf(
-            MeasurementValue("RSRP", fmt(c.rsrp), "dBm", Palette.rsrp(c.rsrp), prominent = true),
-            MeasurementValue("RSRQ", fmt(c.rsrq), "dB", Palette.rsrq(c.rsrq)),
-            MeasurementValue(if (rat == Rat.LTE) "RSSNR" else "SINR", fmt(c.sinr), "dB", Palette.sinr(c.sinr)),
-        ), preferredColumns = 3)
-        Spacer(Modifier.height(8.dp))
-        LevelBar(c.rsrp, -140, -44, Palette.rsrp(c.rsrp), Modifier.fillMaxWidth())
-        Spacer(Modifier.height(16.dp))
-        MeasurementGrid(listOf(
-            MeasurementValue("PCI", fmt(c.pci)),
-            MeasurementValue(if (rat == Rat.NR) "NR-ARFCN" else if (rat == Rat.LTE) "EARFCN" else "ARFCN", fmt(c.arfcn)),
-            MeasurementValue(stringResource(R.string.dashboard_frequency), fmtMhz(c.dlMhz), "MHz"),
-            (c.bandwidthKhz ?: s.network.cellBandwidthsKhz.firstOrNull()).let { bw ->
-                MeasurementValue(stringResource(R.string.dashboard_bandwidth), fmtBw(bw).removeSuffix(" MHz"), bw?.let { "MHz" })
-            },
-        ))
-        Spacer(Modifier.height(12.dp))
-        MeasurementGrid(listOf(
-            MeasurementValue(if (rat == Rat.NR) "NCI" else if (rat == Rat.LTE) "ECI" else "CID", fmt(c.cellId)),
-            MeasurementValue(if (rat == Rat.NR) "gNB" else "eNB", fmt(c.gnbOrEnb)),
-            MeasurementValue(stringResource(R.string.dashboard_sector), fmt(c.sectorId)),
-            MeasurementValue("TAC", fmt(c.tac)),
-        ), preferredColumns = if (rat == Rat.NR) 2 else 4)
-        Spacer(Modifier.height(12.dp))
-        MeasurementGrid(listOf(
-            MeasurementValue("TA", fmt(c.ta), if (rat == Rat.NR) "µs" else null),
-            MeasurementValue(stringResource(R.string.dashboard_distance), c.taDistanceMeters?.let { if (it >= 1000) String.format(Locale.US, "%.2f", it / 1000) else it.toInt().toString() } ?: "—",
-                c.taDistanceMeters?.let { if (it >= 1000) "km" else "m" }),
-            MeasurementValue("RSSI", fmt(c.rssi), "dBm"),
-            MeasurementValue("CQI / ASU", "${fmt(c.cqi)} / ${fmt(c.asuLevel)}"),
-        ))
-        if (rat == Rat.NR && (c.csiRsrp != null || c.csiSinr != null)) {
-            Spacer(Modifier.height(12.dp))
-            MeasurementGrid(listOf(MeasurementValue("CSI-RSRP", fmt(c.csiRsrp), "dBm"),
-                MeasurementValue("CSI-RSRQ", fmt(c.csiRsrq), "dB"), MeasurementValue("CSI-SINR", fmt(c.csiSinr), "dB")), preferredColumns = 3)
-        }
+private fun UpdatedAgo(lastUpdate: Long) {
+    val now by produceState(System.currentTimeMillis()) {
+        while (true) { delay(1_000L); value = System.currentTimeMillis() }
     }
-}
-
-@Composable
-private fun NetworkDetails(s: Snapshot) {
-    val n = s.network
-    val yes = stringResource(R.string.dashboard_available)
-    val no = stringResource(R.string.dashboard_unavailable)
-    val on = stringResource(R.string.dashboard_on)
-    val off = stringResource(R.string.dashboard_off)
-    val connected = stringResource(R.string.dashboard_connected)
-    val disconnected = stringResource(R.string.dashboard_disconnected)
-    fun available(value: Boolean?) = value?.let { if (it) yes else no } ?: "—"
-    fun enabled(value: Boolean?) = value?.let { if (it) on else off } ?: "—"
-    val service = MeasurementValue(stringResource(R.string.dashboard_service), when(n.serviceState) {
-        "IN_SERVICE" -> stringResource(R.string.dashboard_in_service)
-        "OUT_OF_SERVICE" -> stringResource(R.string.dashboard_out_of_service)
-        "POWER_OFF" -> off
-        "EMERGENCY_ONLY" -> stringResource(R.string.dashboard_emergency)
-        else -> n.serviceState
-    }, color = if (n.noService != null) Palette.poor else Color.Unspecified)
-    val data = MeasurementValue(stringResource(R.string.dashboard_data_state), when(n.dataState) {
-        "CONNECTED" -> connected; "DISCONNECTED" -> disconnected
-        "CONNECTING" -> stringResource(R.string.dashboard_connecting); else -> n.dataState
-    })
-    Panel(title = stringResource(R.string.home_network_details)) {
-        // Without a cell, CA, EN-DC and the rest report defaults that read like measurements.
-        if (n.noService != null) {
-            MeasurementGrid(listOf(service, data))
-            return@Panel
-        }
-        MeasurementGrid(listOf(
-            MeasurementValue(stringResource(R.string.dashboard_data_rat), n.dataNetworkType),
-            MeasurementValue("NR", nrStatusLabel(n.nrState, short = true), color = if (n.nrState == "CONNECTED" || n.nrState == "SA") Palette.nr else Palette.text),
-            MeasurementValue("EN-DC", available(n.isEnDcAvailable)),
-            MeasurementValue("CA", enabled(n.usingCarrierAggregation)),
-            service,
-            data,
-            MeasurementValue("VoPS", available(n.vopsSupported)),
-            // "15+15+15" over a shared unit stays on one line where "15 MHz + 15 MHz + …" took three.
-            MeasurementValue(stringResource(R.string.dashboard_bandwidth),
-                n.cellBandwidthsKhz.takeIf { it.isNotEmpty() }?.joinToString("+") { fmtBw(it).removeSuffix(" MHz") } ?: "—",
-                unit = if (n.cellBandwidthsKhz.isNotEmpty()) "MHz" else null),
-        ) + listOfNotNull(
-            // Root and priv-app fill these; without them each would be a permanent "—".
-            n.imsRegistered?.let { MeasurementValue("IMS", stringResource(if (it) R.string.dashboard_registered else R.string.dashboard_unregistered)) },
-            n.imsTransport?.let { MeasurementValue(stringResource(R.string.dashboard_ims_transport), it) },
-            n.voNrEnabled?.let { MeasurementValue("VoNR", enabled(it)) },
-            n.nrAnchorPci?.let { MeasurementValue(stringResource(R.string.dashboard_nr_anchor), it.toString()) },
-        ))
+    if (lastUpdate <= 0) return
+    val age = ((now - lastUpdate) / 1000).coerceAtLeast(0)
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Box(Modifier.size(6.dp).clip(CircleShape).background(if (age < 10) Palette.good else Palette.fair))
+        Spacer(Modifier.width(6.dp))
+        Text(stringResource(R.string.home_updated_ago, age.toInt()), style = MaterialTheme.typography.bodySmall, color = Palette.textDim)
     }
 }
 
@@ -338,26 +242,21 @@ private fun SecondaryCard(cells: List<CellEntry>) {
     }
 }
 
+/** Band, PCI and strength only; frequencies and quality figures live on the Cells tab. */
 @Composable
 fun NeighbourRow(c: CellEntry) {
-    Row(Modifier.fillMaxWidth().padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-        RatChip(c.rat, c.rat.name, filled = false)
-        Spacer(Modifier.width(10.dp))
-        Column(Modifier.weight(1f)) {
-            Row {
-                Text(c.bandLabel, fontFamily = Mono, fontWeight = FontWeight.Bold, color = Palette.rat(c.rat))
-                Spacer(Modifier.width(8.dp))
-                Text("PCI ${fmt(c.pci)}", fontFamily = Mono, fontSize = 13.sp, color = Palette.text)
-                Spacer(Modifier.width(8.dp))
-                Text("${fmt(c.arfcn)} · ${fmtMhz(c.dlMhz)} MHz", fontFamily = Mono, style = MaterialTheme.typography.bodySmall, color = Palette.textDim)
-            }
-            Spacer(Modifier.height(4.dp))
-            LevelBar(c.rsrp, -140, -44, Palette.rsrp(c.rsrp), Modifier.fillMaxWidth())
-        }
-        Spacer(Modifier.width(10.dp))
-        Column(horizontalAlignment = Alignment.End) {
+    Column(Modifier.fillMaxWidth().padding(vertical = 6.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            RatChip(c.rat, c.rat.name, filled = false)
+            Spacer(Modifier.width(10.dp))
+            Text(c.bandLabel, fontFamily = Mono, fontWeight = FontWeight.Bold, color = Palette.rat(c.rat))
+            Spacer(Modifier.width(10.dp))
+            Text("PCI ${fmt(c.pci)}", fontFamily = Mono, fontSize = 13.sp, color = Palette.textDim)
+            Spacer(Modifier.weight(1f))
             Text(fmt(c.rsrp), fontFamily = Mono, fontWeight = FontWeight.SemiBold, style = MaterialTheme.typography.bodyLarge, color = Palette.rsrp(c.rsrp))
-            Text("${fmt(c.rsrq)} / ${fmt(c.sinr)}", fontFamily = Mono, fontSize = 11.sp, color = Palette.textDim)
+            Text(" dBm", style = MaterialTheme.typography.labelSmall, color = Palette.textDim)
         }
+        Spacer(Modifier.height(6.dp))
+        LevelBar(c.rsrp, -140, -44, Palette.rsrp(c.rsrp), Modifier.fillMaxWidth())
     }
 }
