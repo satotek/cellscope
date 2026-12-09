@@ -42,6 +42,9 @@ data class Zone(val upTo: Int, val color: Color)
  * Time-based signal chart: fixed window (latest `windowMs`), y axis with labels,
  * quality zones, per-minute time ticks, and dashed markers on cell changes.
  */
+/** The right margin holds the value pills; without any it would only be an empty strip. */
+private fun chartRightPad(pillsFor: Int, seriesCount: Int) = if (minOf(pillsFor, seriesCount) > 0) 40.dp else 12.dp
+
 @Composable
 fun SignalChart(
     samples: List<SignalSample>, events: List<CellEvent>, series: List<Series>,
@@ -68,7 +71,7 @@ fun SignalChart(
     val tapMod = if (onTapSample == null) Modifier else Modifier.pointerInput(samples, windowMs, range, scrubEnabled) {
         fun select(x: Float) {
             val now = samples.lastOrNull()?.t ?: return
-            val leftPad = 34.dp.toPx(); val rightPad = 40.dp.toPx()
+            val leftPad = 34.dp.toPx(); val rightPad = chartRightPad(pillsFor, series.size).toPx()
             val w = (size.width - leftPad - rightPad).coerceAtLeast(1f)
             val t0 = range?.first ?: (now - windowMs)
             val span = range?.let { (it.last - it.first).coerceAtLeast(1) } ?: windowMs
@@ -97,7 +100,7 @@ fun SignalChart(
         }
     }
     Canvas(modifier.fillMaxWidth().height(heightDp.dp).then(tapMod)) {
-        val leftPad = 34.dp.toPx(); val rightPad = 40.dp.toPx(); val bottomPad = 16.dp.toPx(); val topPad = 6.dp.toPx()
+        val leftPad = 34.dp.toPx(); val rightPad = chartRightPad(pillsFor, series.size).toPx(); val bottomPad = 16.dp.toPx(); val topPad = 6.dp.toPx()
         val plot = Rect(leftPad, topPad, size.width - rightPad, size.height - bottomPad)
         val now = samples.lastOrNull()?.t ?: System.currentTimeMillis()
         val t0: Long

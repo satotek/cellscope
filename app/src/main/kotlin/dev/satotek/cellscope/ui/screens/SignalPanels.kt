@@ -133,7 +133,9 @@ fun SampleSheet(samples: List<SignalSample>, events: List<CellEvent>, initialT: 
     }
     if (fullScreen) {
         androidx.compose.ui.window.Dialog(onDismissRequest = { fullScreen = false },
-            properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false)) {
+            // Drawn under the system bars like the rest of the app; the graph pads itself by the
+            // insets, so the status bar no longer sits on a black band of its own.
+            properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
             androidx.compose.material3.Surface(Modifier.fillMaxWidth().fillMaxHeight(), color = Palette.bg) {
                 chart(true)
             }

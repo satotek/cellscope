@@ -52,6 +52,18 @@ internal fun SampleGraph(
         else -> { s -> s.nrRsrp }
     }
     val hasNr = samples.any { it.t in range && nrPick(it) != null }
+    val bounds = when (metric) { "RSRQ" -> Triple(-25, 0, 5); "SINR" -> Triple(-10, 40, 10); else -> Triple(-140, -40, 20) }
+    // The full-screen graph is several times taller, so the fixed full range left the lines in a
+    // narrow band; there it fits the window shown, on a finer grid.
+    val (yMin, yMax, yStep) = if (!fullScreen) bounds else {
+        val step = if (metric == "RSRP") 10 else 5
+        val shown = samples.filter { it.t in range }.flatMap { listOfNotNull(pick(it), if (hasNr) nrPick(it) else null) }
+        if (shown.isEmpty()) bounds else {
+            val lo = (Math.floorDiv(shown.min() - step / 2, step) * step).coerceAtLeast(bounds.first)
+            val hi = (-Math.floorDiv(-(shown.max() + step / 2), step) * step).coerceAtMost(bounds.second)
+            Triple(lo, maxOf(hi, lo + step * 2), step)
+        }
+    }
     val time = SimpleDateFormat("HH:mm:ss", LocalConfiguration.current.locales[0]).format(Date(selected.t))
     val description = stringResource(R.string.signal_inspect_chart, metric, time)
     val previous = stringResource(R.string.signal_previous_sample)
@@ -90,6 +102,30 @@ internal fun SampleGraph(
                     modifier = Modifier.weight(1f), label = { Text(stringResource(R.string.signal_minutes, value)) })
             }
         }
+        if (fullScreen) {
+            // The sheet lists these under the graph; full screen has no room for that list, so the
+            // other two metrics of the selected moment stay in view here.
+            Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+                listOf(
+                    Triple("RSRP", selected.rsrp, Palette.rsrp(selected.rsrp)),
+                    Triple("RSRQ", selected.rsrq, Palette.rsrq(selected.rsrq)),
+                    Triple("SINR", selected.sinr, Palette.sinr(selected.sinr)),
+                ).filter { it.first != metric }.forEach { (name, v, color) ->
+                    Row(verticalAlignment = Alignment.Bottom) {
+                        Text(name, style = MaterialTheme.typography.labelSmall, color = Palette.textDim)
+                        Spacer(Modifier.width(6.dp))
+                        Text(v?.toString() ?: "—", fontFamily = Mono, style = MaterialTheme.typography.titleMedium, color = color)
+                    }
+                }
+                selected.nrPci?.let {
+                    Row(verticalAlignment = Alignment.Bottom) {
+                        Text("NR SCC", style = MaterialTheme.typography.labelSmall, color = Palette.textDim)
+                        Spacer(Modifier.width(6.dp))
+                        Text("PCI $it", fontFamily = Mono, style = MaterialTheme.typography.titleMedium, color = Palette.nr)
+                    }
+                }
+            }
+        }
         Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
             Legend(Palette.rat(selected.rat), stringResource(R.string.signal_serving))
             if (hasNr) Legend(Palette.nr, "NR · ${nrPick(selected) ?: "—"} $unit")
@@ -98,9 +134,7 @@ internal fun SampleGraph(
             SignalChart(samples, events, listOfNotNull(
                 Series("serving", Palette.rat(selected.rat), pick),
                 if (hasNr) Series("NR", Palette.nr, nrPick) else null),
-                yMin = when (metric) { "RSRQ" -> -25; "SINR" -> -10; else -> -140 },
-                yMax = when (metric) { "RSRQ" -> 0; "SINR" -> 40; else -> -40 },
-                yStep = when (metric) { "RSRQ" -> 5; "SINR" -> 10; else -> 20 },
+                yMin = yMin, yMax = yMax, yStep = yStep,
                 zones = emptyList(), range = range,
                 heightDp = if (fullScreen) maxHeight.value.toInt().coerceAtLeast(60) else 190,
                 cursorT = selected.t, pillsFor = 0, onTapSample = onSelect,
