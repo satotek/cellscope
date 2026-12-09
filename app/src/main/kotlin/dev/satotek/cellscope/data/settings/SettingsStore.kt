@@ -43,8 +43,10 @@ class SettingsStore(context: Context) {
         get() = prefs.getInt("accent_seed", 0)
         set(value) { prefs.edit().putInt("accent_seed", value).apply() }
 
+    // Off by default: while the PiP window shows, Android treats the app as on screen and hides
+    // its status-bar chip, which made the chip look broken on Home.
     var pipAuto: Boolean
-        get() = prefs.getBoolean("pip_auto", true)
+        get() = prefs.getBoolean("pip_auto", false)
         set(value) { prefs.edit().putBoolean("pip_auto", value).apply() }
 
     var overlayEnabled: Boolean

@@ -53,7 +53,7 @@
     <string name="group_display">Display</string>
     <string name="pip_auto">PiP on Home</string>
     <string name="pip_auto_p1">Leaving with Home keeps the serving HUD in a picture-in-picture window.</string>
-    <string name="pip_auto_p2">The header icon still opens PiP when this is off. Overlay on disables auto-enter so the two do not stack.</string>
+    <string name="pip_auto_p2">The header icon still opens PiP when this is off. Overlay on disables auto-enter so the two do not stack. While the PiP window is showing, Android counts the app as on screen and hides its status-bar chip.</string>
     <string name="overlay">Overlay</string>
     <string name="overlay_p1">A draggable HUD stays above other apps. Android will ask for “Display over other apps”.</string>
     <string name="overlay_p2">Tap the HUD to switch between the serving view and the throughput / history view. Drag to move; its position is remembered. Overlay on turns off auto-PiP.</string>

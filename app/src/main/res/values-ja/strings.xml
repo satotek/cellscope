@@ -45,7 +45,7 @@
     <string name="group_display">表示</string>
     <string name="pip_auto">ホームで PiP</string>
     <string name="pip_auto_p1">ホームに送ると serving HUD がピクチャインピクチャで残ります。</string>
-    <string name="pip_auto_p2">オフでもホーム画面のアイコンから PiP に入れます。オーバーレイオンのときは自動 PiP しません。</string>
+    <string name="pip_auto_p2">オフでもホーム画面のアイコンから PiP に入れます。オーバーレイオンのときは自動 PiP しません。PiP を出している間はアプリが画面に出ている扱いになるため、ステータスバーのチップは表示されません。</string>
     <string name="overlay">オーバーレイ</string>
     <string name="overlay_p1">他のアプリの上にドラッグできる HUD を出します。「他のアプリの上に表示」の許可が必要です。</string>
     <string name="overlay_p2">タップで接続セル表示とスループット・推移表示を切替、ドラッグで移動できます（位置は記憶されます）。オーバーレイがオンの間は自動 PiP が止まります。</string>
