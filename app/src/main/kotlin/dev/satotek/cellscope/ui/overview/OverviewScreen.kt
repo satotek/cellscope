@@ -75,6 +75,7 @@ import dev.satotek.cellscope.ui.components.fmt
 import dev.satotek.cellscope.ui.components.fmtBw
 import dev.satotek.cellscope.ui.components.fmtMhz
 import dev.satotek.cellscope.ui.components.nrStatusLabel
+import dev.satotek.cellscope.ui.components.tickingState
 import dev.satotek.cellscope.ui.theme.Mono
 import dev.satotek.cellscope.ui.theme.Palette
 import kotlinx.coroutines.delay
@@ -197,11 +198,8 @@ private fun RecordButton(recording: Boolean, since: Long?, onToggle: () -> Unit,
     val elapsedMs = if (nowMillis != null && since != null) {
         (nowMillis - since).coerceAtLeast(0L)
     } else {
-        produceState(0L, since) {
-            while (since != null) {
-                value = (System.currentTimeMillis() - since).coerceAtLeast(0L)
-                delay(1_000L - value % 1_000L)
-            }
+        tickingState(since, nextDelayMs = { 1_000L - it % 1_000L }) {
+            since?.let { (System.currentTimeMillis() - it).coerceAtLeast(0L) } ?: 0L
         }.value
     }
     val stopLabel = stringResource(R.string.dashboard_stop_recording)
@@ -228,12 +226,7 @@ private fun formatElapsed(ms: Long): String {
 /** Age rather than a clock time: the timestamp changed every second and said less than "2 s ago". */
 @Composable
 private fun UpdatedAgo(lastUpdate: Long, nowMillis: Long?) {
-    val now = nowMillis ?: produceState(System.currentTimeMillis()) {
-        while (true) {
-            delay(1_000L)
-            value = System.currentTimeMillis()
-        }
-    }.value
+    val now = nowMillis ?: tickingState { System.currentTimeMillis() }.value
     if (lastUpdate <= 0) return
     val age = ((now - lastUpdate) / 1000).coerceAtLeast(0)
     Row(verticalAlignment = Alignment.CenterVertically) {

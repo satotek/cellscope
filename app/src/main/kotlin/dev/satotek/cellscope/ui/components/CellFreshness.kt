@@ -21,12 +21,7 @@ import kotlinx.coroutines.delay
 @Composable
 fun cellAgeSeconds(cell: CellEntry?): Long? {
     val timestamp = cell?.timestampNanos
-    val now by produceState(SystemClock.elapsedRealtimeNanos()) {
-        while (true) {
-            value = SystemClock.elapsedRealtimeNanos()
-            delay(1_000)
-        }
-    }
+    val now by tickingState { SystemClock.elapsedRealtimeNanos() }
     // A new modem sample can arrive between timer ticks; compare against the clock now,
     // rather than briefly treating that sample as having a future timestamp.
     val current = maxOf(now, SystemClock.elapsedRealtimeNanos())
