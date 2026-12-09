@@ -703,4 +703,14 @@
         <item>NW</item>
     </string-array>
     <string name="home_cards_always">Always</string>
+    <string name="idle_mode">While idle</string>
+    <string name="idle_mode_summary">Recording while the phone lies still with the screen off (Doze).</string>
+    <string name="idle_mode_pause">Pause</string>
+    <string name="idle_mode_sparse">Every 10 min</string>
+    <string name="idle_mode_keep">Keep on</string>
+    <string name="idle_mode_p1">Left still with the screen off, Android puts the phone into Doze and stops the CPU, so recording stops too. Pause leaves it so: no battery cost, and the chart shows the time as unrecorded.</string>
+    <string name="idle_mode_p2">Every 10 min wakes the phone briefly about every ten minutes to take a few readings. Keep on holds the phone awake and records every second; it needs CellScope exempt from battery optimisation and costs noticeably more battery overnight.</string>
+    <string name="idle_mode_keep_needs_exemption">Doze ignores CellScope until it is exempt from battery optimisation.</string>
+    <string name="idle_mode_exempt_button">Exempt from battery optimisation</string>
+    <string name="chart_gap">Not recorded</string>
 </resources>

@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Bedtime
 import androidx.compose.material.icons.outlined.CalendarToday
 import androidx.compose.material.icons.outlined.CropFree
 import androidx.compose.material.icons.outlined.DataUsage
@@ -36,6 +37,7 @@ import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -44,12 +46,14 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.core.app.NotificationManagerCompat
+import androidx.core.net.toUri
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.satotek.cellscope.GpsMode
 import dev.satotek.cellscope.MainViewModel
 import dev.satotek.cellscope.R
 import dev.satotek.cellscope.data.storage.RetentionPolicy
+import dev.satotek.cellscope.monitor.IdleMode
 import dev.satotek.cellscope.monitor.StatusBarMetric
 import dev.satotek.cellscope.monitor.StatusBarStyle
 import dev.satotek.cellscope.ui.components.ChoiceChips
@@ -60,6 +64,7 @@ import dev.satotek.cellscope.ui.components.SettingHeading
 import dev.satotek.cellscope.ui.components.SettingRow
 import dev.satotek.cellscope.ui.components.StartRecordingDialog
 import dev.satotek.cellscope.ui.components.SwitchRow
+import dev.satotek.cellscope.ui.components.UnderRow
 import dev.satotek.cellscope.ui.components.savedRangeMessage
 import dev.satotek.cellscope.ui.theme.Numeric
 import dev.satotek.cellscope.ui.theme.Palette
@@ -75,6 +80,7 @@ internal fun LazyListScope.recordSection(
 ) {
     item {
         val gpsMode by vm.gpsMode.collectAsStateWithLifecycle()
+        val idleMode by vm.idleMode.collectAsStateWithLifecycle()
         val snapshotIncludeLocation by vm.snapshotIncludeLocation.collectAsStateWithLifecycle()
         val snapshotSaveGallery by vm.snapshotSaveGallery.collectAsStateWithLifecycle()
         val snapshotIncludeDetails by vm.snapshotIncludeDetails.collectAsStateWithLifecycle()
@@ -200,6 +206,7 @@ internal fun LazyListScope.recordSection(
                 gpsMode,
                 { vm.setGpsMode(it) },
             )
+            IdleModeSetting(idleMode) { vm.setIdleMode(it) }
             GroupDivider()
             SettingHeading(stringResource(R.string.group_monitoring), Icons.Outlined.NotificationsActive)
             SwitchRow(
@@ -409,4 +416,51 @@ private fun formatStorageSize(bytes: Long): String {
 private fun formatSizeCap(bytes: Long): String {
     val mb = bytes / RetentionPolicy.BYTES_PER_MB
     return if (mb >= 1024L && mb % 1024L == 0L) "${mb / 1024L} GB" else "$mb MB"
+}
+
+/**
+ * What recording does while the phone lies still with the screen off. Keeping on needs the app out
+ * of battery optimisation, so that choice also offers the system's exemption request and re-checks it
+ * on return, since the user may decline there.
+ */
+// CellScope ships outside Play (root and priv-app builds); recording through Doze is the setting's
+// whole point, and the user picks it knowing the battery cost.
+@android.annotation.SuppressLint("BatteryLife")
+@Composable
+private fun IdleModeSetting(mode: String, onMode: (String) -> Unit) {
+    val context = LocalContext.current
+    val power = remember(context) { context.getSystemService(android.os.PowerManager::class.java) }
+    var exempt by remember { mutableStateOf(power.isIgnoringBatteryOptimizations(context.packageName)) }
+    LifecycleResumeEffect(Unit) {
+        exempt = power.isIgnoringBatteryOptimizations(context.packageName)
+        onPauseOrDispose { }
+    }
+    SettingRow(
+        stringResource(R.string.idle_mode),
+        Icons.Outlined.Bedtime,
+        subtitle = { Text(stringResource(R.string.idle_mode_summary)) },
+        trailing = { InfoButton(stringResource(R.string.idle_mode), stringResource(R.string.idle_mode_p1), stringResource(R.string.idle_mode_p2)) },
+    )
+    ChoiceChips(
+        listOf(
+            IdleMode.PAUSE to stringResource(R.string.idle_mode_pause),
+            IdleMode.SPARSE to stringResource(R.string.idle_mode_sparse),
+            IdleMode.KEEP to stringResource(R.string.idle_mode_keep),
+        ),
+        mode,
+        onMode,
+    )
+    if (mode == IdleMode.KEEP && !exempt) {
+        UnderRow {
+            Text(stringResource(R.string.idle_mode_keep_needs_exemption), style = MaterialTheme.typography.bodySmall, color = Palette.fair)
+            FilledTonalButton(
+                onClick = {
+                    // The direct request is allowed for this app's own package; fall back to the list if a ROM blocks it.
+                    val direct = Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, "package:${context.packageName}".toUri())
+                    runCatching { context.startActivity(direct) }
+                        .onFailure { val _ = runCatching { context.startActivity(Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS)) } }
+                },
+            ) { Text(stringResource(R.string.idle_mode_exempt_button)) }
+        }
+    }
 }

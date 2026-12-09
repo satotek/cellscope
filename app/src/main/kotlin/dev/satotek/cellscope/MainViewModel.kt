@@ -285,6 +285,14 @@ class MainViewModel(private val dependencies: AppDependencies) : ViewModel() {
         settings.navStyle.value = style
     }
 
+    val idleMode: StateFlow<String> = settings.idleMode.flow
+    fun setIdleMode(mode: String) {
+        settings.idleMode.value = mode
+    }
+
+    /** Asks the modem for fresh cell info; the sparse idle mode calls it when its alarm wakes the CPU. */
+    fun refreshTelephony() = engine.refreshTelephony()
+
     val navBallSide: StateFlow<String> = settings.navBallSide.flow
     fun setNavBallSide(side: String) {
         settings.navBallSide.value = side

@@ -172,6 +172,7 @@ class SettingsStore internal constructor(
 
     /** Which bottom corner the ball sits in: "end" (right in LTR) or "start", for the left hand. */
     val navBallSide = stringPref("nav_ball_side", "end")
+    val idleMode = stringPref("idle_mode", "pause")
 
     val signalHintSeen = boolPref("signal_hint_seen", false)
 

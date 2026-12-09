@@ -58,6 +58,7 @@ class MonitorService : Service() {
     private lateinit var labels: MonitorLabels
 
     private var hudOverlay: HudOverlay? = null
+    private var idleKeeper: IdleKeeper? = null
     private var currentFgsTypes = 0
     private var locationTypeRejected = false
     private var activeSessionTag: String? = null
@@ -118,6 +119,10 @@ class MonitorService : Service() {
             return
         }
         vm.ensureSampling()
+
+        val keeper = IdleKeeper(this) { vm.refreshTelephony() }
+        idleKeeper = keeper
+        serviceScope.launch { vm.idleMode.collect { keeper.apply(it) } }
 
         serviceScope.launch {
             combine(
@@ -186,6 +191,8 @@ class MonitorService : Service() {
     }
 
     override fun onDestroy() {
+        idleKeeper?.stop()
+        idleKeeper = null
         vm.flushStorage()
         running = false
         overlayRunning = false

@@ -665,4 +665,14 @@
         <item>北西</item>
     </string-array>
     <string name="home_cards_always">常に表示</string>
+    <string name="idle_mode">放置中の記録</string>
+    <string name="idle_mode_summary">画面を消して置いている間（Doze 中）の記録のしかたです。</string>
+    <string name="idle_mode_pause">止める</string>
+    <string name="idle_mode_sparse">10分ごと</string>
+    <string name="idle_mode_keep">続ける</string>
+    <string name="idle_mode_p1">画面を消して動かさずに置いておくと、Android は Doze に入って CPU を止めるので、記録も止まります。「止める」はそのままにします。電池は減らず、グラフではその時間を「記録なし」と表示します。</string>
+    <string name="idle_mode_p2">「10分ごと」は、約10分おきに少しだけ端末を起こして数回測ります。「続ける」は端末を起こしたままにして1秒ごとに記録します。CellScope を電池の最適化の対象から外す必要があり、夜間の電池消費ははっきり増えます。</string>
+    <string name="idle_mode_keep_needs_exemption">電池の最適化の対象から外すまで、Doze 中は記録できません。</string>
+    <string name="idle_mode_exempt_button">最適化の対象から外す</string>
+    <string name="chart_gap">記録なし</string>
 </resources>

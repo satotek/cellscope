@@ -23,11 +23,13 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.drawText
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import dev.satotek.cellscope.R
 import dev.satotek.cellscope.data.model.CellEvent
 import dev.satotek.cellscope.data.model.CellEventKind
 import dev.satotek.cellscope.data.model.SignalSample
@@ -39,6 +41,12 @@ import kotlinx.coroutines.launch
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
+
+/**
+ * Samples further apart than this are separate stretches of recording, not one line: the time
+ * between is unrecorded (Doze, the service stopped), and drawing across it would invent readings.
+ */
+internal const val CHART_GAP_MS = 60_000L
 
 data class Series(val label: String, val color: Color, val pick: (SignalSample) -> Int?)
 
@@ -84,6 +92,8 @@ fun SignalChart(
     val timeFmtSec = SimpleDateFormat("HH:mm:ss", Locale.US)
 
     val cursorColor = Palette.accent
+    val gapLabel = stringResource(R.string.chart_gap)
+    val gapFill = Palette.outline.copy(alpha = 0.35f)
     val selectSample = rememberUpdatedState(onTapSample)
     val scrubbing = rememberUpdatedState(onScrubbing)
     val haptic = LocalHapticFeedback.current
@@ -215,6 +225,16 @@ fun SignalChart(
         }
         // series
         val visible = samples.filter { it.t >= t0 && it.t <= t1 }
+        // Unrecorded stretches get a band of their own, so a flat line across them is not read as data.
+        visible.zipWithNext().filter { (a, b) -> b.t - a.t > CHART_GAP_MS }.forEach { (a, b) ->
+            val left = x(a.t)
+            val right = x(b.t)
+            drawRect(gapFill, Offset(left, plot.top), Size(right - left, plot.height))
+            val txt = tm.measure(gapLabel, axisStyle)
+            if (txt.size.width + 4.dp.toPx() < right - left) {
+                drawText(txt, topLeft = Offset((left + right - txt.size.width) / 2, plot.center.y - txt.size.height / 2))
+            }
+        }
         series.forEachIndexed { idx, s ->
             // Passive (standby-SIM) stretches go to a second, dashed path: same colour, visibly coarser data.
             val path = Path()
@@ -226,9 +246,21 @@ fun SignalChart(
             var last: Int? = null
             var prev: Offset? = null
             var prevPassive = false
+            var prevT = Long.MIN_VALUE
             var open: Path? = null
             visible.forEach { smp ->
                 val v = s.pick(smp)
+                val afterGap = prevT != Long.MIN_VALUE && smp.t - prevT > CHART_GAP_MS
+                prevT = smp.t
+                if (afterGap && pen && idx == 0) {
+                    // Drop the fill to the axis at the last reading so the gap band stays clear.
+                    fill.lineTo(lastX, plot.bottom)
+                }
+                if (afterGap) {
+                    pen = false
+                    prev = null
+                    open = null
+                }
                 if (v == null) {
                     pen = false
                     prev = null
@@ -240,6 +272,8 @@ fun SignalChart(
                     if (idx == 0 && fill.isEmpty) {
                         fill.moveTo(p.x, plot.bottom)
                         firstX = p.x
+                    } else if (idx == 0 && afterGap) {
+                        fill.lineTo(p.x, plot.bottom)
                     }
                     if (idx == 0) fill.lineTo(p.x, p.y)
                     pen = true
