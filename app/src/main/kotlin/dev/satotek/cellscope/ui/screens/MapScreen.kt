@@ -1,5 +1,8 @@
 package dev.satotek.cellscope.ui.screens
 
+import android.location.LocationManager
+import android.content.Context
+import android.annotation.SuppressLint
 import android.widget.Toast
 import androidx.annotation.StringRes
 import androidx.compose.foundation.clickable
@@ -121,6 +124,8 @@ fun MapScreen(vm: MainViewModel, s: Snapshot) {
     var overlayHeight by remember { mutableStateOf(0.dp) }
     val density = LocalDensity.current
     val context = LocalContext.current
+    // The platform's last fix from any app; read once, since it only sets where an empty map opens.
+    val lastKnown = remember { lastKnownLocation(context) }
     val resources = LocalResources.current
     val scope = rememberCoroutineScope()
     val mapController = remember { TrackMapController() }
@@ -327,6 +332,7 @@ fun MapScreen(vm: MainViewModel, s: Snapshot) {
             panWithOneFinger = true,
             topInset = overlayHeight,
             startFollowing = startFollowing,
+            fallbackCenter = s.location ?: lastKnown,
             metric = metric,
             showEvents = showEvents,
             liveSpeedMps = if (isLiveRange) s.locationSpeedMps else null,
@@ -879,4 +885,15 @@ private fun HeaderCard(s: Snapshot, placeName: String?, servingSiteDistanceM: Do
             overflow = TextOverflow.Ellipsis,
         )
     }
+}
+
+@SuppressLint("MissingPermission")
+private fun lastKnownLocation(context: Context): Pair<Double, Double>? {
+    val lm = context.getSystemService(LocationManager::class.java) ?: return null
+    return runCatching {
+        lm.getProviders(true)
+            .mapNotNull { lm.getLastKnownLocation(it) }
+            .maxByOrNull { it.time }
+            ?.let { it.latitude to it.longitude }
+    }.getOrNull()
 }

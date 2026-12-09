@@ -124,6 +124,8 @@ private const val IMG_HEADING_ARROW = "cellscope-heading-arrow"
 
 private const val MAX_FIT_ZOOM = 17.5
 private const val DEFAULT_POINT_ZOOM = 16.0
+/** City scale: a last-known fix may be hours old, so street level would overstate it. */
+private const val FALLBACK_ZOOM = 12.0
 private const val MIN_BOUNDS_SPAN_DEG = 1e-5
 
 private enum class CameraMode { FIT, FOLLOW, FREE }
@@ -170,6 +172,8 @@ fun TrackMap(
     accuracy: Triple<Double, Double, Float>? = null,
     /** Open centred on the newest point instead of the whole track: right for "where am I now" screens. */
     startFollowing: Boolean = false,
+    /** Where to open while the track is still empty, so a first visit is not a world map. */
+    fallbackCenter: Pair<Double, Double>? = null,
     /** Extra map actions appended under the camera buttons, so a screen's buttons share their column. */
     actions: (@Composable ColumnScope.() -> Unit)? = null,
     /** Metric used to colour track segments; defaults to serving RSRP. */
@@ -518,9 +522,15 @@ fun TrackMap(
     }
 
     // Position the camera once the map has a real viewport size, and keep fitting or following until user gesture.
-    LaunchedEffect(mapRef, points, cameraMode, resetKey, viewSize, topInset) {
+    LaunchedEffect(mapRef, points, cameraMode, resetKey, viewSize, topInset, fallbackCenter) {
         val map = mapRef ?: return@LaunchedEffect
-        if (viewSize.width <= 0 || viewSize.height <= 0 || points.isEmpty()) return@LaunchedEffect
+        if (viewSize.width <= 0 || viewSize.height <= 0) return@LaunchedEffect
+        if (points.isEmpty()) {
+            if (cameraMode != CameraMode.FREE) fallbackCenter?.let { (lat, lon) ->
+                map.moveCamera(CameraUpdateFactory.newLatLngZoom(LatLng(lat, lon), FALLBACK_ZOOM))
+            }
+            return@LaunchedEffect
+        }
         // Centre and fit within the part of the map not covered by the caller's overlay.
         map.moveCamera(CameraUpdateFactory.paddingTo(0.0, (topInset.value * density).toDouble(), 0.0, 0.0))
         when (cameraMode) {
