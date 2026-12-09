@@ -11,13 +11,7 @@ import dev.satotek.cellscope.data.storage.SampleRecord
  * Live additions appear immediately and are queued for batched DB writes; on startup the cache is
  * hydrated from the DB so charts, stats, tracks, and HUDs survive process death.
  */
-object HistoryStore {
-    /** Kept by time, not count, so the longest chart range stays full at any poll interval. */
-    const val RETENTION_MS = 60 * 60_000L
-    // Backstop if timestamps stop advancing; the fastest poll (500 ms) needs 7200 for an hour.
-    private const val MAX = 10_000
-    private const val MAX_EVENTS = 200
-
+class HistoryStore {
     private class BufferedSample(val record: SampleRecord, var persisted: Boolean)
     private class BufferedEvent(val event: EventRecord, var persisted: Boolean)
 
@@ -36,18 +30,6 @@ object HistoryStore {
     /** Connects the live cache to a batched DB sink (or null to detach in tests). */
     @Synchronized fun attach(sink: ((SampleRecord, EventRecord?) -> Boolean)?) {
         writeSink = sink
-    }
-
-    /** PCI / band / RAT change between two consecutive samples. Pure; used by live add and log replay. */
-    fun eventOrNull(prev: SignalSample, next: SignalSample): CellEvent? {
-        if (prev.pci != null && next.pci != null && (prev.pci != next.pci || prev.band != next.band || prev.rat != next.rat)) {
-            return CellEvent(next.t, prev, next)
-        }
-        return null
-    }
-
-    fun eventsFrom(samples: List<SignalSample>): List<CellEvent> = buildList {
-        samples.zipWithNext { a, b -> eventOrNull(a, b)?.let { add(it) } }
     }
 
     /** Adds a lightweight [SignalSample] (used by tests and callers without full serving metadata). */
@@ -181,4 +163,24 @@ object HistoryStore {
     /** Drops the in-memory cache of SIMs that are no longer active. */
     @Synchronized fun retain(subIds: Set<Int>) { buffers.keys.retainAll(subIds) }
     @Synchronized fun clear() { buffers.clear() }
+
+    companion object {
+        /** Kept by time, not count, so the longest chart range stays full at any poll interval. */
+        const val RETENTION_MS = 60 * 60_000L
+        // Backstop if timestamps stop advancing; the fastest poll (500 ms) needs 7200 for an hour.
+        private const val MAX = 10_000
+        private const val MAX_EVENTS = 200
+
+        /** PCI / band / RAT change between two consecutive samples. Pure; used by live add and log replay. */
+        fun eventOrNull(prev: SignalSample, next: SignalSample): CellEvent? {
+            if (prev.pci != null && next.pci != null && (prev.pci != next.pci || prev.band != next.band || prev.rat != next.rat)) {
+                return CellEvent(next.t, prev, next)
+            }
+            return null
+        }
+
+        fun eventsFrom(samples: List<SignalSample>): List<CellEvent> = buildList {
+            samples.zipWithNext { a, b -> eventOrNull(a, b)?.let { add(it) } }
+        }
+    }
 }

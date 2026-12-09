@@ -6,7 +6,6 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import android.net.TrafficStats
 import android.graphics.Bitmap
-import dev.satotek.cellscope.data.HistoryStore
 import dev.satotek.cellscope.data.Pinger
 import dev.satotek.cellscope.data.map.TrackMetric
 import dev.satotek.cellscope.data.backup.BackupArchive
@@ -37,7 +36,6 @@ import dev.satotek.cellscope.data.root.RootProbe
 import dev.satotek.cellscope.data.root.RootShell
 import dev.satotek.cellscope.data.speed.SpeedTestController
 import dev.satotek.cellscope.data.speed.SpeedResult
-import dev.satotek.cellscope.data.telephony.CellMapper
 import dev.satotek.cellscope.data.telephony.RatLock
 import dev.satotek.cellscope.data.telephony.SimInfo
 import dev.satotek.cellscope.monitor.StatusBarMetric
@@ -70,6 +68,7 @@ class MainViewModel(private val dependencies: AppDependencies) : ViewModel() {
     private var repo = dependencies.telephony(_selectedSub.value)
     private val repoJobs = ArrayList<Job>()
     private val storage = dependencies.storage
+    private val history = dependencies.history
     val storageLastWriteMs: StateFlow<Long> = storage.lastWriteMs
     val sessions: StateFlow<List<SessionRecord>> = storage.sessions
     val activeSession: StateFlow<SessionRecord?> = storage.activeSession
@@ -509,7 +508,7 @@ class MainViewModel(private val dependencies: AppDependencies) : ViewModel() {
     val gnbBits: StateFlow<Int> = _gnbBits
     fun setGnbBits(bits: Int) {
         val b = bits.coerceIn(22, 32)
-        _gnbBits.value = b; CellMapper.gnbBits = b; settings.gnbBits = b
+        _gnbBits.value = b; settings.gnbBits = b
         viewModelScope.launch { repo.refresh() }
     }
 
@@ -571,12 +570,11 @@ class MainViewModel(private val dependencies: AppDependencies) : ViewModel() {
     }
 
     init {
-        CellMapper.gnbBits = _gnbBits.value
-        HistoryStore.attach(storage::enqueue)
+        history.attach(storage::enqueue)
         storage.start {
-            HistoryStore.hydrate(storage)
+            history.hydrate(storage)
             val sub = _selectedSub.value
-            _state.update { it.copy(history = HistoryStore.samples(sub), events = HistoryStore.events(sub)) }
+            _state.update { it.copy(history = history.samples(sub), events = history.events(sub)) }
             dependencies.migrator.migrate()
             dependencies.structuredMigrator.migrate()
             speed.reloadAsync()
@@ -608,7 +606,7 @@ class MainViewModel(private val dependencies: AppDependencies) : ViewModel() {
     private fun onSims(list: List<SimInfo>) {
         if (repo.hasPermissions()) summaryMonitor.sync(list)
         // An empty list is also what arrives before permissions; keep history until a real list says otherwise.
-        if (list.isNotEmpty()) HistoryStore.retain(list.map { it.subId }.toSet())
+        if (list.isNotEmpty()) history.retain(list.map { it.subId }.toSet())
         val selected = _selectedSub.value
         // Switching the data SIM in Settings does not restart this process, so an app the user has
         // not steered would otherwise keep watching the SIM that was default when it launched.
@@ -645,8 +643,8 @@ class MainViewModel(private val dependencies: AppDependencies) : ViewModel() {
             it.copy(
                 cells = emptyList(),
                 network = NetworkState(),
-                history = HistoryStore.samples(subId),
-                events = HistoryStore.events(subId),
+                history = history.samples(subId),
+                events = history.events(subId),
                 sim = sim,
                 root = it.root.copy(physicalChannels = emptyList(), physicalChannelsRaw = "", physicalChannelsSource = "", physicalChannelsReadAt = 0L, dataCalls = emptyList()),
             )
@@ -761,7 +759,7 @@ class MainViewModel(private val dependencies: AppDependencies) : ViewModel() {
         )
         val sub = repo.subId
         val record = SampleRecord.fromSnapshot(s, sample, subId = sub, slot = s.sim?.slotIndex, simLabel = s.sim?.label)
-        HistoryStore.addRecord(sub, record, sample)
+        history.addRecord(sub, record, sample)
         // Standby SIMs get a signal-only sample so switching to one shows its recent past.
         // Throughput and ping are device-wide, so they are copied rather than left as gaps.
         s.sims.filter { it.subId != sub }.forEach { sim ->
@@ -779,9 +777,9 @@ class MainViewModel(private val dependencies: AppDependencies) : ViewModel() {
                 simLabel = sim.label,
                 accM = s.locationAccuracyM,
             )
-            HistoryStore.addRecord(sim.subId, passiveRecord, passiveSample)
+            history.addRecord(sim.subId, passiveRecord, passiveSample)
         }
-        _state.update { it.copy(history = HistoryStore.samples(sub), events = HistoryStore.events(sub), lastUpdate = now, updateCount = it.updateCount + 1).withNrConnection() }
+        _state.update { it.copy(history = history.samples(sub), events = history.events(sub), lastUpdate = now, updateCount = it.updateCount + 1).withNrConnection() }
         visitSamples.trySend(_state.value)
     }
 
@@ -798,7 +796,7 @@ class MainViewModel(private val dependencies: AppDependencies) : ViewModel() {
     fun flushStorage() = storage.flush()
 
     fun clearHistory() {
-        HistoryStore.clear()
+        history.clear()
         _state.update { it.copy(history = emptyList(), events = emptyList()) }
         viewModelScope.launch { storage.clearUnprotectedHistory() }
     }
@@ -912,7 +910,7 @@ class MainViewModel(private val dependencies: AppDependencies) : ViewModel() {
         // Open the write gate before draining in-memory history so subsequent ticks queue directly.
         storage.setRecordingPending(true)
         val (backfillSamples, backfillEvents) = if (startAt < now) {
-            HistoryStore.takeUnpersistedInRange(startAt, now)
+            history.takeUnpersistedInRange(startAt, now)
         } else {
             emptyList<SampleRecord>() to emptyList()
         }
@@ -950,7 +948,7 @@ class MainViewModel(private val dependencies: AppDependencies) : ViewModel() {
     /** Saves everything from [startAt] up to now as a `saved` session. */
     suspend fun saveFrom(startAt: Long): SessionRecord {
         val now = System.currentTimeMillis()
-        val (backfillSamples, backfillEvents) = HistoryStore.takeUnpersistedInRange(startAt, now)
+        val (backfillSamples, backfillEvents) = history.takeUnpersistedInRange(startAt, now)
         return storage.saveRange(
             startT = startAt,
             nowMs = now,
@@ -971,7 +969,7 @@ class MainViewModel(private val dependencies: AppDependencies) : ViewModel() {
         val samples = if (_alwaysRecord.value) {
             storage.loadRangeSamples(startAt, now, sub)
         } else {
-            HistoryStore.samples(sub).filter { it.t >= startAt }
+            history.samples(sub).filter { it.t >= startAt }
         }
         // Start at the first measurement, not the requested time: "today" on a phone that only began
         // measuring an hour ago would otherwise plot and save 22 empty hours.
@@ -1031,9 +1029,9 @@ class MainViewModel(private val dependencies: AppDependencies) : ViewModel() {
         viewModelScope.launch {
             storage.refreshSessions()
             storage.refreshStorageUsage()
-            HistoryStore.hydrate(storage)
+            history.hydrate(storage)
             val sub = _selectedSub.value
-            _state.update { it.copy(history = HistoryStore.samples(sub), events = HistoryStore.events(sub)) }
+            _state.update { it.copy(history = history.samples(sub), events = history.events(sub)) }
         }
     }
 

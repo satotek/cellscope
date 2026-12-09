@@ -3,6 +3,7 @@ package dev.satotek.cellscope
 import android.app.UiModeManager
 import android.content.Context
 import dev.satotek.cellscope.data.DeviceRepository
+import dev.satotek.cellscope.data.HistoryStore
 import dev.satotek.cellscope.data.backup.BackupArchive
 import dev.satotek.cellscope.data.backup.MeasurementBackupMode
 import dev.satotek.cellscope.data.snapshot.SnapshotWriter
@@ -17,6 +18,7 @@ import dev.satotek.cellscope.data.storage.RetentionPolicy
 import dev.satotek.cellscope.data.storage.SettingsSpeedPrefsSource
 import dev.satotek.cellscope.data.storage.StructuredDataMigrator
 import java.io.File
+import dev.satotek.cellscope.data.telephony.CellMapper
 import dev.satotek.cellscope.data.telephony.SimRepository
 import dev.satotek.cellscope.data.telephony.SimSummaryMonitor
 import dev.satotek.cellscope.data.telephony.TelephonyRepository
@@ -55,8 +57,10 @@ class AppDependencies(context: Context) {
         speedPrefs = SettingsSpeedPrefsSource(settings),
         stateStore = PrefsMigrationStateStore(app, StructuredDataMigrator.STATE_PREFS_NAME),
     )
+    val history = HistoryStore()
+    val cellMapper = CellMapper { settings.gnbBits }
     val visits = VisitedCellsStore(database)
-    fun telephony(subId: Int) = TelephonyRepository(app, subId)
+    fun telephony(subId: Int) = TelephonyRepository(app, subId, cellMapper)
 
     val location = LocationRepository(app)
     val places = PlaceNameResolver(app)

@@ -36,6 +36,7 @@ import java.util.concurrent.Executor
 class TelephonyRepository(
     private val context: Context,
     val subId: Int = SubscriptionManager.INVALID_SUBSCRIPTION_ID,
+    private val cellMapper: CellMapper = CellMapper(),
 ) {
 
     private val tm: TelephonyManager = run {
@@ -119,7 +120,7 @@ class TelephonyRepository(
     }
 
     private fun publishCells(list: List<CellInfo>) {
-        val mapped = list.mapNotNull { CellMapper.map(it) }
+        val mapped = list.mapNotNull { cellMapper.map(it) }
             .sortedWith(compareByDescending<CellEntry> { it.isPrimary }
                 .thenByDescending { it.registered }
                 .thenByDescending { it.isSecondary }
