@@ -170,6 +170,14 @@ class MeasurementRepository(
         }
     }
 
+    /** Flushes first so a fix taken seconds ago is not missed. */
+    suspend fun latestFix(): LastFix? = withContext(ioDispatcher) {
+        dbMutex.withLock {
+            flushLocked()
+            db.latestFix()
+        }
+    }
+
     /** Loads the recent window of samples (grouped by subscription) for hydrating [HistoryStore]. */
     suspend fun loadRecentSamples(windowMs: Long): Map<Int, List<SampleRecord>> = withContext(ioDispatcher) {
         dbMutex.withLock {

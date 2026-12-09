@@ -514,6 +514,16 @@ class CellScopeDatabase(context: Context, name: String = DB_NAME) :
         return out
     }
 
+    override fun latestFix(): LastFix? {
+        // Walks idx_samples_t backwards; fixes are on nearly every sample, so this stops at once.
+        readableDatabase.rawQuery(
+            "SELECT t, lat, lon FROM samples WHERE lat IS NOT NULL AND lon IS NOT NULL ORDER BY t DESC LIMIT 1",
+            null,
+        ).use { c ->
+            return if (c.moveToFirst()) LastFix(c.getLong(0), c.getDouble(1), c.getDouble(2)) else null
+        }
+    }
+
     override fun getSession(id: Long): SessionRecord? {
         readableDatabase.rawQuery(
             """

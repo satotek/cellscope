@@ -46,6 +46,9 @@ interface MeasurementDb {
     /** Lists all sessions ordered newest-first (`start_t DESC, id DESC`), with sample counts. */
     fun listSessions(): List<SessionRecord>
 
+    /** The newest sample that carried a GPS fix, from any SIM; null when none ever did. */
+    fun latestFix(): LastFix?
+
     /** Returns a single session by [id] with its sample count, or null if absent. */
     fun getSession(id: Long): SessionRecord?
 

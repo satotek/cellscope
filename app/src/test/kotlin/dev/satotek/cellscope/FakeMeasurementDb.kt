@@ -2,6 +2,7 @@ package dev.satotek.cellscope
 
 import dev.satotek.cellscope.data.speed.SpeedResult
 import dev.satotek.cellscope.data.storage.EventRecord
+import dev.satotek.cellscope.data.storage.LastFix
 import dev.satotek.cellscope.data.storage.MeasurementDb
 import dev.satotek.cellscope.data.storage.RetentionPolicy
 import dev.satotek.cellscope.data.storage.SampleRecord
@@ -107,6 +108,8 @@ class FakeMeasurementDb(
     override fun listSessions(): List<SessionRecord> = sessions
         .map { withCount(it) }
         .sortedWith(compareByDescending<SessionRecord> { it.startT }.thenByDescending { it.id })
+
+    override fun latestFix(): LastFix? = samples.filter { it.lat != null && it.lon != null }.maxByOrNull { it.t }?.let { LastFix(it.t, it.lat!!, it.lon!!) }
 
     override fun getSession(id: Long): SessionRecord? =
         sessions.firstOrNull { it.id == id }?.let(::withCount)

@@ -50,6 +50,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -69,6 +70,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.LifecycleStartEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.satotek.cellscope.MainViewModel
 import dev.satotek.cellscope.R
@@ -83,6 +85,7 @@ import dev.satotek.cellscope.data.map.TrackMetricPalette
 import dev.satotek.cellscope.data.model.HistoryWindow
 import dev.satotek.cellscope.data.model.Snapshot
 import dev.satotek.cellscope.data.replay.Track
+import dev.satotek.cellscope.data.storage.LastFix
 import dev.satotek.cellscope.data.storage.SessionKind
 import dev.satotek.cellscope.data.storage.SessionRecord
 import dev.satotek.cellscope.data.storage.TrackRangeResult
@@ -97,6 +100,7 @@ import dev.satotek.cellscope.ui.components.TrackMapController
 import dev.satotek.cellscope.ui.components.durationText
 import dev.satotek.cellscope.ui.components.noServiceLabel
 import dev.satotek.cellscope.ui.components.shareFiles
+import dev.satotek.cellscope.ui.components.tickingState
 import dev.satotek.cellscope.ui.signal.SampleSheet
 import dev.satotek.cellscope.ui.theme.LocalSignalThresholds
 import dev.satotek.cellscope.ui.theme.Mono
@@ -242,8 +246,20 @@ fun MapScreen(vm: MainViewModel, s: Snapshot, history: HistoryWindow = HistoryWi
     val rawSites by vm.visitedSites.collectAsStateWithLifecycle()
     val gnbBits by vm.gnbBits.collectAsStateWithLifecycle()
     val placeName by vm.placeName.collectAsStateWithLifecycle()
+    // Stopping on ON_STOP as well as on leaving the tab: a backgrounded map is not being looked at.
+    LifecycleStartEffect(vm) {
+        vm.setMapVisible(true)
+        onStopOrDispose { vm.setMapVisible(false) }
+    }
+    // Android forgets its last GPS fix on reboot, and indoors none may come for a while; the
+    // newest fix recorded with a sample still says where the phone last was, and when.
+    val lastFix by produceState<LastFix?>(null, s.location == null) {
+        value = if (s.location == null) vm.latestFix() else null
+    }
     // Only while this screen is composed, so the geocoder is never asked in the background.
-    LaunchedEffect(s.location) { s.location?.let { (lat, lon) -> vm.resolvePlace(lat, lon) } }
+    LaunchedEffect(s.location, lastFix) {
+        (s.location ?: lastFix?.let { it.lat to it.lon })?.let { (lat, lon) -> vm.resolvePlace(lat, lon) }
+    }
     val estimated = remember(visited, rawSites, gnbBits) {
         SiteSummaries.build(visited, rawSites, gnbBits).filter { it.estimate != null }
     }
@@ -392,7 +408,7 @@ fun MapScreen(vm: MainViewModel, s: Snapshot, history: HistoryWindow = HistoryWi
                 .padding(12.dp)
                 .onSizeChanged { overlayHeight = with(density) { it.height.toDp() } },
         ) {
-            HeaderCard(s, placeName, servingSiteDistanceM)
+            HeaderCard(s, placeName, servingSiteDistanceM, lastFix)
             Spacer(Modifier.height(8.dp))
             // The period chips get the full width; the map's own actions live in the right-hand stack.
             Row(
@@ -835,11 +851,28 @@ private fun MapSessionPickerSheet(
 }
 
 @Composable
-private fun HeaderCard(s: Snapshot, placeName: String?, servingSiteDistanceM: Double?) {
+private fun HeaderCard(s: Snapshot, placeName: String?, servingSiteDistanceM: Double?, lastFix: LastFix?) {
     val c = s.serving
+    val cellLine = listOfNotNull(
+        s.network.operatorName.takeIf { it != "—" },
+        c?.let { it.rat.name.replace("NR", "5G NR") },
+        c?.bandLabel?.takeIf { it != "—" },
+        c?.pci?.let { "PCI $it" },
+    ).joinToString(" · ")
+    val noServiceDetail = s.network.noService?.takeIf { c == null }?.let { noServiceLabel(it, compact = false) }
+    val detail = noServiceDetail ?: cellLine.ifEmpty { null }
+    // Without a fix or a place name the left of the card was blank beside the reading; the cell
+    // line moves up into that space instead of sitting alone underneath.
+    val stale = lastFix?.takeIf { s.location == null }
+    val detailOnTop = placeName == null && s.location == null && stale == null
     Panel(padding = 14.dp) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
+                if (detailOnTop) {
+                    detail?.let {
+                        Text(it, style = MaterialTheme.typography.titleSmall, color = Palette.text, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                    }
+                }
                 placeName?.let {
                     Text(
                         it,
@@ -858,6 +891,15 @@ private fun HeaderCard(s: Snapshot, placeName: String?, servingSiteDistanceM: Do
                         fontFamily = Mono,
                         style = MaterialTheme.typography.bodySmall,
                         color = Palette.textDim,
+                    )
+                }
+                stale?.let { fix ->
+                    // The age is what keeps an old position from reading as the current one.
+                    val age by tickingState(fix.t, nextDelayMs = { 60_000L }) { System.currentTimeMillis() - fix.t }
+                    Text(
+                        stringResource(R.string.map_last_fix, durationText(age)),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = Palette.fair,
                     )
                 }
             }
@@ -908,14 +950,7 @@ private fun HeaderCard(s: Snapshot, placeName: String?, servingSiteDistanceM: Do
                 }
             }
         }
-        val cellLine = listOfNotNull(
-            s.network.operatorName.takeIf { it != "—" },
-            c?.let { it.rat.name.replace("NR", "5G NR") },
-            c?.bandLabel?.takeIf { it != "—" },
-            c?.pci?.let { "PCI $it" },
-        ).joinToString(" · ")
-        val noServiceDetail = s.network.noService?.takeIf { c == null }?.let { noServiceLabel(it, compact = false) }
-        (noServiceDetail ?: cellLine.ifEmpty { null })?.let { line ->
+        detail?.takeUnless { detailOnTop }?.let { line ->
             Spacer(Modifier.height(8.dp))
             Text(
                 line,

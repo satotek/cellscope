@@ -322,3 +322,6 @@ internal fun escapeJson(s: String): String = buildString(s.length) {
 
 internal fun parseRat(name: String?): Rat =
     if (name == null) Rat.UNKNOWN else Rat.entries.firstOrNull { it.name == name } ?: Rat.UNKNOWN
+
+/** Where and when GPS last fixed, as recorded with a sample. */
+data class LastFix(val t: Long, val lat: Double, val lon: Double)

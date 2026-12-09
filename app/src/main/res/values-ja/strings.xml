@@ -626,4 +626,5 @@
     <string name="duration_hm">%1$d時間%2$02d分</string>
     <string name="duration_ms">%1$d分%2$02d秒</string>
     <string name="duration_s">%1$d秒</string>
+    <string name="map_last_fix">最後の測位 · %1$s前</string>
 </resources>

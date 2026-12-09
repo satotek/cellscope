@@ -15,6 +15,7 @@ import dev.satotek.cellscope.data.root.RootShell
 import dev.satotek.cellscope.data.speed.SpeedResult
 import dev.satotek.cellscope.data.speed.SpeedTestController
 import dev.satotek.cellscope.data.storage.ExportFormat
+import dev.satotek.cellscope.data.storage.LastFix
 import dev.satotek.cellscope.data.storage.RangePreview
 import dev.satotek.cellscope.data.storage.RetentionPolicy
 import dev.satotek.cellscope.data.storage.SampleRecord
@@ -344,6 +345,8 @@ class MainViewModel(private val dependencies: AppDependencies) : ViewModel() {
     }
 
     fun setMapVisible(visible: Boolean) = engine.setMapVisible(visible)
+
+    suspend fun latestFix(): LastFix? = dependencies.storage.latestFix()
 
     val signalHintSeen: StateFlow<Boolean> = settings.signalHintSeen.flow
     fun markSignalHintSeen() {
