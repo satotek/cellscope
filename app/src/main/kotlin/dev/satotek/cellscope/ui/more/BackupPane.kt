@@ -69,13 +69,19 @@ internal fun BackupPane(vm: MainViewModel?) {
     fun fail(t: Throwable) = resources.getString(R.string.backup_failed, t.message ?: t.javaClass.simpleName)
 
     fun formatCounts(baseRes: Int, c: BackupArchive.Counts, includeSkipped: Boolean): String = buildString {
-        append(resources.getString(baseRes, c.sessions, c.snapshots))
-        if (c.samples > 0) append(resources.getString(R.string.backup_non_session_samples, c.samples))
-        append(resources.getString(R.string.backup_visits, c.visits))
-        if (c.speedTests > 0) append(resources.getString(R.string.backup_speed_tests, c.speedTests))
+        append(
+            resources.getString(
+                baseRes,
+                resources.getQuantityString(R.plurals.backup_sessions, c.sessions, c.sessions),
+                resources.getQuantityString(R.plurals.backup_snapshots, c.snapshots, c.snapshots),
+            ),
+        )
+        if (c.samples > 0) append(resources.getQuantityString(R.plurals.backup_non_session_samples, c.samples, c.samples))
+        append(resources.getQuantityString(R.plurals.backup_visits, c.visits, c.visits))
+        if (c.speedTests > 0) append(resources.getQuantityString(R.plurals.backup_speed_tests, c.speedTests, c.speedTests))
         if (includeSkipped && c.skipped > 0) {
             append(" · ")
-            append(resources.getString(R.string.backup_skipped, c.skipped))
+            append(resources.getQuantityString(R.plurals.backup_skipped, c.skipped, c.skipped))
         }
     }
 

@@ -40,6 +40,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import dev.satotek.cellscope.R
@@ -176,8 +177,12 @@ private fun RangeSummary(preview: RangePreview?) {
                     R.string.save_range_summary,
                     clockLabel(p.fromT),
                     clockLabel(p.toT),
-                    NumberFormat.getIntegerInstance().format(p.sampleCount),
-                    p.cellChanges,
+                    pluralStringResource(
+                        R.plurals.save_range_samples,
+                        p.sampleCount,
+                        NumberFormat.getIntegerInstance().format(p.sampleCount),
+                    ),
+                    pluralStringResource(R.plurals.save_range_cell_changes, p.cellChanges, p.cellChanges),
                 )
             }
         } ?: "…",
@@ -316,7 +321,13 @@ private fun clockLabel(t: Long): String {
 
 /** Toast/snackbar text after a save, naming the range instead of a minute count that "today" would make awkward. */
 fun savedRangeMessage(resources: Resources, saved: SessionRecord): String =
-    resources.getString(R.string.session_saved_range_toast, clockLabel(saved.startT), clockLabel(saved.endT ?: System.currentTimeMillis()), saved.sampleCount)
+    resources.getQuantityString(
+        R.plurals.session_saved_range_toast,
+        saved.sampleCount,
+        clockLabel(saved.startT),
+        clockLabel(saved.endT ?: System.currentTimeMillis()),
+        saved.sampleCount,
+    )
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable

@@ -688,7 +688,7 @@ private fun MapLayersSheet(
                     )
                     Text(
                         if (estimatedSiteCount > 0) {
-                            stringResource(R.string.map_layer_sites_summary, estimatedSiteCount)
+                            pluralStringResource(R.plurals.map_layer_sites_summary, estimatedSiteCount, estimatedSiteCount)
                         } else {
                             stringResource(R.string.map_layer_sites_empty)
                         },

@@ -210,7 +210,10 @@
     </plurals>
     <string name="replay_all">全体</string>
     <string name="replay_failed">失敗</string>
-    <string name="replay_meta">%1$d サンプル · %2$d セル変更 · %3$s–%4$s</string>
+    <string name="replay_meta">%1$s · %2$s · %3$s–%4$s</string>
+    <plurals name="replay_cell_changes">
+        <item quantity="other">%d セル変更</item>
+    </plurals>
     <string name="confirm_delete_snapshot_title">スナップショットを削除</string>
     <string name="share">共有</string>
     <string name="snapshot_take">スナップショット</string>
@@ -254,7 +257,6 @@
     <string name="undo">元に戻す</string>
     <string name="select_all">すべて選択</string>
     <plurals name="selected_count">
-        <item quantity="one">%d 件選択</item>
         <item quantity="other">%d 件選択</item>
     </plurals>
 
@@ -304,10 +306,20 @@
     <string name="backup_import">復元</string>
     <string name="backup_restore_settings">設定も復元する</string>
     <string name="backup_working">処理中…</string>
-    <string name="backup_exported">書き出しました: セッション %1$d · スナップショット %2$d</string>
-    <string name="backup_imported">復元しました: セッション %1$d · スナップショット %2$d</string>
-    <string name="backup_non_session_samples"> · セッション外 %1$d サンプル</string>
-    <string name="backup_skipped">%1$d 件は既にあるのでスキップ</string>
+    <string name="backup_exported">書き出しました: %1$s · %2$s</string>
+    <string name="backup_imported">復元しました: %1$s · %2$s</string>
+    <plurals name="backup_sessions">
+        <item quantity="other">セッション %d</item>
+    </plurals>
+    <plurals name="backup_snapshots">
+        <item quantity="other">スナップショット %d</item>
+    </plurals>
+    <plurals name="backup_non_session_samples">
+        <item quantity="other"> · セッション外 %1$d サンプル</item>
+    </plurals>
+    <plurals name="backup_skipped">
+        <item quantity="other">%1$d 件は既にあるのでスキップ</item>
+    </plurals>
     <string name="backup_failed">失敗: %1$s</string>
     <string name="sim_select">表示するSIM</string>
     <string name="home_trend_window">5分前</string>
@@ -355,7 +367,9 @@
     <string name="map_metric_throughput_hint">良好 ≥ 20 Mbps · 可 ≥ 5 Mbps · 不良 &lt; 5 Mbps</string>
     <string name="map_layers_section">レイヤー</string>
     <string name="map_layer_sites">推定基地局</string>
-    <string name="map_layer_sites_summary">推定済み %1$d 局のマーカーと誤差円を表示します。</string>
+    <plurals name="map_layer_sites_summary">
+        <item quantity="other">推定済み %1$d 局のマーカーと誤差円を表示します。</item>
+    </plurals>
     <string name="map_layer_sites_empty">推定には基地局ごとに 5 件以上の GPS 観測が必要です。</string>
     <string name="map_layer_events">セル切替</string>
     <string name="map_layer_events_summary">軌跡上にハンドオーバーやバンド・RAT の切替点を表示します。</string>
@@ -395,7 +409,9 @@
     <string name="dashboard_secondary">追加接続セル</string>
     <string name="cells_connected">接続中</string>
     <string name="cells_secondary">追加接続</string>
-    <string name="cells_count">%2$d件中 %1$d件</string>
+    <plurals name="cells_count">
+        <item quantity="other">%2$d件中 %1$d件</item>
+    </plurals>
     <string name="cells_all">すべて</string>
     <string name="cells_filter_empty">この条件に一致するセルはありません</string>
     <string name="cells_open_details">セル詳細を表示</string>
@@ -446,12 +462,16 @@
     <string name="visits_tab_cells">セル (%1$d)</string>
     <string name="visits_tab_sites">基地局 (%1$d)</string>
     <string name="visits_sites_disclaimer">位置は端末での観測データから推定したもので、公式な基地局位置ではありません。推定には基地局ごとに GPS 観測が 5 件以上（精度 50 m 以内）必要です。</string>
-    <string name="visits_sites_count">%2$d局中 %1$d局（推定済み %3$d局）</string>
+    <plurals name="visits_sites_count">
+        <item quantity="other">%2$d局中 %1$d局（推定済み %3$d局）</item>
+    </plurals>
     <string name="visits_sites_empty">この条件に一致する基地局はありません</string>
     <string name="visits_site_map">地図</string>
     <string name="visits_export_sites">基地局を書き出し</string>
     <string name="visits_export_title">推定基地局を書き出し</string>
-    <string name="visits_export_body">推定済みの %1$d 局を書き出します。位置は自身の観測に基づく推定値であり、公式な基地局位置ではありません。</string>
+    <plurals name="visits_export_body">
+        <item quantity="other">推定済みの %1$d 局を書き出します。位置は自身の観測に基づく推定値であり、公式な基地局位置ではありません。</item>
+    </plurals>
     <string name="visits_export_kml">KML（Google Earth）</string>
     <string name="visits_export_geojson">GeoJSON</string>
     <string name="visits_export_both">両方（KML + GeoJSON）</string>
@@ -472,8 +492,12 @@
     <string name="visits_map_disclaimer">自身の観測から推定した位置です（公式な基地局位置ではありません）。</string>
     <string name="visits_map_tap_hint">マーカーをタップすると基地局の詳細を表示します。</string>
     <string name="visits_site_show_on_map">地図で見る</string>
-    <string name="backup_visits"> · 訪問セル %1$d</string>
-    <string name="backup_speed_tests"> · 速度測定 %1$d</string>
+    <plurals name="backup_visits">
+        <item quantity="other"> · 訪問セル %1$d</item>
+    </plurals>
+    <plurals name="backup_speed_tests">
+        <item quantity="other"> · 速度測定 %1$d</item>
+    </plurals>
     <string name="signal_minutes">%1$d分</string>
     <string name="signal_serving">接続セル</string>
     <string name="signal_neighbours">近隣セルの推移 · RSRP</string>
@@ -578,7 +602,6 @@
     <string name="recording_frame">記録中の赤枠</string>
     <string name="recording_frame_summary">セッションを記録している間、画面の縁を赤い枠で囲みます。</string>
     <plurals name="session_count">
-        <item quantity="one">%d 件</item>
         <item quantity="other">%d 件</item>
     </plurals>
     <string name="save_range_min">%1$d 分</string>
@@ -587,11 +610,19 @@
     <string name="save_range_pick">時刻を指定</string>
     <string name="save_range_from">%1$s から</string>
     <string name="save_range_pick_title">開始時刻</string>
-    <string name="save_range_summary">%1$s〜%2$s ・ %3$s サンプル ・ セル切替 %4$d 回</string>
+    <string name="save_range_summary">%1$s〜%2$s ・ %3$s ・ %4$s</string>
+    <plurals name="save_range_samples">
+        <item quantity="other">%1$s サンプル</item>
+    </plurals>
+    <plurals name="save_range_cell_changes">
+        <item quantity="other">セル切替 %1$d 回</item>
+    </plurals>
     <string name="save_range_empty">この範囲には計測がありません。</string>
     <string name="save_range_memory_only">常時記録がオフのため、保存できるのは直近 60 分までです。</string>
     <string name="save_range_confirm">保存</string>
-    <string name="session_saved_range_toast">%1$s〜%2$s を保存しました（%3$d サンプル）</string>
+    <plurals name="session_saved_range_toast">
+        <item quantity="other">%1$s〜%2$s を保存しました（%3$d サンプル）</item>
+    </plurals>
     <string name="status_bar_style_chip">チップ</string>
     <string name="status_bar_style_icon">アイコン</string>
     <string name="status_bar_band_rsrp">バンド + RSRP</string>

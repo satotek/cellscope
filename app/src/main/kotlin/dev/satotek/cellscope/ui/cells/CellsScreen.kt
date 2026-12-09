@@ -48,6 +48,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.ClipEntry
 import androidx.compose.ui.platform.LocalClipboard
 import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
@@ -184,7 +185,7 @@ fun CellsScreen(
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     Text(stringResource(R.string.tab_cells), style = MaterialTheme.typography.headlineLarge, color = Palette.text)
                     Text(
-                        listOfNotNull(view.sim?.label, stringResource(R.string.cells_count, visible.size, all.size)).joinToString(" · "),
+                        listOfNotNull(view.sim?.label, pluralStringResource(R.plurals.cells_count, all.size, visible.size, all.size)).joinToString(" · "),
                         style = MaterialTheme.typography.bodyMedium,
                         color = Palette.textDim,
                     )

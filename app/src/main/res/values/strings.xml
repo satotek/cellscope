@@ -228,7 +228,11 @@
     </plurals>
     <string name="replay_all">All</string>
     <string name="replay_failed">Failed</string>
-    <string name="replay_meta">%1$d samples · %2$d cell changes · %3$s–%4$s</string>
+    <string name="replay_meta">%1$s · %2$s · %3$s–%4$s</string>
+    <plurals name="replay_cell_changes">
+        <item quantity="one">%d cell change</item>
+        <item quantity="other">%d cell changes</item>
+    </plurals>
     <string name="confirm_delete_snapshot_title">Delete snapshot</string>
     <string name="share">Share</string>
     <string name="snapshot_take">Snapshot</string>
@@ -324,10 +328,24 @@
     <string name="backup_import">Restore</string>
     <string name="backup_restore_settings">Restore settings too</string>
     <string name="backup_working">Working…</string>
-    <string name="backup_exported">Exported: %1$d sessions, %2$d snapshots</string>
-    <string name="backup_imported">Restored: %1$d sessions, %2$d snapshots</string>
-    <string name="backup_non_session_samples"> · %1$d non-session samples</string>
-    <string name="backup_skipped">%1$d already present, skipped</string>
+    <string name="backup_exported">Exported: %1$s, %2$s</string>
+    <string name="backup_imported">Restored: %1$s, %2$s</string>
+    <plurals name="backup_sessions">
+        <item quantity="one">%d session</item>
+        <item quantity="other">%d sessions</item>
+    </plurals>
+    <plurals name="backup_snapshots">
+        <item quantity="one">%d snapshot</item>
+        <item quantity="other">%d snapshots</item>
+    </plurals>
+    <plurals name="backup_non_session_samples">
+        <item quantity="one"> · %1$d non-session sample</item>
+        <item quantity="other"> · %1$d non-session samples</item>
+    </plurals>
+    <plurals name="backup_skipped">
+        <item quantity="one">%1$d already present, skipped</item>
+        <item quantity="other">%1$d already present, skipped</item>
+    </plurals>
     <string name="backup_failed">Failed: %1$s</string>
     <string name="sim_select">Choose SIM</string>
     <string name="home_trend_window">5 min ago</string>
@@ -375,7 +393,10 @@
     <string name="map_metric_throughput_hint">Good ≥ 20 Mbps · Fair ≥ 5 Mbps · Poor &lt; 5 Mbps</string>
     <string name="map_layers_section">Layers</string>
     <string name="map_layer_sites">Estimated sites</string>
-    <string name="map_layer_sites_summary">%1$d estimated sites (markers &amp; confidence circles).</string>
+    <plurals name="map_layer_sites_summary">
+        <item quantity="one">%1$d estimated site (markers &amp; confidence circles).</item>
+        <item quantity="other">%1$d estimated sites (markers &amp; confidence circles).</item>
+    </plurals>
     <string name="map_layer_sites_empty">Needs at least 5 GPS observations per site to estimate.</string>
     <string name="map_layer_events">Cell changes</string>
     <string name="map_layer_events_summary">Mark handover, band and RAT changes on the track.</string>
@@ -415,7 +436,10 @@
     <string name="dashboard_secondary">Secondary serving cells</string>
     <string name="cells_connected">Connected</string>
     <string name="cells_secondary">Secondary serving</string>
-    <string name="cells_count">%1$d of %2$d cells</string>
+    <plurals name="cells_count">
+        <item quantity="one">%1$d of %2$d cell</item>
+        <item quantity="other">%1$d of %2$d cells</item>
+    </plurals>
     <string name="cells_all">All</string>
     <string name="cells_filter_empty">No cells match this filter</string>
     <string name="cells_open_details">Show cell details</string>
@@ -466,12 +490,18 @@
     <string name="visits_tab_cells">Cells (%1$d)</string>
     <string name="visits_tab_sites">Sites (%1$d)</string>
     <string name="visits_sites_disclaimer">Locations are estimated from your own measurements, not official base-station positions. At least 5 GPS observations (≤ 50 m accuracy) are needed per site.</string>
-    <string name="visits_sites_count">%1$d of %2$d sites (%3$d estimated)</string>
+    <plurals name="visits_sites_count">
+        <item quantity="one">%1$d of %2$d site (%3$d estimated)</item>
+        <item quantity="other">%1$d of %2$d sites (%3$d estimated)</item>
+    </plurals>
     <string name="visits_sites_empty">No sites match this filter</string>
     <string name="visits_site_map">Map</string>
     <string name="visits_export_sites">Export sites</string>
     <string name="visits_export_title">Export estimated sites</string>
-    <string name="visits_export_body">%1$d estimated sites will be exported. Locations are estimates from your own measurements, not official positions.</string>
+    <plurals name="visits_export_body">
+        <item quantity="one">%1$d estimated site will be exported. Locations are estimates from your own measurements, not official positions.</item>
+        <item quantity="other">%1$d estimated sites will be exported. Locations are estimates from your own measurements, not official positions.</item>
+    </plurals>
     <string name="visits_export_kml">KML (Google Earth)</string>
     <string name="visits_export_geojson">GeoJSON</string>
     <string name="visits_export_both">Both (KML + GeoJSON)</string>
@@ -492,8 +522,14 @@
     <string name="visits_map_disclaimer">Estimated from your own measurements — not official base-station locations.</string>
     <string name="visits_map_tap_hint">Tap a marker to inspect a site.</string>
     <string name="visits_site_show_on_map">Show on map</string>
-    <string name="backup_visits"> · %1$d visited cells</string>
-    <string name="backup_speed_tests"> · %1$d speed tests</string>
+    <plurals name="backup_visits">
+        <item quantity="one"> · %1$d visited cell</item>
+        <item quantity="other"> · %1$d visited cells</item>
+    </plurals>
+    <plurals name="backup_speed_tests">
+        <item quantity="one"> · %1$d speed test</item>
+        <item quantity="other"> · %1$d speed tests</item>
+    </plurals>
     <string name="signal_minutes">%1$d min</string>
     <string name="signal_serving">Serving</string>
     <string name="signal_neighbours">Neighbour signal · RSRP</string>
@@ -609,11 +645,22 @@
     <string name="save_range_pick">Pick time</string>
     <string name="save_range_from">From %1$s</string>
     <string name="save_range_pick_title">Start time</string>
-    <string name="save_range_summary">%1$s – %2$s · %3$s samples · %4$d cell changes</string>
+    <string name="save_range_summary">%1$s – %2$s · %3$s · %4$s</string>
+    <plurals name="save_range_samples">
+        <item quantity="one">%1$s sample</item>
+        <item quantity="other">%1$s samples</item>
+    </plurals>
+    <plurals name="save_range_cell_changes">
+        <item quantity="one">%1$d cell change</item>
+        <item quantity="other">%1$d cell changes</item>
+    </plurals>
     <string name="save_range_empty">No measurements in this range.</string>
     <string name="save_range_memory_only">Always-record is off, so only the last 60 minutes can be saved.</string>
     <string name="save_range_confirm">Save</string>
-    <string name="session_saved_range_toast">Saved %1$s – %2$s (%3$d samples)</string>
+    <plurals name="session_saved_range_toast">
+        <item quantity="one">Saved %1$s – %2$s (%3$d sample)</item>
+        <item quantity="other">Saved %1$s – %2$s (%3$d samples)</item>
+    </plurals>
     <string name="status_bar_style_chip">Chip</string>
     <string name="status_bar_style_icon">Icon</string>
     <string name="status_bar_band_rsrp">Band + RSRP</string>

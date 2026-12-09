@@ -39,6 +39,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
@@ -221,9 +222,9 @@ fun VisitedCellsScreen(vm: MainViewModel) {
                 )
                 Text(
                     if (view == VisitsView.SITES) {
-                        stringResource(R.string.visits_sites_count, siteRows.size, allSites.size, estimatedSites.size)
+                        pluralStringResource(R.plurals.visits_sites_count, allSites.size, siteRows.size, allSites.size, estimatedSites.size)
                     } else {
-                        stringResource(R.string.cells_count, cellRows.size, all.size)
+                        pluralStringResource(R.plurals.cells_count, all.size, cellRows.size, all.size)
                     },
                     color = Palette.textDim,
                 )
@@ -310,7 +311,7 @@ fun VisitedCellsScreen(vm: MainViewModel) {
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Text(
-                        stringResource(R.string.visits_export_body, estimatedSites.size),
+                        pluralStringResource(R.plurals.visits_export_body, estimatedSites.size, estimatedSites.size),
                         style = MaterialTheme.typography.bodyMedium,
                         color = Palette.textDim,
                     )

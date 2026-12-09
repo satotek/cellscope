@@ -36,6 +36,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -170,7 +171,13 @@ private fun ReplayBody(
                 Column(Modifier.weight(1f)) {
                     if (h.isNotEmpty()) {
                         Text(
-                            stringResource(R.string.replay_meta, h.size, events.size, fmtT.format(Date(dataStart)), fmtT.format(Date(dataEnd))),
+                            stringResource(
+                                R.string.replay_meta,
+                                pluralStringResource(R.plurals.session_samples_count, h.size, h.size),
+                                pluralStringResource(R.plurals.replay_cell_changes, events.size, events.size),
+                                fmtT.format(Date(dataStart)),
+                                fmtT.format(Date(dataEnd)),
+                            ),
                             style = MaterialTheme.typography.bodySmall,
                             color = Palette.textDim,
                         )
