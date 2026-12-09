@@ -1,6 +1,7 @@
 package dev.satotek.cellscope.data.stats
 
 import dev.satotek.cellscope.data.model.CellEvent
+import dev.satotek.cellscope.data.model.CellEventKind
 import dev.satotek.cellscope.data.model.Rat
 import dev.satotek.cellscope.data.model.SignalQuality
 import dev.satotek.cellscope.data.model.SignalSample
@@ -19,7 +20,7 @@ data class NeighbourShare(val label: String, val avgRsrp: Double?, val ms: Long)
 data class StatsAgg(
     val bands: List<BandShare>,
     val bandTotal: Long,
-    val kindCounts: Map<String, Int>,
+    val kindCounts: Map<CellEventKind, Int>,
     val recent: List<CellEvent>,
     val rsrp: List<DistBin>,
     val sinr: List<DistBin>,

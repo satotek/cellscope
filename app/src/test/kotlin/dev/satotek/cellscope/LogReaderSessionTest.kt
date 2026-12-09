@@ -1,5 +1,6 @@
 package dev.satotek.cellscope
 
+import dev.satotek.cellscope.data.model.CellEventKind
 import dev.satotek.cellscope.data.model.NbSample
 import dev.satotek.cellscope.data.model.Rat
 import dev.satotek.cellscope.data.replay.LogReader
@@ -33,7 +34,7 @@ class LogReaderSessionTest {
         assertEquals(listOf(10, 220), replay.samples.map { it.pci })
         assertEquals(listOf(nb), replay.samples[0].neighbours)
         assertEquals(1, replay.events.size)
-        assertEquals("RAT", replay.events.first().kind)
+        assertEquals(CellEventKind.RAT, replay.events.first().kind)
         scope.cancel()
     }
 }

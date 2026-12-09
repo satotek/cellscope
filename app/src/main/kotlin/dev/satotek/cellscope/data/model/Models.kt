@@ -146,12 +146,15 @@ data class PingStats(val sent: Int, val lost: Int, val min: Double?, val avg: Do
 
 /** A serving-cell change detected between two consecutive samples. */
 data class CellEvent(val t: Long, val from: SignalSample, val to: SignalSample) {
-    val kind: String get() = when {
-        from.rat != to.rat -> "RAT"
-        from.band != to.band -> "BAND"
-        else -> "HO"
+    val kind: CellEventKind get() = when {
+        from.rat != to.rat -> CellEventKind.RAT
+        from.band != to.band -> CellEventKind.BAND
+        else -> CellEventKind.HANDOVER
     }
 }
+
+/** What changed between two samples. [code] is the text stored and exported. */
+enum class CellEventKind(val code: String) { HANDOVER("HO"), BAND("BAND"), RAT("RAT") }
 
 /** Everything that requires root. */
 data class RootState(

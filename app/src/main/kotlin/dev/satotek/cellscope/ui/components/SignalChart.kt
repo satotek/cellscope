@@ -32,6 +32,7 @@ import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import dev.satotek.cellscope.data.model.CellEvent
+import dev.satotek.cellscope.data.model.CellEventKind
 import dev.satotek.cellscope.data.model.SignalSample
 import dev.satotek.cellscope.ui.theme.Mono
 import dev.satotek.cellscope.ui.theme.Palette
@@ -177,7 +178,7 @@ fun SignalChart(
         // cell-change markers
         events.filter { it.t >= t0 && it.t <= t1 }.forEach { e ->
             val xx = x(e.t)
-            val col = if (e.kind == "HO") dim else hoColor
+            val col = if (e.kind == CellEventKind.HANDOVER) dim else hoColor
             drawLine(col, Offset(xx, plot.top), Offset(xx, plot.bottom), 1.5f, pathEffect = PathEffect.dashPathEffect(floatArrayOf(6f, 4f)))
             val txt = tm.measure(e.to.band, TextStyle(fontFamily = Mono, fontSize = 8.sp, color = col))
             drawText(txt, topLeft = Offset(xx + 2.dp.toPx(), plot.top))

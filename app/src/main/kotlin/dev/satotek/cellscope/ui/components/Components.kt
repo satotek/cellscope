@@ -29,6 +29,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import dev.satotek.cellscope.data.model.CellEvent
+import dev.satotek.cellscope.data.model.CellEventKind
 import dev.satotek.cellscope.data.model.Rat
 import dev.satotek.cellscope.ui.theme.Mono
 import dev.satotek.cellscope.ui.theme.Palette
@@ -124,7 +125,7 @@ fun EventRow(e: CellEvent) {
     Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
         Text(fmtT.format(Date(e.t)), fontFamily = Mono, style = MaterialTheme.typography.bodySmall, color = Palette.textDim)
         Spacer(Modifier.width(8.dp))
-        Tag(e.kind, when (e.kind) { "RAT" -> Palette.wcdma; "BAND" -> Palette.lte; else -> Palette.textDim })
+        Tag(e.kind.code, when (e.kind) { CellEventKind.RAT -> Palette.wcdma; CellEventKind.BAND -> Palette.lte; else -> Palette.textDim })
         Spacer(Modifier.width(8.dp))
         Text("${e.from.band} PCI ${fmt(e.from.pci)}", fontFamily = Mono, style = MaterialTheme.typography.bodySmall, color = Palette.rat(e.from.rat))
         Text("  →  ", fontFamily = Mono, style = MaterialTheme.typography.bodySmall, color = Palette.textDim)

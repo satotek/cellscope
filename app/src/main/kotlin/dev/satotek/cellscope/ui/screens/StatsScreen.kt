@@ -45,6 +45,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.ui.unit.sp
 import dev.satotek.cellscope.R
+import dev.satotek.cellscope.data.model.CellEventKind
 import dev.satotek.cellscope.data.model.Snapshot
 import dev.satotek.cellscope.data.stats.BandShare
 import dev.satotek.cellscope.data.stats.DistBin
@@ -143,9 +144,9 @@ private fun CellChangesPanel(agg: StatsAgg) {
     val total = agg.kindCounts.values.sum()
     Panel(title = stringResource(R.string.stats_cell_changes) + " · $total", accent = Palette.lte) {
         Row(Modifier.fillMaxWidth()) {
-            Box(Modifier.weight(1f)) { Metric(stringResource(R.string.stats_kind_ho), (agg.kindCounts["HO"] ?: 0).toString(), big = true) }
-            Box(Modifier.weight(1f)) { Metric(stringResource(R.string.stats_kind_band), (agg.kindCounts["BAND"] ?: 0).toString(), big = true) }
-            Box(Modifier.weight(1f)) { Metric(stringResource(R.string.stats_kind_rat), (agg.kindCounts["RAT"] ?: 0).toString(), big = true) }
+            Box(Modifier.weight(1f)) { Metric(stringResource(R.string.stats_kind_ho), (agg.kindCounts[CellEventKind.HANDOVER] ?: 0).toString(), big = true) }
+            Box(Modifier.weight(1f)) { Metric(stringResource(R.string.stats_kind_band), (agg.kindCounts[CellEventKind.BAND] ?: 0).toString(), big = true) }
+            Box(Modifier.weight(1f)) { Metric(stringResource(R.string.stats_kind_rat), (agg.kindCounts[CellEventKind.RAT] ?: 0).toString(), big = true) }
         }
         if (agg.recent.isNotEmpty()) {
             Spacer(Modifier.height(8.dp))

@@ -205,7 +205,7 @@ data class EventRecord(
         fun fromCellEvent(subId: Int, event: CellEvent): EventRecord {
             val dbKind = if (event.from.rat != event.to.rat) KIND_RAT_CHANGE else KIND_CELL_CHANGE
             val detail = buildString {
-                append("""{"change":"${escapeJson(event.kind)}","from":""")
+                append("""{"change":"${escapeJson(event.kind.code)}","from":""")
                 appendEndpoint(event.from)
                 append(""","to":""")
                 appendEndpoint(event.to)

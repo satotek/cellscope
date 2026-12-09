@@ -1,6 +1,7 @@
 package dev.satotek.cellscope
 
 import dev.satotek.cellscope.data.HistoryStore
+import dev.satotek.cellscope.data.model.CellEventKind
 import dev.satotek.cellscope.data.model.Rat
 import dev.satotek.cellscope.data.model.SignalSample
 import dev.satotek.cellscope.data.storage.EventRecord
@@ -92,7 +93,7 @@ class HistoryStoreTest {
         val restored = HistoryStore.samples(1)
         assertEquals(listOf(now - 20_000L, now - 10_000L, now), restored.map { it.t })
         assertEquals(1, HistoryStore.events(1).size)
-        assertEquals("BAND", HistoryStore.events(1).first().kind)
+        assertEquals(CellEventKind.BAND, HistoryStore.events(1).first().kind)
         scope.cancel()
     }
 
