@@ -1,5 +1,7 @@
 package dev.satotek.cellscope
 
+import dev.satotek.cellscope.data.location.LocationReading
+import dev.satotek.cellscope.data.location.STILL_WINDOW_MS
 import dev.satotek.cellscope.data.model.CellEntry
 import dev.satotek.cellscope.data.model.CellEventKind
 import dev.satotek.cellscope.data.model.Rat
@@ -9,6 +11,7 @@ import dev.satotek.cellscope.data.telephony.SimSummary
 import dev.satotek.cellscope.engine.HistoryStore
 import dev.satotek.cellscope.engine.SamplingEngine
 import dev.satotek.cellscope.fakes.FakeLocationSource
+import dev.satotek.cellscope.fakes.FakeMotionTrigger
 import dev.satotek.cellscope.fakes.FakeSimSource
 import dev.satotek.cellscope.fakes.FakeSimSummarySource
 import dev.satotek.cellscope.fakes.FakeTelephonySource
@@ -22,6 +25,7 @@ import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -47,7 +51,10 @@ class SamplingEngineTest {
         pingProbe: suspend (String) -> Double? = { 20.0 },
         defaultDataSubId: Int = 1,
         mobileBytes: () -> Pair<Long, Long> = { 0L to 0L },
+        gpsEnabled: Boolean = false,
+        val motion: FakeMotionTrigger? = null,
     ) {
+        var pauseWhenStill = true
         val simSource = FakeSimSource(sims)
         val summarySource = FakeSimSummarySource(summaries)
         val locationSource = FakeLocationSource()
@@ -75,7 +82,9 @@ class SamplingEngineTest {
             pollIntervalMs = { INTERVAL_MS },
             pingHost = { "127.0.0.1" },
             pingEnabled = { pingEnabled },
-            gpsEnabled = { false },
+            gpsEnabled = { gpsEnabled },
+            gpsPauseWhenStill = { pauseWhenStill },
+            motionTrigger = motion,
             rootEnabled = { false },
             setRootEnabledPref = {},
             scope = testScope.backgroundScope,
@@ -106,7 +115,7 @@ class SamplingEngineTest {
     private fun sim(id: Int, dds: Boolean = false) =
         SimInfo(id, id - 1, 0, "SIM $id", false, dds, false)
 
-    private fun servingCell(pci: Int, rsrp: Int = -90) = CellEntry(
+    private fun servingCell(pci: Int, rsrp: Int = -90, cellId: Long = 987654321L) = CellEntry(
         rat = Rat.LTE,
         registered = true,
         isPrimary = true,
@@ -114,7 +123,7 @@ class SamplingEngineTest {
         mcc = "440",
         mnc = "54",
         operator = "KDDI",
-        cellId = 987654321L,
+        cellId = cellId,
         gnbOrEnb = 385802L,
         sectorId = 17,
         pci = pci,
@@ -137,6 +146,92 @@ class SamplingEngineTest {
         asuLevel = 50,
         timestampNanos = 0L,
     )
+
+    private fun fix(lat: Double = 35.0, lon: Double = 139.0) = LocationReading(lat to lon, accuracyM = 5f)
+
+    private fun Harness.stayPut() = repeat((STILL_WINDOW_MS / INTERVAL_MS).toInt()) { tick() }
+
+    @Test
+    fun gpsPausesWhenStillAndResumesOnMotion() = runTest {
+        val motion = FakeMotionTrigger()
+        val h = Harness(this, listOf(sim(1, dds = true)), gpsEnabled = true, motion = motion)
+        try {
+            h.repo(1).cells.value = listOf(servingCell(pci = 42))
+            h.start()
+            h.locationSource.emit(fix())
+            h.stayPut()
+
+            assertFalse(h.locationSource.running)
+            assertTrue(motion.armed)
+            h.tick()
+            assertEquals("samples keep the last fix while paused", 35.0 to 139.0, h.engine.history.value.samples.last().let { it.lat to it.lon })
+
+            motion.fire()
+            h.settle()
+            assertTrue(h.locationSource.running)
+            assertFalse(motion.armed)
+        } finally {
+            h.close()
+        }
+    }
+
+    @Test
+    fun onlyAnUnfamiliarCellWakesPausedGps() = runTest {
+        val motion = FakeMotionTrigger()
+        val h = Harness(this, listOf(sim(1, dds = true)), gpsEnabled = true, motion = motion)
+        try {
+            h.repo(1).cells.value = listOf(servingCell(pci = 42, cellId = 1L))
+            h.start()
+            h.locationSource.emit(fix())
+            h.stayPut()
+            assertFalse(h.locationSource.running)
+
+            h.repo(1).cells.value = listOf(servingCell(pci = 43, cellId = 2L))
+            h.tick()
+            assertTrue("a new cell suggests travel", h.locationSource.running)
+
+            h.locationSource.emit(fix(lat = 35.00001))
+            h.stayPut()
+            assertFalse("same spot: paused again after one window", h.locationSource.running)
+
+            h.repo(1).cells.value = listOf(servingCell(pci = 42, cellId = 1L))
+            h.tick()
+            assertFalse("both cells are known here now", h.locationSource.running)
+        } finally {
+            h.close()
+        }
+    }
+
+    @Test
+    fun gpsStaysOnWhenPausingIsOffOrUnsupported() = runTest {
+        val always = Harness(this, listOf(sim(1, dds = true)), gpsEnabled = true, motion = FakeMotionTrigger()).apply { pauseWhenStill = false }
+        val noSensor = Harness(this, listOf(sim(1, dds = true)), gpsEnabled = true, motion = FakeMotionTrigger(available = false))
+        try {
+            for (h in listOf(always, noSensor)) {
+                h.start()
+                h.stayPut()
+                assertTrue(h.locationSource.running)
+            }
+        } finally {
+            always.close()
+            noSensor.close()
+        }
+    }
+
+    @Test
+    fun turningPausingOffResumesGps() = runTest {
+        val h = Harness(this, listOf(sim(1, dds = true)), gpsEnabled = true, motion = FakeMotionTrigger())
+        try {
+            h.start()
+            h.stayPut()
+            assertFalse("no fix for a whole window also pauses", h.locationSource.running)
+            h.pauseWhenStill = false
+            h.tick()
+            assertTrue(h.locationSource.running)
+        } finally {
+            h.close()
+        }
+    }
 
     @Test
     fun pollingRecordsOneSamplePerInterval() = runTest {

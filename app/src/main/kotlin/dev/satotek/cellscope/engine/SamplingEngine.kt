@@ -4,6 +4,8 @@ import android.net.TrafficStats
 import android.os.SystemClock
 import dev.satotek.cellscope.data.Pinger
 import dev.satotek.cellscope.data.location.LocationSource
+import dev.satotek.cellscope.data.location.MotionTrigger
+import dev.satotek.cellscope.data.location.StillnessGate
 import dev.satotek.cellscope.data.model.HistoryWindow
 import dev.satotek.cellscope.data.model.NbSample
 import dev.satotek.cellscope.data.model.NetworkState
@@ -68,6 +70,8 @@ class SamplingEngine(
     private val pingHost: () -> String,
     private val pingEnabled: () -> Boolean,
     private val gpsEnabled: () -> Boolean,
+    private val gpsPauseWhenStill: () -> Boolean = { false },
+    private val motionTrigger: MotionTrigger? = null,
     private val rootEnabled: () -> Boolean?,
     private val setRootEnabledPref: (Boolean) -> Unit,
     private val visits: VisitedCellsSink? = null,
@@ -110,6 +114,10 @@ class SamplingEngine(
     private var lastSimRefresh = 0L
 
     @Volatile private var lastRtt: Double? = null
+
+    private val stillness = StillnessGate()
+    private var gpsRunning = false
+    private var gpsPaused = false
 
     // The NR check compares cell timestamps with "now"; taking it from the injected clock keeps it testable.
     private fun Snapshot.nrChecked() = withNrConnection(elapsedRealtime() * 1_000_000L)
@@ -269,7 +277,7 @@ class SamplingEngine(
             summaryMonitor.sync(simsRepo.sims.value)
             repo.start()
             startPolling()
-            if (gpsEnabled()) startLocation() else locationSource.stop()
+            if (gpsEnabled()) startLocation(fresh = true) else stopLocation()
             if (pingEnabled() && pingJob == null) startPing()
         }
     }
@@ -300,9 +308,9 @@ class SamplingEngine(
 
     fun onGpsEnabledChanged(on: Boolean) {
         if (on) {
-            if (repo.hasPermissions()) startLocation()
+            if (repo.hasPermissions()) startLocation(fresh = true)
         } else {
-            locationSource.stop()
+            stopLocation()
             _state.update {
                 it.copy(
                     location = null,
@@ -338,6 +346,7 @@ class SamplingEngine(
                 if (wait < 0) deadline = elapsedRealtime()
                 delay(wait.coerceAtLeast(0L))
                 onTick()
+                gateGps()
             }
         }
     }
@@ -509,8 +518,14 @@ class SamplingEngine(
         }.onFailure { e -> _state.update { it.copy(root = it.root.copy(lastError = e.message)) } }
     }
 
-    private fun startLocation() {
+    private fun startLocation(fresh: Boolean) {
+        motionTrigger?.disarm()
+        val now = elapsedRealtime()
+        if (fresh) stillness.clear(now) else stillness.restart(now)
+        gpsPaused = false
+        gpsRunning = true
         locationSource.start { location ->
+            stillness.onFix(location, elapsedRealtime())
             _state.update {
                 it.copy(
                     location = location.coordinates,
@@ -520,6 +535,37 @@ class SamplingEngine(
                     locationBearing = location.bearing,
                     locationHasBearing = location.hasBearing,
                 )
+            }
+        }
+    }
+
+    private fun stopLocation() {
+        motionTrigger?.disarm()
+        locationSource.stop()
+        gpsRunning = false
+        gpsPaused = false
+    }
+
+    /**
+     * Pauses GPS once the phone has stayed put (or found no fix) for a while, and resumes it on
+     * motion or on a serving cell not seen at this spot. The motion sensor can miss a smooth ride,
+     * and the cell is already read every tick, so it is a free second hint. The last fix stays on
+     * the snapshot while paused: the phone has not left it.
+     */
+    private fun gateGps() {
+        val trigger = motionTrigger ?: return
+        val cell = _state.value.serving?.cellId
+        when {
+            gpsPaused -> if (!gpsPauseWhenStill() || stillness.isNewCell(cell)) startLocation(fresh = false)
+
+            gpsRunning -> {
+                stillness.onServingCell(cell)
+                if (gpsPauseWhenStill() && trigger.available && stillness.isStill(elapsedRealtime())) {
+                    locationSource.stop()
+                    gpsRunning = false
+                    gpsPaused = true
+                    trigger.arm { scope.launch { if (gpsPaused) startLocation(fresh = false) } }
+                }
             }
         }
     }
@@ -534,7 +580,7 @@ class SamplingEngine(
         pingJob = null
         repoJobs.forEach { it.cancel() }
         repoJobs.clear()
-        locationSource.stop()
+        stopLocation()
         simsRepo.stop()
         summaryMonitor.stop()
         repo.stop()

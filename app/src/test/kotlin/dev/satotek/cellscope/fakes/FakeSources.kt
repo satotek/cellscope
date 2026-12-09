@@ -2,6 +2,7 @@ package dev.satotek.cellscope.fakes
 
 import dev.satotek.cellscope.data.location.LocationReading
 import dev.satotek.cellscope.data.location.LocationSource
+import dev.satotek.cellscope.data.location.MotionTrigger
 import dev.satotek.cellscope.data.model.CarrierComponent
 import dev.satotek.cellscope.data.model.CellEntry
 import dev.satotek.cellscope.data.model.NetworkState
@@ -101,7 +102,28 @@ class FakeLocationSource : LocationSource {
         stopCount++
     }
 
+    val running: Boolean get() = callback != null
+
     fun emit(reading: LocationReading) {
         callback?.invoke(reading)
+    }
+}
+
+class FakeMotionTrigger(override val available: Boolean = true) : MotionTrigger {
+    private var onMotion: (() -> Unit)? = null
+    val armed: Boolean get() = onMotion != null
+
+    override fun arm(onMotion: () -> Unit) {
+        this.onMotion = onMotion
+    }
+
+    override fun disarm() {
+        onMotion = null
+    }
+
+    fun fire() {
+        val f = onMotion ?: return
+        onMotion = null
+        f()
     }
 }

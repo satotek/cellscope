@@ -166,6 +166,9 @@ class SettingsStore internal constructor(
     /** Whether GPS updates are requested; location permission is still required by Android for cell info. */
     val gpsEnabled = boolPref("gps_enabled", true)
 
+    /** On by default: GPS was the largest drain in a day of use, and still fixes add nothing to site estimates. */
+    val gpsPauseWhenStill = boolPref("gps_pause_when_still", true)
+
     val snapshotIncludeLocation = boolPref("snapshot_include_location", true)
 
     val snapshotSaveGallery = boolPref("snapshot_save_gallery", true)

@@ -7,6 +7,7 @@ import dev.satotek.cellscope.data.backup.BackupArchive
 import dev.satotek.cellscope.data.backup.MeasurementBackupMode
 import dev.satotek.cellscope.data.location.LocationRepository
 import dev.satotek.cellscope.data.location.PlaceNameResolver
+import dev.satotek.cellscope.data.location.SignificantMotionTrigger
 import dev.satotek.cellscope.data.settings.SettingsStore
 import dev.satotek.cellscope.data.snapshot.SnapshotWriter
 import dev.satotek.cellscope.data.speed.DbSpeedResultStore
@@ -99,6 +100,8 @@ class AppDependencies(
             pingHost = { settings.pingHost.value },
             pingEnabled = { settings.pingEnabled.value },
             gpsEnabled = { settings.gpsEnabled.value },
+            gpsPauseWhenStill = { settings.gpsPauseWhenStill.value },
+            motionTrigger = SignificantMotionTrigger(app),
             rootEnabled = { settings.rootEnabled.value },
             setRootEnabledPref = { settings.rootEnabled.value = it },
             visits = visits,
