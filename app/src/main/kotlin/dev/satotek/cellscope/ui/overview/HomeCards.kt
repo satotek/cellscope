@@ -56,6 +56,7 @@ import androidx.compose.ui.platform.LocalLocale
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -77,6 +78,7 @@ import dev.satotek.cellscope.ui.components.MeasurementGrid
 import dev.satotek.cellscope.ui.components.MeasurementValue
 import dev.satotek.cellscope.ui.components.Panel
 import dev.satotek.cellscope.ui.components.RatChip
+import dev.satotek.cellscope.ui.components.RollingNumber
 import dev.satotek.cellscope.ui.components.Tag
 import dev.satotek.cellscope.ui.components.fmt
 import dev.satotek.cellscope.ui.components.fmtBw
@@ -152,12 +154,10 @@ private fun ReadingBlock(c: CellEntry, s: Snapshot, history: HistoryWindow, patt
                             Tag(override.replace("_", " "), Palette.accent)
                         }
                     }
-                    Text(
-                        fmt(c.rsrp),
-                        fontFamily = Readout,
-                        fontWeight = FontWeight.SemiBold,
-                        fontSize = 72.sp,
-                        lineHeight = 72.sp,
+                    RollingNumber(
+                        value = c.rsrp,
+                        text = fmt(c.rsrp),
+                        style = TextStyle(fontFamily = Readout, fontWeight = FontWeight.SemiBold, fontSize = 72.sp, lineHeight = 72.sp),
                         color = Palette.rsrp(c.rsrp),
                     )
                     Row(verticalAlignment = Alignment.CenterVertically) {
