@@ -90,6 +90,7 @@ import dev.satotek.cellscope.ui.components.Panel
 import dev.satotek.cellscope.ui.components.Tag
 import dev.satotek.cellscope.ui.components.TrackMap
 import dev.satotek.cellscope.ui.components.TrackMapController
+import dev.satotek.cellscope.ui.components.noServiceLabel
 import dev.satotek.cellscope.ui.theme.LocalSignalThresholds
 import dev.satotek.cellscope.ui.theme.Mono
 import dev.satotek.cellscope.ui.theme.Palette
@@ -836,23 +837,44 @@ private fun HeaderCard(s: Snapshot, placeName: String?, servingSiteDistanceM: Do
                         overflow = TextOverflow.Ellipsis,
                     )
                 }
-                Text(
-                    s.location?.let { (lat, lon) -> String.format(Locale.US, "%.6f°, %.6f°", lat, lon) } ?: "—",
-                    fontFamily = Mono,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = Palette.textDim,
-                )
+                // The panel under this card already says a fix is pending, so a dash here only
+                // left an empty-looking card.
+                s.location?.let { (lat, lon) ->
+                    Text(
+                        String.format(Locale.US, "%.6f°, %.6f°", lat, lon),
+                        fontFamily = Mono,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = Palette.textDim,
+                    )
+                }
             }
             Spacer(Modifier.width(12.dp))
             val rsrp = c?.rsrp
-            Text(
-                rsrp?.toString() ?: "—",
-                fontFamily = Mono,
-                fontWeight = FontWeight.Bold,
-                style = MaterialTheme.typography.headlineMedium,
-                color = Palette.rsrp(rsrp),
-            )
-            Text(" dBm", style = MaterialTheme.typography.bodySmall, color = Palette.textDim)
+            val noService = s.network.noService
+            when {
+                rsrp != null -> {
+                    Text(
+                        rsrp.toString(),
+                        fontFamily = Mono,
+                        fontWeight = FontWeight.Bold,
+                        style = MaterialTheme.typography.headlineMedium,
+                        color = Palette.rsrp(rsrp),
+                    )
+                    Text(" dBm", style = MaterialTheme.typography.bodySmall, color = Palette.textDim)
+                }
+                // Out of service is the answer, not missing data, so say it where the reading goes.
+                c == null && noService != null -> Text(
+                    noServiceLabel(noService, compact = true),
+                    fontWeight = FontWeight.Bold,
+                    style = MaterialTheme.typography.titleLarge,
+                    color = Palette.poor,
+                )
+                else -> Text(
+                    stringResource(R.string.cell_pending_short),
+                    style = MaterialTheme.typography.titleMedium,
+                    color = Palette.textDim,
+                )
+            }
         }
         val fix = listOfNotNull(
             s.locationAltitudeM?.let { stringResource(R.string.map_altitude) to String.format(Locale.US, "%.0f m", it) },
@@ -871,19 +893,23 @@ private fun HeaderCard(s: Snapshot, placeName: String?, servingSiteDistanceM: Do
                 }
             }
         }
-        Spacer(Modifier.height(8.dp))
-        Text(
-            listOfNotNull(
-                s.network.operatorName.takeIf { it != "—" },
-                c?.let { it.rat.name.replace("NR", "5G NR") },
-                c?.bandLabel?.takeIf { it != "—" },
-                c?.pci?.let { "PCI $it" },
-            ).joinToString(" · ").ifEmpty { "—" },
-            style = MaterialTheme.typography.bodySmall,
-            color = Palette.textDim,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-        )
+        val cellLine = listOfNotNull(
+            s.network.operatorName.takeIf { it != "—" },
+            c?.let { it.rat.name.replace("NR", "5G NR") },
+            c?.bandLabel?.takeIf { it != "—" },
+            c?.pci?.let { "PCI $it" },
+        ).joinToString(" · ")
+        val noServiceDetail = s.network.noService?.takeIf { c == null }?.let { noServiceLabel(it, compact = false) }
+        (noServiceDetail ?: cellLine.ifEmpty { null })?.let { line ->
+            Spacer(Modifier.height(8.dp))
+            Text(
+                line,
+                style = MaterialTheme.typography.bodySmall,
+                color = Palette.textDim,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
     }
 }
 
