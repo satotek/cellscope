@@ -3,7 +3,9 @@ package dev.satotek.cellscope
 import android.telephony.TelephonyManager.NETWORK_TYPE_BITMASK_GSM
 import android.telephony.TelephonyManager.NETWORK_TYPE_BITMASK_IWLAN
 import android.telephony.TelephonyManager.NETWORK_TYPE_BITMASK_LTE
+import android.telephony.TelephonyManager.NETWORK_TYPE_BITMASK_LTE_CA
 import android.telephony.TelephonyManager.NETWORK_TYPE_BITMASK_NR
+import android.telephony.TelephonyManager.NETWORK_TYPE_BITMASK_TD_SCDMA
 import dev.satotek.cellscope.data.telephony.RatLock
 import dev.satotek.cellscope.tile.RatTileService
 import org.junit.Assert.assertEquals
@@ -29,6 +31,21 @@ class RatLockTest {
         assertNull(RatLock.Mode.of(0L))
         assertNull(RatLock.Mode.of(NETWORK_TYPE_BITMASK_LTE or NETWORK_TYPE_BITMASK_GSM))
         assertNull(RatLock.Mode.of(NETWORK_TYPE_BITMASK_GSM))
+    }
+
+    @Suppress("DEPRECATION")
+    @Test fun lteCaBitAloneOrWithLteIsStillAnLteMode() {
+        assertEquals(RatLock.Mode.LTE_ONLY, RatLock.Mode.of(NETWORK_TYPE_BITMASK_LTE_CA))
+        assertEquals(RatLock.Mode.LTE_ONLY, RatLock.Mode.of(NETWORK_TYPE_BITMASK_LTE or NETWORK_TYPE_BITMASK_LTE_CA))
+        assertEquals(RatLock.Mode.NR_LTE, RatLock.Mode.of(NETWORK_TYPE_BITMASK_NR or NETWORK_TYPE_BITMASK_LTE_CA))
+    }
+
+    @Test fun tdScdmaIsTreatedAsAWcdmaFamilyMode() {
+        assertEquals(RatLock.Mode.WCDMA_ONLY, RatLock.Mode.of(NETWORK_TYPE_BITMASK_TD_SCDMA))
+        assertEquals(
+            RatLock.Mode.LTE_WCDMA,
+            RatLock.Mode.of(NETWORK_TYPE_BITMASK_LTE or NETWORK_TYPE_BITMASK_TD_SCDMA),
+        )
     }
 
     @Test fun normalizeCycleEnforcesCanonicalOrderAndMinimumTwo() {
