@@ -47,6 +47,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import dev.satotek.cellscope.R
 import dev.satotek.cellscope.data.model.CellEntry
+import dev.satotek.cellscope.data.model.HistoryWindow
 import dev.satotek.cellscope.data.model.Rat
 import dev.satotek.cellscope.data.model.SignalQuality
 import dev.satotek.cellscope.data.model.SignalSample
@@ -75,7 +76,7 @@ private const val TREND_WINDOW_MS = 5 * 60_000L
  * of filling the card with dashes, since which ones exist differs a lot between chipsets.
  */
 @Composable
-internal fun ServingHero(c: CellEntry?, s: Snapshot) {
+internal fun ServingHero(c: CellEntry?, s: Snapshot, history: HistoryWindow = HistoryWindow.EMPTY) {
     val rat = c?.rat ?: Rat.UNKNOWN
     Panel(
         accent = Palette.rat(rat),
@@ -101,7 +102,7 @@ internal fun ServingHero(c: CellEntry?, s: Snapshot) {
         Spacer(Modifier.height(12.dp))
         RsrpReadout(c)
         Spacer(Modifier.height(12.dp))
-        RsrpTrend(s.history, Modifier.fillMaxWidth().height(64.dp))
+        RsrpTrend(history.samples, Modifier.fillMaxWidth().height(64.dp))
         val reported = reportedDetails(c, s)
         if (reported.isNotEmpty()) {
             Spacer(Modifier.height(16.dp))

@@ -79,6 +79,7 @@ import dev.satotek.cellscope.data.map.TrackDownsampler
 import dev.satotek.cellscope.data.map.TrackLegend
 import dev.satotek.cellscope.data.map.TrackMetric
 import dev.satotek.cellscope.data.map.TrackMetricPalette
+import dev.satotek.cellscope.data.model.HistoryWindow
 import dev.satotek.cellscope.data.model.Snapshot
 import dev.satotek.cellscope.data.replay.Track
 import dev.satotek.cellscope.data.storage.SessionKind
@@ -113,7 +114,7 @@ private const val PERIOD_SESSION = "session"
  * without fighting a scrolling page. What is being measured and where sits in a card on top.
  */
 @Composable
-fun MapScreen(vm: MainViewModel, s: Snapshot) {
+fun MapScreen(vm: MainViewModel, s: Snapshot, history: HistoryWindow = HistoryWindow.EMPTY) {
     var periodKind by rememberSaveable { mutableStateOf(PERIOD_MIN) }
     var minutes by rememberSaveable { mutableIntStateOf(MapWindows.last()) }
     var pickedSessionId by rememberSaveable { mutableLongStateOf(-1L) }
@@ -174,27 +175,28 @@ fun MapScreen(vm: MainViewModel, s: Snapshot) {
         }
     }
 
-    val h = s.history
+    val h = history.samples
+    val events = history.events
     val windowMs = minutes * 60_000L
     val latest = h.lastOrNull()?.t ?: 0L
-    val liveVis = remember(h, windowMs, periodKind) {
+    val liveVis = remember(history, windowMs, periodKind) {
         if (periodKind == PERIOD_MIN) h.filter { it.t >= latest - windowMs } else emptyList()
     }
-    val liveEvents = remember(s.events, liveVis, periodKind) {
-        if (periodKind == PERIOD_MIN) s.events.filter { it.t >= (liveVis.firstOrNull()?.t ?: 0L) } else emptyList()
+    val liveEvents = remember(history, liveVis, periodKind) {
+        if (periodKind == PERIOD_MIN) events.filter { it.t >= (liveVis.firstOrNull()?.t ?: 0L) } else emptyList()
     }
 
     // For Today, append newly arrived in-memory fixes after the initial DB query so the track stays live
     // without re-querying SQLite on every tick.
-    val todayTailSamples = remember(h, dbRange, periodKind) {
+    val todayTailSamples = remember(history, dbRange, periodKind) {
         if (periodKind != PERIOD_TODAY) return@remember emptyList()
         val cutoff = dbRange?.samples?.lastOrNull()?.t ?: TrackDownsampler.startOfDayMs(System.currentTimeMillis())
         h.filter { it.t > cutoff && it.lat?.isFinite() == true && it.lon?.isFinite() == true }
     }
-    val todayTailEvents = remember(s.events, dbRange, periodKind) {
+    val todayTailEvents = remember(history, dbRange, periodKind) {
         if (periodKind != PERIOD_TODAY) return@remember emptyList()
         val cutoff = dbRange?.samples?.lastOrNull()?.t ?: TrackDownsampler.startOfDayMs(System.currentTimeMillis())
-        s.events.filter { it.t > cutoff }
+        events.filter { it.t > cutoff }
     }
 
     val activeSamples = remember(periodKind, liveVis, dbRange, todayTailSamples) {

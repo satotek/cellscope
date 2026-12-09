@@ -1,6 +1,7 @@
 package dev.satotek.cellscope.data
 
 import dev.satotek.cellscope.data.model.CellEvent
+import dev.satotek.cellscope.data.model.HistoryWindow
 import dev.satotek.cellscope.data.model.SignalSample
 import dev.satotek.cellscope.data.storage.EventRecord
 import dev.satotek.cellscope.data.storage.MeasurementRepository
@@ -16,15 +17,20 @@ class HistoryStore {
     private class BufferedEvent(val event: EventRecord, var persisted: Boolean)
 
     private class Buffer {
-        val samples = ArrayDeque<SignalSample>()
+        val samples = ChunkedSampleBuffer()
         val events = ArrayDeque<CellEvent>()
         // Full records retained alongside lightweight chart samples so Save recent / retroactive
         // recording can flush complete metadata into SQLite when always-record is off.
         val records = ArrayDeque<BufferedSample>()
         val eventRecords = ArrayDeque<BufferedEvent>()
+        var version: Long = 0L
+        var cachedEvents: List<CellEvent> = emptyList()
+        var eventsDirty: Boolean = false
+        var cachedWindow: HistoryWindow? = null
     }
 
     private val buffers = HashMap<Int, Buffer>()
+    private var nextVersion = 1L
     private var writeSink: ((SampleRecord, EventRecord?) -> Boolean)? = null
 
     /** Connects the live cache to a batched DB sink (or null to detach in tests). */
@@ -95,8 +101,8 @@ class HistoryStore {
         val minT = nowMs - RETENTION_MS
         for ((subId, loaded) in samplesBySubId) {
             if (loaded.isEmpty()) continue
-            val b = buffers.getOrPut(subId) { Buffer() }
-            val live = b.samples.toList()
+            val existing = buffers[subId]
+            val live = existing?.samples?.snapshot().orEmpty()
             val earliestLiveT = live.firstOrNull()?.t
             val merged = ArrayList<SignalSample>(loaded.size + live.size)
             for (s in loaded) {
@@ -107,7 +113,8 @@ class HistoryStore {
             merged.addAll(live)
             if (merged.isEmpty()) continue
 
-            b.samples.clear()
+            val b = existing ?: Buffer().also { buffers[subId] = it }
+            b.samples.reset()
             b.events.clear()
             val cutoff = maxOf(minT, merged.last().t - RETENTION_MS)
             val startIdx = (merged.size - MAX).coerceAtLeast(0)
@@ -115,7 +122,7 @@ class HistoryStore {
                 val s = merged[i]
                 if (s.t >= cutoff) b.samples.addLast(s)
             }
-            val rebuilt = eventsFrom(b.samples.toList())
+            val rebuilt = eventsFrom(b.samples.snapshot())
             val evStart = (rebuilt.size - MAX_EVENTS).coerceAtLeast(0)
             for (i in evStart until rebuilt.size) {
                 val e = rebuilt[i]
@@ -123,6 +130,9 @@ class HistoryStore {
             }
             while (b.records.isNotEmpty() && b.records.first().record.t < cutoff) b.records.removeFirst()
             while (b.eventRecords.isNotEmpty() && b.eventRecords.first().event.t < cutoff) b.eventRecords.removeFirst()
+            b.eventsDirty = true
+            b.version = nextVersion++
+            b.cachedWindow = null
         }
     }
 
@@ -133,11 +143,17 @@ class HistoryStore {
         if (event != null) {
             b.events.addLast(event)
             while (b.events.size > MAX_EVENTS) b.events.removeFirst()
+            b.eventsDirty = true
         }
         b.samples.addLast(s)
         val cutoff = s.t - RETENTION_MS
         while (b.samples.size > MAX || b.samples.first().t < cutoff) b.samples.removeFirst()
-        while (b.events.isNotEmpty() && b.events.first().t < cutoff) b.events.removeFirst()
+        while (b.events.isNotEmpty() && b.events.first().t < cutoff) {
+            b.events.removeFirst()
+            b.eventsDirty = true
+        }
+        b.version = nextVersion++
+        b.cachedWindow = null
         return event
     }
 
@@ -158,8 +174,28 @@ class HistoryStore {
         while (b.eventRecords.isNotEmpty() && b.eventRecords.first().event.t < cutoff) b.eventRecords.removeFirst()
     }
 
-    @Synchronized fun samples(subId: Int): List<SignalSample> = buffers[subId]?.samples?.toList().orEmpty()
-    @Synchronized fun events(subId: Int): List<CellEvent> = buffers[subId]?.events?.toList().orEmpty()
+    /**
+     * Returns an immutable [HistoryWindow] for [subId]. Reuses the cached window when nothing has
+     * changed for that SIM, and snapshots only chunk references (~N/128) on sample appends.
+     */
+    @Synchronized fun window(subId: Int): HistoryWindow {
+        val b = buffers[subId] ?: return HistoryWindow.EMPTY
+        b.cachedWindow?.let { return it }
+        if (b.eventsDirty) {
+            b.cachedEvents = if (b.events.isEmpty()) emptyList() else b.events.toList()
+            b.eventsDirty = false
+        }
+        val window = HistoryWindow(
+            samples = b.samples.snapshot(),
+            events = b.cachedEvents,
+            version = b.version,
+        )
+        b.cachedWindow = window
+        return window
+    }
+
+    @Synchronized fun samples(subId: Int): List<SignalSample> = window(subId).samples
+    @Synchronized fun events(subId: Int): List<CellEvent> = window(subId).events
     /** Drops the in-memory cache of SIMs that are no longer active. */
     @Synchronized fun retain(subIds: Set<Int>) { buffers.keys.retainAll(subIds) }
     @Synchronized fun clear() { buffers.clear() }
@@ -170,6 +206,9 @@ class HistoryStore {
         // Backstop if timestamps stop advancing; the fastest poll (500 ms) needs 7200 for an hour.
         private const val MAX = 10_000
         private const val MAX_EVENTS = 200
+        private const val CHUNK_SHIFT = 7
+        private const val CHUNK_SIZE = 1 shl CHUNK_SHIFT
+        private const val CHUNK_MASK = CHUNK_SIZE - 1
 
         /** PCI / band / RAT change between two consecutive samples. Pure; used by live add and log replay. */
         fun eventOrNull(prev: SignalSample, next: SignalSample): CellEvent? {
@@ -181,6 +220,77 @@ class HistoryStore {
 
         fun eventsFrom(samples: List<SignalSample>): List<CellEvent> = buildList {
             samples.zipWithNext { a, b -> eventOrNull(a, b)?.let { add(it) } }
+        }
+    }
+
+    /**
+     * Append-only chunked buffer whose [snapshot] shares existing fixed-size arrays without copying
+     * every sample. Each array slot is written once before any snapshot exposes that index, and
+     * eviction advances [headOffset] rather than mutating arrays, so published [ChunkedList] views
+     * stay immutable and safe for concurrent UI readers without locking.
+     */
+    private class ChunkedSampleBuffer {
+        private val chunks = ArrayDeque<Array<Any?>>()
+        private var headOffset = 0
+        private var tailSize = 0
+        var size: Int = 0
+            private set
+
+        @Suppress("UNCHECKED_CAST")
+        fun first(): SignalSample = chunks.first()[headOffset] as SignalSample
+
+        @Suppress("UNCHECKED_CAST")
+        fun lastOrNull(): SignalSample? = if (size == 0) null else chunks.last()[tailSize - 1] as SignalSample
+
+        fun addLast(sample: SignalSample) {
+            if (chunks.isEmpty() || tailSize == CHUNK_SIZE) {
+                chunks.addLast(arrayOfNulls(CHUNK_SIZE))
+                tailSize = 0
+            }
+            chunks.last()[tailSize] = sample
+            tailSize++
+            size++
+        }
+
+        fun removeFirst() {
+            size--
+            if (size == 0) {
+                chunks.clear()
+                headOffset = 0
+                tailSize = 0
+            } else {
+                headOffset++
+                if (headOffset == CHUNK_SIZE) {
+                    chunks.removeFirst()
+                    headOffset = 0
+                }
+            }
+        }
+
+        fun reset() {
+            chunks.clear()
+            headOffset = 0
+            tailSize = 0
+            size = 0
+        }
+
+        fun snapshot(): List<SignalSample> {
+            if (size == 0) return emptyList()
+            val copy = Array<Array<Any?>>(chunks.size) { chunks[it] }
+            return ChunkedList(copy, headOffset, size)
+        }
+    }
+
+    private class ChunkedList(
+        private val chunks: Array<Array<Any?>>,
+        private val headOffset: Int,
+        override val size: Int,
+    ) : AbstractList<SignalSample>(), RandomAccess {
+        @Suppress("UNCHECKED_CAST")
+        override fun get(index: Int): SignalSample {
+            if (index < 0 || index >= size) throw IndexOutOfBoundsException("index=$index, size=$size")
+            val abs = headOffset + index
+            return chunks[abs ushr CHUNK_SHIFT][abs and CHUNK_MASK] as SignalSample
         }
     }
 }

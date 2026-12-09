@@ -194,8 +194,9 @@ fun CellScopeRoot(
     }
 
     if (inPip) {
+        val history by vm.history.collectAsStateWithLifecycle()
         val page by vm.hudPage.collectAsStateWithLifecycle()
-        PipHud(state, page)
+        PipHud(state, history, page)
         return
     }
 
@@ -286,33 +287,44 @@ fun CellScopeRoot(
                             ) { shown ->
                                 CompositionLocalProvider(LocalFabClearance provides fabClearance) {
                                     when (shown) {
-                                        Tab.OVERVIEW -> OverviewScreen(
-                                            state,
-                                            capturing = snapshotState is SnapshotState.Capturing,
-                                            onShowAllCells = { tab = Tab.CELLS.ordinal },
-                                            onSelectSub = selectSub,
-                                            onEnterPip = onEnterPip,
-                                            onTakeSnapshot = { vm.takeSnapshot() },
-                                            recording = recording,
-                                            recordingSince = activeSession?.takeIf { it.active }?.startT,
-                                            onToggleRecording = {
-                                                if (recording) {
-                                                    haptics.performHapticFeedback(HapticFeedbackType.ToggleOff)
-                                                    vm.stopRecording()
-                                                } else {
-                                                    showStartRecordingDialog = true
-                                                }
-                                            },
-                                            onSaveRecent = { showSaveRecentDialog = true },
-                                        )
+                                        Tab.OVERVIEW -> {
+                                            val history by vm.history.collectAsStateWithLifecycle()
+                                            OverviewScreen(
+                                                state,
+                                                history = history,
+                                                capturing = snapshotState is SnapshotState.Capturing,
+                                                onShowAllCells = { tab = Tab.CELLS.ordinal },
+                                                onSelectSub = selectSub,
+                                                onEnterPip = onEnterPip,
+                                                onTakeSnapshot = { vm.takeSnapshot() },
+                                                recording = recording,
+                                                recordingSince = activeSession?.takeIf { it.active }?.startT,
+                                                onToggleRecording = {
+                                                    if (recording) {
+                                                        haptics.performHapticFeedback(HapticFeedbackType.ToggleOff)
+                                                        vm.stopRecording()
+                                                    } else {
+                                                        showStartRecordingDialog = true
+                                                    }
+                                                },
+                                                onSaveRecent = { showSaveRecentDialog = true },
+                                            )
+                                        }
                                         Tab.CELLS -> {
+                                            val history by vm.history.collectAsStateWithLifecycle()
                                             val visitedCells by vm.visitedCells.collectAsStateWithLifecycle()
                                             val visitedSites by vm.visitedSites.collectAsStateWithLifecycle()
                                             val gnbBits by vm.gnbBits.collectAsStateWithLifecycle()
-                                            CellsScreen(state, visitedCells, visitedSites, gnbBits)
+                                            CellsScreen(state, history, visitedCells, visitedSites, gnbBits)
                                         }
-                                        Tab.SIGNAL -> SignalScreen(state)
-                                        Tab.MAP -> MapScreen(vm, state)
+                                        Tab.SIGNAL -> {
+                                            val history by vm.history.collectAsStateWithLifecycle()
+                                            SignalScreen(state, history)
+                                        }
+                                        Tab.MAP -> {
+                                            val history by vm.history.collectAsStateWithLifecycle()
+                                            MapScreen(vm, state, history)
+                                        }
                                         Tab.MORE -> MoreScreen(vm, state, onExit = onExit)
                                     }
                                 }
@@ -364,6 +376,7 @@ fun CellScopeRoot(
                             includeLocation = req.includeLocation,
                             includeDetails = req.includeDetails,
                             includeDevice = req.includeDevice,
+                            lastSample = req.lastSample,
                             onCaptured = { vm.onSnapshotCaptured(it.asAndroidBitmap()) },
                             onFailed = { vm.onSnapshotFailed(it) },
                         )

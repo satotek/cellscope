@@ -2,6 +2,7 @@ package dev.satotek.cellscope
 
 import dev.satotek.cellscope.data.HistoryStore
 import dev.satotek.cellscope.data.model.CellEventKind
+import dev.satotek.cellscope.data.model.HistoryWindow
 import dev.satotek.cellscope.data.model.Rat
 import dev.satotek.cellscope.data.model.SignalSample
 import dev.satotek.cellscope.data.storage.EventRecord
@@ -14,6 +15,9 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotEquals
+import org.junit.Assert.assertNotSame
+import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -177,5 +181,59 @@ class HistoryStoreTest {
         assertEquals(4, db.samples.size)
         assertEquals(5, history.samples(1).size)
         scope.cancel()
+    }
+
+    @Test fun windowIncrementsVersionIsolatesSimsAndReusesUnchangedSnapshots() {
+        assertSame(HistoryWindow.EMPTY, history.window(1))
+
+        history.add(1, sample(1_000L, pci = 1))
+        val w1 = history.window(1)
+        assertTrue(w1.version > 0L)
+        assertEquals(1, w1.samples.size)
+        // Repeated reads with no mutation reuse the exact same HistoryWindow instance (no copy).
+        assertSame(w1, history.window(1))
+
+        // Writing to another SIM must not invalidate SIM 1's cached window.
+        history.add(2, sample(1_000L, pci = 9))
+        val wSim2 = history.window(2)
+        assertSame(w1, history.window(1))
+        assertNotEquals(w1.version, wSim2.version)
+        assertNotEquals(w1, wSim2)
+
+        // Appending a sample with no cell change bumps version but reuses the events list.
+        history.add(1, sample(2_000L, pci = 1))
+        val w2 = history.window(1)
+        assertTrue(w2.version > w1.version)
+        assertNotEquals(w1, w2)
+        assertSame(w1.events, w2.events)
+
+        // A handover rebuilds events and bumps version again.
+        history.add(1, sample(3_000L, pci = 2))
+        val w3 = history.window(1)
+        assertTrue(w3.version > w2.version)
+        assertNotSame(w2.events, w3.events)
+        assertEquals(1, w3.events.size)
+
+        // Clearing returns EMPTY and later writes keep strictly increasing versions.
+        history.clear()
+        assertSame(HistoryWindow.EMPTY, history.window(1))
+        history.add(1, sample(4_000L, pci = 2))
+        assertTrue(history.window(1).version > w3.version)
+    }
+
+    @Test fun publishedWindowRemainsImmutableAcrossChunkGrowthEvictionAndClear() {
+        // Cross multiple 128-element chunks so both head eviction and tail growth are exercised.
+        for (i in 0 until 300) history.add(1, sample(i * 1_000L, pci = 1))
+        val snapshot = history.window(1)
+        val expectedTimestamps = (0 until 300).map { it * 1_000L }
+
+        // Append more samples into the active tail chunk, then trigger front eviction past RETENTION_MS.
+        for (i in 300 until 450) history.add(1, sample(i * 1_000L, pci = 1))
+        history.add(1, sample(HistoryStore.RETENTION_MS + 200_000L, pci = 2))
+        history.clear()
+
+        // The earlier snapshot must still read its original 300 samples untouched.
+        assertEquals(300, snapshot.samples.size)
+        assertEquals(expectedTimestamps, snapshot.samples.map { it.t })
     }
 }

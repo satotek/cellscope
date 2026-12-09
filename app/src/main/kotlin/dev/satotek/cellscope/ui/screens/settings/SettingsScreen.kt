@@ -44,7 +44,7 @@ fun SettingsScreen(vm: MainViewModel, s: Snapshot, section: String) {
             "privilege" -> privilegeSection(vm, s) { confirm = it }
 
             // ---- recording & storage -----------------------------------------------------------
-            "record" -> recordSection(vm, s) { confirm = it }
+            "record" -> recordSection(vm) { confirm = it }
         }
     }
     confirm?.let { k ->

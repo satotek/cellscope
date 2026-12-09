@@ -57,6 +57,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import dev.satotek.cellscope.data.model.HistoryWindow
 import dev.satotek.cellscope.data.model.Rat
 import dev.satotek.cellscope.data.model.SignalSample
 import dev.satotek.cellscope.data.model.Snapshot
@@ -76,8 +77,9 @@ import dev.satotek.cellscope.ui.components.ChartWindows
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-fun SignalScreen(s: Snapshot) {
-    val h = s.history
+fun SignalScreen(s: Snapshot, history: HistoryWindow = HistoryWindow.EMPTY) {
+    val h = history.samples
+    val events = history.events
     var minutes by rememberSaveable { mutableIntStateOf(ChartWindows.DEFAULT_MINUTES) }
     // One cursor shared by every chart on the tab: the charts already stack on a common time axis,
     // so a tap reads all of them at that moment instead of opening a sheet that redraws one of
@@ -195,7 +197,7 @@ fun SignalScreen(s: Snapshot) {
         }
         item {
             ChartPanel("RSRP", "dBm", last?.rsrp, Palette.rsrp(last?.rsrp), hasNr, last?.nrRsrp, servingColor = servingColor) {
-                SignalChart(h, s.events, listOfNotNull(
+                SignalChart(h, events, listOfNotNull(
                     Series("serving", servingColor) { it.rsrp },
                     if (hasNr) Series("NR SCC", Palette.nr) { it.nrRsrp } else null,
                 ), -140, -60, 20, zonesRsrp, windowMs, heightDp = 140, cursorT = cursor?.t, onTapSample = onTap, range = range, modifier = pan,
@@ -204,7 +206,7 @@ fun SignalScreen(s: Snapshot) {
         }
         item {
             ChartPanel("RSRQ", "dB", last?.rsrq, Palette.rsrq(last?.rsrq), hasNr, last?.nrRsrq, servingColor = servingColor) {
-                SignalChart(h, s.events, listOfNotNull(
+                SignalChart(h, events, listOfNotNull(
                     Series("serving", servingColor) { it.rsrq },
                     if (hasNr) Series("NR SCC", Palette.nr) { it.nrRsrq } else null,
                 ), -25, 0, 5, zonesRsrq, windowMs, heightDp = 120, cursorT = cursor?.t, onTapSample = onTap, range = range, modifier = pan,
@@ -213,7 +215,7 @@ fun SignalScreen(s: Snapshot) {
         }
         item {
             ChartPanel("SINR", "dB", last?.sinr, Palette.sinr(last?.sinr), hasNr, last?.nrSinr, servingColor = servingColor) {
-                SignalChart(h, s.events, listOfNotNull(
+                SignalChart(h, events, listOfNotNull(
                     Series("serving", servingColor) { it.sinr },
                     if (hasNr) Series("NR SCC", Palette.nr) { it.nrSinr } else null,
                 ), -10, 30, 10, zonesSinr, windowMs, heightDp = 120, cursorT = cursor?.t, onTapSample = onTap, range = range, modifier = pan,
@@ -234,7 +236,7 @@ fun SignalScreen(s: Snapshot) {
                 if (keys.isEmpty()) Text(stringResource(R.string.signal_neighbours_empty),
                     style = MaterialTheme.typography.bodySmall, color = Palette.textDim)
                 Spacer(Modifier.height(6.dp))
-                SignalChart(h, s.events,
+                SignalChart(h, events,
                     listOf(Series("serving", servingColor) { it.rsrp }) + keys.map { k ->
                         Series(k, neighbourColor(k)) { smp -> smp.neighbours.firstOrNull { it.key == k }?.rsrp }
                     }, -140, -60, 20, zonesRsrp, windowMs, heightDp = 150, pillsFor = 1, cursorT = cursor?.t, onTapSample = onTap, range = range, modifier = pan,
@@ -244,14 +246,14 @@ fun SignalScreen(s: Snapshot) {
         }
         // Moved here from the old Traffic tab: they are time series like the radio charts and
         // read best against the same window.
-        item { ThroughputChartPanel(h, s.events, windowMs, range, cursor?.t, onTap, pan, at = cursor, scrubOnLongPress = true, onScrubbing = onScrub) }
-        item { RttChartPanel(h, s.events, windowMs, range, cursor?.t, onTap, pan, at = cursor, scrubOnLongPress = true, onScrubbing = onScrub) }
+        item { ThroughputChartPanel(h, events, windowMs, range, cursor?.t, onTap, pan, at = cursor, scrubOnLongPress = true, onScrubbing = onScrub) }
+        item { RttChartPanel(h, events, windowMs, range, cursor?.t, onTap, pan, at = cursor, scrubOnLongPress = true, onScrubbing = onScrub) }
         item {
             // The same window as the charts above, so the map and the curves describe one stretch of time.
             val track = remember(vis) { Track.points(vis) }
             val following = pinnedEnd == null
             if (track.size >= 2) {
-                TrackPanel(stringResource(R.string.signal_map), track, s.events.filter { it.t >= (vis.firstOrNull()?.t ?: 0L) },
+                TrackPanel(stringResource(R.string.signal_map), track, events.filter { it.t >= (vis.firstOrNull()?.t ?: 0L) },
                     cursor?.t, onSelect = { place(it) }, resetKey = s.sim?.subId to minutes, live = following)
             } else Panel {
                 Text(stringResource(R.string.signal_map), style = MaterialTheme.typography.labelSmall, color = Palette.textDim)
@@ -259,16 +261,16 @@ fun SignalScreen(s: Snapshot) {
             }
         }
         // Cell changes: newest first, 5 rows by default so the tab doesn't grow without bound; expand on demand.
-        val shown = if (eventsExpanded) s.events.asReversed().take(50) else s.events.asReversed().take(5)
+        val shown = if (eventsExpanded) events.asReversed().take(50) else events.asReversed().take(5)
         item {
             Row(Modifier.fillMaxWidth().padding(top = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                Text(stringResource(R.string.signal_changes, s.events.size), style = MaterialTheme.typography.labelSmall, color = Palette.textDim, modifier = Modifier.weight(1f))
-                if (s.events.size > 5) TextButton(onClick = { eventsExpanded = !eventsExpanded }, contentPadding = ButtonDefaults.ExtraSmallContentPadding) {
+                Text(stringResource(R.string.signal_changes, events.size), style = MaterialTheme.typography.labelSmall, color = Palette.textDim, modifier = Modifier.weight(1f))
+                if (events.size > 5) TextButton(onClick = { eventsExpanded = !eventsExpanded }, contentPadding = ButtonDefaults.ExtraSmallContentPadding) {
                     Text(if (eventsExpanded) stringResource(R.string.show_less) else stringResource(R.string.show_all))
                 }
             }
         }
-        if (s.events.isEmpty()) item { Text("—", fontFamily = Mono, color = Palette.textDim) }
+        if (events.isEmpty()) item { Text("—", fontFamily = Mono, color = Palette.textDim) }
         items(shown, key = { "${it.t}:${it.to.rat}:${it.to.band}:${it.to.pci}" }) { event ->
             TextButton(onClick = { place(event.t) }, contentPadding = PaddingValues(0.dp), modifier = Modifier.animateItem().fillMaxWidth()) {
                 EventRow(event)
@@ -276,7 +278,7 @@ fun SignalScreen(s: Snapshot) {
         }
     }
     if (fullScreen && h.isNotEmpty()) FullScreenDialog(onDismiss = { fullScreen = false }) {
-        StackedCharts(h, s.events, cursor, (viewEnd - windowMs)..viewEnd, minutes,
+        StackedCharts(h, events, cursor, (viewEnd - windowMs)..viewEnd, minutes,
             onMinutes = { minutes = it }, onSelect = onTap, onScrubbing = onScrub,
             onStep = if (cursor != null) ::step else null, onClose = { fullScreen = false },
             live = pinnedEnd == null && cursor == null, onGoLive = ::clearCursor)
@@ -284,7 +286,7 @@ fun SignalScreen(s: Snapshot) {
     cursor?.let { smp ->
         CursorBar(smp, onStep = ::step, onDetails = { detailsOpen = true }, onClose = ::clearCursor,
             modifier = Modifier.align(Alignment.BottomCenter).padding(start = 16.dp, end = 16.dp, bottom = 12.dp + LocalFabClearance.current))
-        if (detailsOpen) SampleDetailsSheet(smp, s.events, onStep = ::step, onDismiss = { detailsOpen = false })
+        if (detailsOpen) SampleDetailsSheet(smp, events, onStep = ::step, onDismiss = { detailsOpen = false })
     }
     }
 }

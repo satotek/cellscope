@@ -46,7 +46,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.ui.unit.sp
 import dev.satotek.cellscope.R
 import dev.satotek.cellscope.data.model.CellEventKind
-import dev.satotek.cellscope.data.model.Snapshot
+import dev.satotek.cellscope.data.model.HistoryWindow
 import dev.satotek.cellscope.data.stats.BandShare
 import dev.satotek.cellscope.data.stats.DistBin
 import dev.satotek.cellscope.data.stats.StatsAgg
@@ -65,13 +65,13 @@ import dev.satotek.cellscope.ui.components.fmtSpan
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-fun StatsScreen(s: Snapshot) {
+fun StatsScreen(history: HistoryWindow) {
     var minutes by rememberSaveable { mutableIntStateOf(ChartWindows.DEFAULT_MINUTES) }
     val windowMs = minutes * 60_000L
-    val lastT = s.history.lastOrNull()?.t ?: 0L
+    val lastT = history.lastSample?.t ?: 0L
     val range = (lastT - windowMs)..lastT
     val thresholds = LocalSignalThresholds.current
-    val agg = remember(s.history, s.events, windowMs, thresholds) { StatsAggregator.aggregate(s.history, s.events, range, thresholds) }
+    val agg = remember(history, windowMs, thresholds) { StatsAggregator.aggregate(history.samples, history.events, range, thresholds) }
 
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         item {

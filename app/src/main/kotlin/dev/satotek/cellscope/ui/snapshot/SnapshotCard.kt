@@ -51,6 +51,7 @@ import androidx.compose.ui.unit.sp
 import dev.satotek.cellscope.R
 import dev.satotek.cellscope.data.model.Rat
 import dev.satotek.cellscope.data.model.SignalQuality
+import dev.satotek.cellscope.data.model.SignalSample
 import dev.satotek.cellscope.data.model.Snapshot
 import dev.satotek.cellscope.data.model.ccLong
 import dev.satotek.cellscope.data.model.ccSplit
@@ -87,6 +88,7 @@ fun SnapshotCard(
     includeLocation: Boolean = true,
     includeDetails: Boolean = false,
     includeDevice: Boolean = true,
+    lastSample: SignalSample? = null,
 ) {
     Column(
         Modifier.size(SNAPSHOT_WIDTH_PX.dp, SNAPSHOT_HEIGHT_PX.dp).background(Palette.bg).padding(Pad),
@@ -96,7 +98,7 @@ fun SnapshotCard(
         Hero(s)
         IdentityChips(s)
         // One run of tiles, so a lone SINR does not leave a mostly empty row above the details.
-        Tiles(primaryTiles(s) + if (includeDetails) detailTiles(s) else emptyList())
+        Tiles(primaryTiles(s, lastSample) + if (includeDetails) detailTiles(s, lastSample) else emptyList())
         CaBar(s)
         if (includeLocation) MapArea(s, map) else Spacer(Modifier.weight(1f))
         Footer(includeDevice)
@@ -204,9 +206,8 @@ private data class Tile(val label: String, val value: String, val colour: @Compo
 
 private fun mbps(bps: Long?): String? = bps?.takeIf { it > 0 }?.let { String.format(Locale.US, "%.1f", it / 1e6) }
 
-private fun primaryTiles(s: Snapshot): List<Tile> {
+private fun primaryTiles(s: Snapshot, last: SignalSample?): List<Tile> {
     val c = s.serving
-    val last = s.history.lastOrNull()
     val rtt = last?.rttMs
     return listOfNotNull(
         c?.sinr?.let { v -> Tile("SINR", "$v dB") { Palette.sinr(v) } },
@@ -215,10 +216,9 @@ private fun primaryTiles(s: Snapshot): List<Tile> {
     )
 }
 
-private fun detailTiles(s: Snapshot): List<Tile> {
+private fun detailTiles(s: Snapshot, last: SignalSample?): List<Tile> {
     val c = s.serving
     val n = s.network
-    val last = s.history.lastOrNull()
     return listOfNotNull(
         c?.rsrq?.let { v -> Tile("RSRQ", "$v dB") { Palette.rsrq(v) } },
         c?.cqi?.let { Tile("CQI", "$it") { Palette.text } },
@@ -366,6 +366,7 @@ fun SnapshotCaptureHost(
     includeLocation: Boolean = true,
     includeDetails: Boolean = false,
     includeDevice: Boolean = true,
+    lastSample: SignalSample? = null,
     onCaptured: (ImageBitmap) -> Unit,
     onFailed: (String) -> Unit,
 ) {
@@ -382,11 +383,11 @@ fun SnapshotCaptureHost(
                 },
         ) {
             CellScopeTheme(darkTheme = true) {
-                SnapshotCard(snapshot, map, takenAt, includeLocation, includeDetails, includeDevice)
+                SnapshotCard(snapshot, map, takenAt, includeLocation, includeDetails, includeDevice, lastSample)
             }
         }
     }
-    LaunchedEffect(snapshot, map, takenAt, includeLocation, includeDetails, includeDevice) {
+    LaunchedEffect(snapshot, map, takenAt, includeLocation, includeDetails, includeDevice, lastSample) {
         repeat(8) { withFrameNanos { } }
         runCatching {
             val img = graphicsLayer.toImageBitmap()

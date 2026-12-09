@@ -13,6 +13,7 @@ import dev.satotek.cellscope.data.model.CarrierComponent
 import dev.satotek.cellscope.data.model.CellEntry
 import dev.satotek.cellscope.data.model.CellEvent
 import dev.satotek.cellscope.data.model.DataCall
+import dev.satotek.cellscope.data.model.HistoryWindow
 import dev.satotek.cellscope.data.model.NbSample
 import dev.satotek.cellscope.data.model.NetworkState
 import dev.satotek.cellscope.data.model.PrivilegeLevel
@@ -76,6 +77,11 @@ object PreviewData {
             rttMs = if (i % 37 == 0) -1.0 else 30.0 + 10 * sin(i / 5.0),
         )
     }
+    val historyWindow = HistoryWindow(
+        samples = history,
+        events = listOf(CellEvent(history[180].t, history[179], history[180])),
+        version = 1L,
+    )
     val snapshot = Snapshot(
         cells = cells,
         network = NetworkState(
@@ -85,8 +91,6 @@ object PreviewData {
             plmn = "44054", dataState = "CONNECTED", dataActivity = "▲▼ INOUT", imsRegistered = true, imsTransport = "NR", voNrEnabled = null,
             callState = "IDLE", rawServiceState = "{mVoiceRegState=0(IN_SERVICE) …}",
         ),
-        history = history,
-        events = listOf(CellEvent(history[180].t, history[179], history[180])),
         root = RootState(true, true, cc, "mPhysicalChannelConfigs=[…]", listOf("09-17 10:00:00.000 D NetworkTypeController: [0] NrConnectedAdvancedState: process EVENT_…"), mapOf("gsm.version.baseband" to "g6-…"), calls),
         privilege = PrivilegeLevel.ROOT, permissionsGranted = true, lastUpdate = history.last().t, updateCount = 300,
         location = 35.6812 to 139.7671, locationAccuracyM = 8f  // Tokyo Station — fake data must not carry a real location,
@@ -94,39 +98,39 @@ object PreviewData {
 }
 
 @Preview(name = "Home", showBackground = true, backgroundColor = 0xFF0B0F14, heightDp = 1600)
-@Composable fun PreviewOverview() = CellScopeTheme { OverviewScreen(PreviewData.snapshot) }
+@Composable fun PreviewOverview() = CellScopeTheme { OverviewScreen(PreviewData.snapshot, PreviewData.historyWindow) }
 
 @Preview(name = "Cells", showBackground = true, backgroundColor = 0xFF0B0F14, heightDp = 1400)
-@Composable fun PreviewCells() = CellScopeTheme { CellsScreen(PreviewData.snapshot) }
+@Composable fun PreviewCells() = CellScopeTheme { CellsScreen(PreviewData.snapshot, PreviewData.historyWindow) }
 
 @Preview(name = "Signal", showBackground = true, backgroundColor = 0xFF0B0F14, heightDp = 2400)
-@Composable fun PreviewSignal() = CellScopeTheme { SignalScreen(PreviewData.snapshot) }
+@Composable fun PreviewSignal() = CellScopeTheme { SignalScreen(PreviewData.snapshot, PreviewData.historyWindow) }
 
 @Preview(name = "Raw", showBackground = true, backgroundColor = 0xFF0B0F14, heightDp = 1200)
 @Composable fun PreviewRaw() = CellScopeTheme { RawScreen(PreviewData.snapshot) }
 
 @Preview(name = "Stats", showBackground = true, backgroundColor = 0xFF0B0F14, heightDp = 1800)
-@Composable fun PreviewStats() = CellScopeTheme { StatsScreen(PreviewData.snapshot) }
+@Composable fun PreviewStats() = CellScopeTheme { StatsScreen(PreviewData.historyWindow) }
 
 @Preview(name = "More", showBackground = true, backgroundColor = 0xFF0B0F14, heightDp = 800)
-@Composable fun PreviewMore() = CellScopeTheme { MoreScreen(PreviewData.snapshot, PrivAppInstaller.State.ACTIVE) }
+@Composable fun PreviewMore() = CellScopeTheme { MoreScreen(PreviewData.snapshot, PrivAppInstaller.State.ACTIVE, previewHistory = PreviewData.historyWindow) }
 
 @Preview(name = "PiP", showBackground = true, backgroundColor = 0xFF0B0F14, widthDp = 320, heightDp = 180)
-@Composable fun PreviewPip() = CellScopeTheme { PipHud(PreviewData.snapshot, HudPage.SERVING) }
+@Composable fun PreviewPip() = CellScopeTheme { PipHud(PreviewData.snapshot, PreviewData.historyWindow, HudPage.SERVING) }
 
 @Preview(name = "PiP throughput", showBackground = true, backgroundColor = 0xFF0B0F14, widthDp = 320, heightDp = 180)
-@Composable fun PreviewPipThru() = CellScopeTheme { PipHud(PreviewData.snapshot, HudPage.THROUGHPUT) }
+@Composable fun PreviewPipThru() = CellScopeTheme { PipHud(PreviewData.snapshot, PreviewData.historyWindow, HudPage.THROUGHPUT) }
 
 @Preview(name = "PiP expanded", showBackground = true, backgroundColor = 0xFF0B0F14, widthDp = 400, heightDp = 360)
-@Composable fun PreviewPipExpanded() = CellScopeTheme { PipHud(PreviewData.snapshot) }
+@Composable fun PreviewPipExpanded() = CellScopeTheme { PipHud(PreviewData.snapshot, PreviewData.historyWindow) }
 
 @Preview(name = "Snapshot card", showBackground = true, backgroundColor = 0xFF0B0F14, widthDp = 1080, heightDp = 1620)
 @Composable fun PreviewSnapshotCard() = CellScopeTheme(darkTheme = true) {
-    SnapshotCard(PreviewData.snapshot, map = null, takenAt = PreviewData.snapshot.lastUpdate)
+    SnapshotCard(PreviewData.snapshot, map = null, takenAt = PreviewData.snapshot.lastUpdate, lastSample = PreviewData.historyWindow.lastSample)
 }
 
 @Preview(name = "Replay", showBackground = true, backgroundColor = 0xFF0B0F14, heightDp = 2200)
 @Composable fun PreviewReplay() = CellScopeTheme {
-    val h = PreviewData.snapshot.history
+    val h = PreviewData.history
     ReplayScreen(ReplayData(h, HistoryStore.eventsFrom(h)), "cellscope-preview.jsonl")
 }

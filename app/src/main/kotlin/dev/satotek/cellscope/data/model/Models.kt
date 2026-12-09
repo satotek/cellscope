@@ -156,6 +156,37 @@ data class CellEvent(val t: Long, val from: SignalSample, val to: SignalSample) 
 /** What changed between two samples. [code] is the text stored and exported. */
 enum class CellEventKind(val code: String) { HANDOVER("HO"), BAND("BAND"), RAT("RAT") }
 
+/**
+ * Immutable view of one SIM's retained chart history and cell-change events.
+ * Equality uses [version] (strictly monotonic per store mutation) so StateFlow conflation and
+ * Compose `remember` keys run in O(1) instead of comparing thousands of samples element-by-element.
+ */
+class HistoryWindow(
+    val samples: List<SignalSample> = emptyList(),
+    val events: List<CellEvent> = emptyList(),
+    val version: Long = 0L,
+) {
+    val lastSample: SignalSample? get() = samples.lastOrNull()
+
+    override fun equals(other: Any?): Boolean =
+        this === other || (other is HistoryWindow &&
+            version == other.version &&
+            samples.size == other.samples.size &&
+            events.size == other.events.size &&
+            (version != 0L || (samples == other.samples && events == other.events)))
+
+    override fun hashCode(): Int =
+        if (version != 0L) version.hashCode()
+        else 31 * samples.hashCode() + events.hashCode()
+
+    override fun toString(): String =
+        "HistoryWindow(samples=${samples.size}, events=${events.size}, version=$version)"
+
+    companion object {
+        val EMPTY = HistoryWindow()
+    }
+}
+
 /** Everything that requires root. */
 data class RootState(
     val available: Boolean? = null,       // null = not probed yet
@@ -175,8 +206,6 @@ enum class PrivilegeLevel { NORMAL, ROOT, PRIV_APP }
 data class Snapshot(
     val cells: List<CellEntry> = emptyList(),
     val network: NetworkState = NetworkState(),
-    val history: List<SignalSample> = emptyList(),
-    val events: List<CellEvent> = emptyList(),
     val root: RootState = RootState(),
     val privilege: PrivilegeLevel = PrivilegeLevel.NORMAL,
     val permissionsGranted: Boolean = false,

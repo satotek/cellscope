@@ -45,9 +45,9 @@ class DemoActivity : ComponentActivity() {
             CellScopeTheme {
                 Box(Modifier.fillMaxSize().background(Palette.bg).safeDrawingPadding()) {
                     when (screen) {
-                        "cells" -> CellsScreen(snapshot)
-                        "signal" -> SignalScreen(snapshot)
-                        else -> OverviewScreen(snapshot)
+                        "cells" -> CellsScreen(snapshot, PreviewData.historyWindow)
+                        "signal" -> SignalScreen(snapshot, PreviewData.historyWindow)
+                        else -> OverviewScreen(snapshot, PreviewData.historyWindow)
                     }
                 }
             }

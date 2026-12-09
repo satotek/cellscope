@@ -5,6 +5,7 @@ import android.os.SystemClock
 import dev.satotek.cellscope.data.HistoryStore
 import dev.satotek.cellscope.data.Pinger
 import dev.satotek.cellscope.data.location.LocationRepository
+import dev.satotek.cellscope.data.model.HistoryWindow
 import dev.satotek.cellscope.data.model.NbSample
 import dev.satotek.cellscope.data.model.NetworkState
 import dev.satotek.cellscope.data.model.PrivilegeLevel
@@ -50,7 +51,7 @@ class SamplingEngine(
     private val telephonyFactory: (Int) -> TelephonyRepository,
     private val locationSource: LocationRepository,
     private val storage: MeasurementRepository,
-    private val history: HistoryStore,
+    private val historyStore: HistoryStore,
     private val defaultDataSubId: () -> Int,
     private val defaultDataSlot: () -> Int?,
     private val pollIntervalMs: () -> Long,
@@ -76,6 +77,9 @@ class SamplingEngine(
     private val _state = MutableStateFlow(Snapshot())
     val state: StateFlow<Snapshot> = _state
 
+    private val _history = MutableStateFlow(historyStore.window(_selectedSub.value))
+    val history: StateFlow<HistoryWindow> = _history
+
     private val visitSamples = Channel<Snapshot>(Channel.CONFLATED)
 
     private var pollJob: Job? = null
@@ -91,7 +95,7 @@ class SamplingEngine(
     private var subPickedByUser = false
 
     init {
-        history.attach(storage::enqueue)
+        historyStore.attach(storage::enqueue)
         bindRepoFlows()
         scope.launch { simsRepo.sims.collect { onSims(it) } }
         scope.launch { summaryMonitor.summaries.collect { summaries -> _state.update { it.copy(simSummaries = summaries) } } }
@@ -111,11 +115,10 @@ class SamplingEngine(
         }
     }
 
-    /** Loads the recent window from SQLite into [history] and republishes it into [state]. */
+    /** Loads the recent window from SQLite into [historyStore] and publishes it on [history]. */
     suspend fun hydrateHistory() {
-        history.hydrate(storage, nowMs = clock())
-        val sub = _selectedSub.value
-        _state.update { it.copy(history = history.samples(sub), events = history.events(sub)) }
+        historyStore.hydrate(storage, nowMs = clock())
+        _history.value = historyStore.window(_selectedSub.value)
     }
 
     fun hasPermissions(): Boolean = repo.hasPermissions()
@@ -135,7 +138,7 @@ class SamplingEngine(
     private fun onSims(list: List<SimInfo>) {
         if (repo.hasPermissions()) summaryMonitor.sync(list)
         // An empty list is also what arrives before permissions; keep history until a real list says otherwise.
-        if (list.isNotEmpty()) history.retain(list.map { it.subId }.toSet())
+        if (list.isNotEmpty()) historyStore.retain(list.map { it.subId }.toSet())
         val selected = _selectedSub.value
         // Switching the data SIM in Settings does not restart this process, so an app the user has
         // not steered would otherwise keep watching the SIM that was default when it launched.
@@ -155,7 +158,10 @@ class SamplingEngine(
             ?: defaultDataSubId()
         _state.update { it.copy(sims = list) }
         if (fallback != repo.subId) applySub(fallback)
-        else _state.update { it.copy(sim = list.firstOrNull { s -> s.subId == fallback }) }
+        else {
+            _state.update { it.copy(sim = list.firstOrNull { s -> s.subId == fallback }) }
+            _history.value = historyStore.window(fallback)
+        }
     }
 
     private fun applySub(subId: Int) {
@@ -170,12 +176,11 @@ class SamplingEngine(
         rebindRepo(subId)
         _selectedSub.value = subId
         // Each SIM keeps its own history, so the chart never stitches two SIMs into a fake handover.
+        _history.value = historyStore.window(subId)
         _state.update {
             it.copy(
                 cells = emptyList(),
                 network = NetworkState(),
-                history = history.samples(subId),
-                events = history.events(subId),
                 sim = sim,
                 root = it.root.copy(physicalChannels = emptyList(), physicalChannelsRaw = "", physicalChannelsSource = "", physicalChannelsReadAt = 0L, dataCalls = emptyList()),
             )
@@ -334,7 +339,7 @@ class SamplingEngine(
         )
         val sub = repo.subId
         val record = SampleRecord.fromSnapshot(s, sample, subId = sub, slot = s.sim?.slotIndex, simLabel = s.sim?.label)
-        history.addRecord(sub, record, sample)
+        historyStore.addRecord(sub, record, sample)
         // Standby SIMs get a signal-only sample so switching to one shows its recent past.
         // Throughput and ping are device-wide, so they are copied rather than left as gaps.
         s.sims.filter { it.subId != sub }.forEach { sim ->
@@ -352,17 +357,18 @@ class SamplingEngine(
                 simLabel = sim.label,
                 accM = s.locationAccuracyM,
             )
-            history.addRecord(sim.subId, passiveRecord, passiveSample)
+            historyStore.addRecord(sim.subId, passiveRecord, passiveSample)
         }
-        _state.update { it.copy(history = history.samples(sub), events = history.events(sub), lastUpdate = now, updateCount = it.updateCount + 1).withNrConnection() }
+        _history.value = historyStore.window(sub)
+        _state.update { it.copy(lastUpdate = now, updateCount = it.updateCount + 1).withNrConnection() }
         if (visits != null) visitSamples.trySend(_state.value)
     }
 
     fun flushStorage() = storage.flush()
 
     fun clearHistory() {
-        history.clear()
-        _state.update { it.copy(history = emptyList(), events = emptyList()) }
+        historyStore.clear()
+        _history.value = HistoryWindow.EMPTY
         scope.launch { storage.clearUnprotectedHistory() }
     }
 

@@ -76,6 +76,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.satotek.cellscope.MainViewModel
 import dev.satotek.cellscope.R
+import dev.satotek.cellscope.data.model.HistoryWindow
 import dev.satotek.cellscope.data.model.Snapshot
 import dev.satotek.cellscope.data.replay.LogReader
 import dev.satotek.cellscope.data.root.PrivAppInstaller
@@ -100,7 +101,14 @@ fun MoreScreen(vm: MainViewModel, state: Snapshot, onExit: () -> Unit = {}) {
 }
 
 @Composable
-fun MoreScreen(state: Snapshot, privApp: PrivAppInstaller.State?, setup: @Composable (String) -> Unit = {}, onExit: () -> Unit = {}, vm: MainViewModel? = null) {
+fun MoreScreen(
+    state: Snapshot,
+    privApp: PrivAppInstaller.State?,
+    setup: @Composable (String) -> Unit = {},
+    onExit: () -> Unit = {},
+    vm: MainViewModel? = null,
+    previewHistory: HistoryWindow = HistoryWindow.EMPTY,
+) {
     var sub by rememberSaveable { mutableStateOf<String?>(null) }
     var replaySessionId by rememberSaveable { mutableStateOf<Long?>(null) }
     val noUpdate = remember { MutableStateFlow<UpdateState>(UpdateState.Unknown) }
@@ -153,7 +161,14 @@ fun MoreScreen(state: Snapshot, privApp: PrivAppInstaller.State?, setup: @Compos
         }
         else -> when (s) {
         "visits" -> SubScreen(stringResource(R.string.more_visits), onBack = goBack) { if (vm != null) VisitedCellsScreen(vm) }
-        "stats" -> SubScreen(stringResource(R.string.tab_stats), onBack = goBack) { StatsScreen(state) }
+        "stats" -> SubScreen(stringResource(R.string.tab_stats), onBack = goBack) {
+            if (vm != null) {
+                val history by vm.history.collectAsStateWithLifecycle()
+                StatsScreen(history)
+            } else {
+                StatsScreen(previewHistory)
+            }
+        }
         "speed" -> SubScreen(stringResource(R.string.speed_test), onBack = goBack) { if (vm != null) SpeedTestPane(vm, state) }
         "raw" -> SubScreen(stringResource(R.string.more_raw), onBack = goBack) { RawScreen(state, showTitle = false) }
         "logs" -> {

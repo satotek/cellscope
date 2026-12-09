@@ -75,7 +75,7 @@ class AppDependencies(context: Context) {
             telephonyFactory = ::telephony,
             locationSource = location,
             storage = storage,
-            history = history,
+            historyStore = history,
             defaultDataSubId = device::defaultDataSubId,
             defaultDataSlot = device::defaultDataSlot,
             pollIntervalMs = { settings.pollIntervalMs.value },

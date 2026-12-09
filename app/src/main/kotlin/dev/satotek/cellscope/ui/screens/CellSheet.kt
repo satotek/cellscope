@@ -31,6 +31,7 @@ import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -53,9 +54,9 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import dev.satotek.cellscope.R
 import dev.satotek.cellscope.data.model.CellEntry
+import dev.satotek.cellscope.data.model.HistoryWindow
 import dev.satotek.cellscope.data.model.Rat
 import dev.satotek.cellscope.data.model.SignalSample
-import dev.satotek.cellscope.data.model.Snapshot
 import dev.satotek.cellscope.data.visits.SiteSummary
 import dev.satotek.cellscope.data.visits.VisitedCell
 import dev.satotek.cellscope.ui.components.RatChip
@@ -88,8 +89,8 @@ internal data class CellHistory(
 
 private fun sampleKey(s: SignalSample) = "${s.band}/${s.pci}"
 
-internal fun cellHistory(s: Snapshot, key: String, fromT: Long): CellHistory {
-    val window = s.history.filter { it.t >= fromT && !it.passive }
+internal fun cellHistory(history: HistoryWindow, key: String, fromT: Long): CellHistory {
+    val window = history.samples.filter { it.t >= fromT && !it.passive }
     val points = window.map { sample ->
         when {
             sampleKey(sample) == key -> CellPoint(sample.t, sample.rsrp ?: sample.nrRsrp, serving = true)
@@ -108,7 +109,7 @@ internal fun cellHistory(s: Snapshot, key: String, fromT: Long): CellHistory {
         }
     }
     val values = points.mapNotNull { it?.rsrp }
-    val events = s.events.filter { it.t >= fromT }
+    val events = history.events.filter { it.t >= fromT }
     return CellHistory(
         points = points,
         servingRsrp = window.map { it.t to (it.rsrp ?: it.nrRsrp) },
@@ -133,7 +134,7 @@ internal fun CellSheet(
     key: String,
     rat: Rat,
     cell: CellEntry?,
-    s: Snapshot,
+    history: HistoryWindow,
     visit: VisitedCell?,
     site: SiteSummary?,
     onShowSite: (() -> Unit)?,
@@ -141,8 +142,8 @@ internal fun CellSheet(
 ) {
     val sheet = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     var windowMin by rememberSaveable { mutableLongStateOf(5L) }
-    val lastT = s.history.lastOrNull()?.t ?: 0L
-    val h = cellHistory(s, key, lastT - windowMin * 60_000L)
+    val lastT = history.lastSample?.t ?: 0L
+    val h = remember(history, key, windowMin) { cellHistory(history, key, lastT - windowMin * 60_000L) }
     val (band, pci) = key.split("/").let { it.getOrElse(0) { "—" } to it.getOrNull(1) }
 
     ModalBottomSheet(onDismissRequest = onDismiss, sheetState = sheet, containerColor = Palette.bg) {

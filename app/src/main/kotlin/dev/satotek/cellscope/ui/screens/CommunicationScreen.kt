@@ -95,7 +95,10 @@ fun SpeedTestPane(vm: MainViewModel, s: Snapshot) {
                         style = MaterialTheme.typography.bodyMedium, color = Palette.accent)
                 }
                 item { SpeedTestCard(s, progress, results.firstOrNull(), vm::startSpeedTest, vm::cancelSpeedTest) }
-                item { LiveCard(s) }
+                item {
+                    val liveHistory by vm.history.collectAsStateWithLifecycle()
+                    LiveCard(s, liveHistory.lastSample)
+                }
             }
         }
     }
@@ -179,7 +182,7 @@ private fun SpeedTestCard(
 }
 
 @Composable
-private fun LiveCard(s: Snapshot) {
+private fun LiveCard(s: Snapshot, last: SignalSample?) {
     Panel(title = stringResource(R.string.communication_live)) {
         Text(stringResource(R.string.communication_scope), style = MaterialTheme.typography.bodySmall, color = Palette.textDim)
         standbyDdsLabel(s)?.let { dds ->
@@ -187,7 +190,6 @@ private fun LiveCard(s: Snapshot) {
         }
         Spacer(Modifier.height(12.dp))
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-            val last = s.history.lastOrNull()
             Metric("▼ Mbps", last?.rxBps?.let { String.format(java.util.Locale.US, "%.1f", it / 1e6) } ?: "—", color = Palette.nr)
             Metric("▲ Mbps", last?.txBps?.let { String.format(java.util.Locale.US, "%.1f", it / 1e6) } ?: "—", color = Palette.wcdma)
             val rtt = last?.rttMs

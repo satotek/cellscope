@@ -257,9 +257,8 @@ class MonitorFormatterTest {
         val snap = Snapshot(
             cells = listOf(c),
             network = dev.satotek.cellscope.data.model.NetworkState(operatorName = "docomo"),
-            history = listOf(dev.satotek.cellscope.data.model.SignalSample(t = 0L, rat = Rat.NR, band = "n78", pci = 7, rsrp = -85, rsrq = null, sinr = 18, rxBps = 45_200_000L)),
         )
-        val out = MonitorFormatter.format(snap, false, null, true, StatusBarMetric.RAT_RSRP, labels, SignalThresholds.STRICT)
+        val out = MonitorFormatter.format(snap, false, null, true, StatusBarMetric.RAT_RSRP, labels, SignalThresholds.STRICT, rxBps = 45_200_000L)
         assertEquals("docomo · n78 · −85 dBm Fair", out.title)
         assertEquals("PCI 7 · SINR 18 dB · ↓ 45.2 Mbps", out.text)
         assertEquals(MeterSpec(-85, SignalThresholds.STRICT), out.meter)

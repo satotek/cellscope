@@ -20,6 +20,8 @@ import dev.satotek.cellscope.data.storage.StructuredMigrationState
 import dev.satotek.cellscope.data.storage.TrackRangeResult
 import dev.satotek.cellscope.data.storage.StorageUsage
 import java.io.InputStream
+import dev.satotek.cellscope.data.model.HistoryWindow
+import dev.satotek.cellscope.data.model.SignalSample
 import dev.satotek.cellscope.data.model.SignalThresholds
 import dev.satotek.cellscope.data.model.Snapshot
 import dev.satotek.cellscope.data.root.PrivAppInstaller
@@ -50,7 +52,7 @@ class MainViewModel(private val dependencies: AppDependencies) : ViewModel() {
     private val engine = dependencies.engine
     val selectedSub: StateFlow<Int> = engine.selectedSub
     private val storage = dependencies.storage
-    private val history = dependencies.history
+    private val historyStore = dependencies.history
     val storageLastWriteMs: StateFlow<Long> = storage.lastWriteMs
     val sessions: StateFlow<List<SessionRecord>> = storage.sessions
     val activeSession: StateFlow<SessionRecord?> = storage.activeSession
@@ -60,6 +62,7 @@ class MainViewModel(private val dependencies: AppDependencies) : ViewModel() {
     val structuredMigrationState: StateFlow<StructuredMigrationState> = dependencies.structuredMigrator.state
 
     val state: StateFlow<Snapshot> = engine.state
+    val history: StateFlow<HistoryWindow> = engine.history
     private val visitedStore = dependencies.visits
     val visitedCells = visitedStore.entries
     val visitedSites = visitedStore.sites
@@ -350,6 +353,7 @@ class MainViewModel(private val dependencies: AppDependencies) : ViewModel() {
                     locationHasBearing = false,
                 )
             }
+            val lastSample = history.value.lastSample
             val takenAt = System.currentTimeMillis()
             val map = if (includeLocation) {
                 withTimeoutOrNull(5_000) {
@@ -360,6 +364,7 @@ class MainViewModel(private val dependencies: AppDependencies) : ViewModel() {
             _snapshotRender.value = SnapshotRenderRequest(
                 snap, map, takenAt, includeLocation, saveToGallery,
                 includeDetails = settings.snapshotIncludeDetails.value, includeDevice = settings.snapshotIncludeDevice.value,
+                lastSample = lastSample,
             )
         }
     }
@@ -539,7 +544,7 @@ class MainViewModel(private val dependencies: AppDependencies) : ViewModel() {
         // Open the write gate before draining in-memory history so subsequent ticks queue directly.
         storage.setRecordingPending(true)
         val (backfillSamples, backfillEvents) = if (startAt < now) {
-            history.takeUnpersistedInRange(startAt, now)
+            historyStore.takeUnpersistedInRange(startAt, now)
         } else {
             emptyList<SampleRecord>() to emptyList()
         }
@@ -577,7 +582,7 @@ class MainViewModel(private val dependencies: AppDependencies) : ViewModel() {
     /** Saves everything from [startAt] up to now as a `saved` session. */
     suspend fun saveFrom(startAt: Long): SessionRecord {
         val now = System.currentTimeMillis()
-        val (backfillSamples, backfillEvents) = history.takeUnpersistedInRange(startAt, now)
+        val (backfillSamples, backfillEvents) = historyStore.takeUnpersistedInRange(startAt, now)
         return storage.saveRange(
             startT = startAt,
             nowMs = now,
@@ -598,7 +603,7 @@ class MainViewModel(private val dependencies: AppDependencies) : ViewModel() {
         val samples = if (settings.alwaysRecord.value) {
             storage.loadRangeSamples(startAt, now, sub)
         } else {
-            history.samples(sub).filter { it.t >= startAt }
+            historyStore.samples(sub).filter { it.t >= startAt }
         }
         // Start at the first measurement, not the requested time: "today" on a phone that only began
         // measuring an hour ago would otherwise plot and save 22 empty hours.
@@ -718,6 +723,7 @@ data class SnapshotRenderRequest(
     val saveToGallery: Boolean = true,
     val includeDetails: Boolean = false,
     val includeDevice: Boolean = true,
+    val lastSample: SignalSample? = null,
 )
 
 data class SessionExportResult(

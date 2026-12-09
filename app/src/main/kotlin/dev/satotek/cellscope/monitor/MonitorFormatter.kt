@@ -94,6 +94,7 @@ object MonitorFormatter {
         metric: StatusBarMetric,
         labels: MonitorLabels,
         thresholds: SignalThresholds = SignalThresholds.STANDARD,
+        rxBps: Long? = null,
     ): MonitorNotificationContent {
         val cell = snapshot.serving
         val sessionActive = recording || monitoring
@@ -103,8 +104,7 @@ object MonitorFormatter {
         val noService = snapshot.network.noService.takeIf { cell == null }
         val title = noService?.let { formatNoServiceTitle(it, snapshot.network.operatorName, labels) }
             ?: formatTitle(cell, snapshot.network.operatorName, quality, labels)
-        val text = if (noService != null) "" else formatBody(cell, snapshot.history.lastOrNull()?.rxBps, recording, monitoring, labels)
-        val rxBps = snapshot.history.lastOrNull()?.rxBps
+        val text = if (noService != null) "" else formatBody(cell, rxBps, recording, monitoring, labels)
         val shortCriticalText = when {
             !sessionActive -> null
             noService != null -> labels.noServiceChip

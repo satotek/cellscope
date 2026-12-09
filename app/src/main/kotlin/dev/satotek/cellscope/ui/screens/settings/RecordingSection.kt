@@ -48,7 +48,6 @@ import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.satotek.cellscope.MainViewModel
 import dev.satotek.cellscope.R
-import dev.satotek.cellscope.data.model.Snapshot
 import dev.satotek.cellscope.data.storage.RetentionPolicy
 import dev.satotek.cellscope.monitor.StatusBarMetric
 import dev.satotek.cellscope.monitor.StatusBarStyle
@@ -71,7 +70,6 @@ import kotlinx.coroutines.launch
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 internal fun LazyListScope.recordSection(
     vm: MainViewModel,
-    s: Snapshot,
     onConfirm: (String) -> Unit,
 ) {
     item {
@@ -337,7 +335,10 @@ internal fun LazyListScope.recordSection(
             )
             SettingRow(
                 stringResource(R.string.clear_history), Icons.Outlined.DeleteSweep,
-                subtitle = { Text("${s.history.size} samples · ${s.events.size} events", fontFamily = Mono) },
+                subtitle = {
+                    val h by vm.history.collectAsStateWithLifecycle()
+                    Text("${h.samples.size} samples · ${h.events.size} events", fontFamily = Mono)
+                },
                 trailing = { FilledTonalButton(onClick = { onConfirm("clear") }, shapes = ButtonDefaults.shapes(), contentPadding = ButtonDefaults.ExtraSmallContentPadding) { Text(stringResource(R.string.clear)) } },
             )
         }

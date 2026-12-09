@@ -55,6 +55,7 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import dev.satotek.cellscope.R
 import dev.satotek.cellscope.data.model.CellEntry
+import dev.satotek.cellscope.data.model.HistoryWindow
 import dev.satotek.cellscope.data.model.Rat
 import dev.satotek.cellscope.data.model.SignalSample
 import dev.satotek.cellscope.data.model.Snapshot
@@ -119,6 +120,7 @@ private fun lostCells(history: List<SignalSample>, present: Set<String>): List<L
 @Composable
 fun CellsScreen(
     s: Snapshot,
+    history: HistoryWindow = HistoryWindow.EMPTY,
     visitedCells: List<VisitedCell> = emptyList(),
     visitedSites: List<VisitedSite> = emptyList(),
     gnbBits: Int = 24,
@@ -134,8 +136,9 @@ fun CellsScreen(
     var searching by rememberSaveable { mutableStateOf(false) }
     var query by rememberSaveable { mutableStateOf("") }
     // Strength order moves rows as values change; pausing holds one scan still to read or compare.
-    var frozen by remember { mutableStateOf<Snapshot?>(null) }
-    val view = frozen ?: s
+    var frozen by remember { mutableStateOf<Pair<Snapshot, HistoryWindow>?>(null) }
+    val view = frozen?.first ?: s
+    val viewHistory = frozen?.second ?: history
 
     val standby = standbyDdsLabel(view) != null
     val secondary = view.secondaries.toSet()
@@ -157,9 +160,9 @@ fun CellsScreen(
         .thenBy { it.pci ?: Int.MAX_VALUE }.thenBy { it.cellId ?: Long.MAX_VALUE }
     val strongest = compareByDescending<CellEntry> { c -> c.rsrp?.let { Math.floorDiv(it, SORT_STEP_DB) } ?: Int.MIN_VALUE }
         .then(stable)
-    val lost = lostCells(view.history, all.map(::historyKey).toSet())
+    val lost = lostCells(viewHistory.samples, all.map(::historyKey).toSet())
         .filter { matches(it.band, it.pci, it.rsrp, keepAlways = false) }
-    val lastT = view.history.lastOrNull()?.t
+    val lastT = viewHistory.lastSample?.t
 
     LazyColumn(Modifier.fillMaxSize(),
         contentPadding = PaddingValues(start = 16.dp, top = 16.dp, end = 16.dp, bottom = 16.dp + LocalFabClearance.current),
@@ -174,14 +177,14 @@ fun CellsScreen(
                 IconButton(onClick = { searching = !searching; if (!searching) query = "" }) {
                     Icon(if (searching) Icons.Filled.Close else Icons.Filled.Search, stringResource(R.string.cells_search), tint = Palette.textDim)
                 }
-                IconButton(onClick = { frozen = if (frozen == null) s else null }) {
+                IconButton(onClick = { frozen = if (frozen == null) s to history else null }) {
                     Icon(if (frozen == null) Icons.Filled.Pause else Icons.Filled.PlayArrow,
                         stringResource(if (frozen == null) R.string.cells_pause else R.string.cells_resume),
                         tint = if (frozen == null) Palette.textDim else Palette.accent)
                 }
             }
         }
-        frozen?.let { f ->
+        frozen?.let { (f, _) ->
             item(key = "paused") {
                 val at = SimpleDateFormat("HH:mm:ss", LocalConfiguration.current.locales[0]).format(Date(f.lastUpdate))
                 Text(stringResource(R.string.cells_paused_at, at), style = MaterialTheme.typography.labelLarge, color = Palette.accent,
@@ -235,14 +238,14 @@ fun CellsScreen(
             else Text(stringResource(R.string.cells_filter_empty), color = Palette.textDim)
         }
     }
-    CellSheetHost(sheetKey, mapFocus, view, all, lost, visitedCells, sites, gnbBits)
+    CellSheetHost(sheetKey, mapFocus, viewHistory, all, lost, visitedCells, sites, gnbBits)
 }
 
 @Composable
 private fun CellSheetHost(
     sheetKey: MutableState<String?>,
     mapFocus: MutableState<String?>,
-    view: Snapshot,
+    viewHistory: HistoryWindow,
     all: List<CellEntry>,
     lost: List<LostCell>,
     visitedCells: List<VisitedCell>,
@@ -258,7 +261,7 @@ private fun CellSheetHost(
         val siteId = cell?.gnbOrEnb ?: visit?.resolvedSiteId(gnbBits)
         val site = if (plmn != null && siteId != null) sites.firstOrNull { it.key == VisitedSite.keyOf(plmn, rat.name, siteId) } else null
         CellSheet(
-            key = key, rat = rat, cell = cell, s = view, visit = visit, site = site,
+            key = key, rat = rat, cell = cell, history = viewHistory, visit = visit, site = site,
             onShowSite = site?.takeIf { it.estimate != null }?.let { found -> { sheetKey.value = null; mapFocus.value = found.key } },
             onDismiss = { sheetKey.value = null },
         )

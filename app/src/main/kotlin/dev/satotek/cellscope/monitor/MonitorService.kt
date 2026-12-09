@@ -29,6 +29,8 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 
 /**
@@ -73,6 +75,7 @@ class MonitorService : Service() {
         val metric: StatusBarMetric,
         val thresholds: SignalThresholds,
         val style: StatusBarStyle,
+        val rxBps: Long?,
     )
 
     private data class PostedKey(
@@ -124,6 +127,7 @@ class MonitorService : Service() {
                 vm.statusBarMetric,
                 vm.appearance,
                 vm.statusBarStyle,
+                vm.history.map { it.lastSample?.rxBps }.distinctUntilChanged(),
             ) { values ->
                 ServiceInputs(
                     snapshot = values[0] as Snapshot,
@@ -134,6 +138,7 @@ class MonitorService : Service() {
                     metric = values[5] as StatusBarMetric,
                     thresholds = (values[6] as dev.satotek.cellscope.ui.theme.Appearance).thresholds,
                     style = values[7] as StatusBarStyle,
+                    rxBps = values[8] as Long?,
                 )
             }.collect { inputs ->
                 applyInputs(inputs, forceStartForeground = false)
@@ -223,6 +228,7 @@ class MonitorService : Service() {
         metric = vm.statusBarMetric.value,
         thresholds = vm.appearance.value.thresholds,
         style = vm.statusBarStyle.value,
+        rxBps = vm.history.value.lastSample?.rxBps,
     )
 
     /** Returns true while the service remains active; false when it has stopped itself. */
@@ -259,6 +265,7 @@ class MonitorService : Service() {
             metric = inputs.metric,
             labels = labels,
             thresholds = inputs.thresholds,
+            rxBps = inputs.rxBps,
         )
 
         val canPromote = Build.VERSION.SDK_INT >= Build.VERSION_CODES.BAKLAVA &&

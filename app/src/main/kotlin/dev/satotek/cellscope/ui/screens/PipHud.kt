@@ -32,6 +32,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import dev.satotek.cellscope.HudPage
 import dev.satotek.cellscope.data.model.CarrierComponent
+import dev.satotek.cellscope.data.model.HistoryWindow
 import dev.satotek.cellscope.data.model.ccShort
 import dev.satotek.cellscope.data.model.ccSplit
 import dev.satotek.cellscope.data.model.Rat
@@ -51,21 +52,21 @@ import java.util.Locale
  * top row clear of the overlay's close button, which is a separate view drawn over this one.
  */
 @Composable
-fun PipHud(s: Snapshot, page: HudPage = HudPage.SERVING, closeInset: Dp = 0.dp) {
+fun PipHud(s: Snapshot, history: HistoryWindow = HistoryWindow.EMPTY, page: HudPage = HudPage.SERVING, closeInset: Dp = 0.dp) {
     BoxWithConstraints(Modifier.fillMaxSize().background(Palette.bg)) {
         val h = maxHeight
         // Compact windows swap between serving and throughput; taller ones swap between the
         // serving overview and the throughput + RSRP trend + cell-change history view.
         if (h < 150.dp) {
-            if (page == HudPage.THROUGHPUT) ThroughputHud(s, closeInset) else ServingOnly(s, closeInset)
+            if (page == HudPage.THROUGHPUT) ThroughputHud(history, closeInset) else ServingOnly(s, history, closeInset)
             return@BoxWithConstraints
         }
         if (page == HudPage.THROUGHPUT) {
-            ThroughputHistoryHud(s, h, closeInset)
+            ThroughputHistoryHud(history, h, closeInset)
             return@BoxWithConstraints
         }
-        val ca = caOf(s)
-        val last = s.history.lastOrNull()
+        val ca = caOf(s, history.lastSample)
+        val last = history.lastSample
         val showPcc = h >= 200.dp && ca.pcc.isNotEmpty()
         val showSpark = h >= 250.dp
         val showEvents = h >= 230.dp
@@ -91,9 +92,9 @@ fun PipHud(s: Snapshot, page: HudPage = HudPage.SERVING, closeInset: Dp = 0.dp) 
                 ca.summary?.let { Text(it, fontFamily = Mono, fontSize = 12.sp, color = Palette.lte, maxLines = 1, overflow = TextOverflow.Ellipsis) }
             }
             CompactThroughputRow(last)
-            if (showSpark) RsrpSpark(s.history, Modifier.fillMaxWidth().height(68.dp))
+            if (showSpark) RsrpSpark(history.samples, Modifier.fillMaxWidth().height(68.dp))
             if (showEvents) {
-                val ev = s.events.takeLast(3).asReversed()
+                val ev = history.events.takeLast(3).asReversed()
                 if (ev.isEmpty()) Text("—", fontFamily = Mono, color = Palette.textDim)
                 else ev.forEach { EventRow(it) }
             }
@@ -112,8 +113,8 @@ private fun CompactThroughputRow(last: SignalSample?, closeInset: Dp = 0.dp) {
 }
 
 @Composable
-private fun ThroughputHistoryHud(s: Snapshot, h: Dp, closeInset: Dp) {
-    val last = s.history.lastOrNull()
+private fun ThroughputHistoryHud(history: HistoryWindow, h: Dp, closeInset: Dp) {
+    val last = history.lastSample
     val detailed = h >= 250.dp
     val maxEvents = if (detailed) 6 else 2
     Column(
@@ -133,16 +134,16 @@ private fun ThroughputHistoryHud(s: Snapshot, h: Dp, closeInset: Dp) {
         } else {
             CompactThroughputRow(last, closeInset)
         }
-        RsrpSpark(s.history, Modifier.fillMaxWidth().height(if (detailed) 72.dp else 52.dp))
-        val ev = s.events.takeLast(maxEvents).asReversed()
+        RsrpSpark(history.samples, Modifier.fillMaxWidth().height(if (detailed) 72.dp else 52.dp))
+        val ev = history.events.takeLast(maxEvents).asReversed()
         if (ev.isEmpty()) Text("—", fontFamily = Mono, color = Palette.textDim)
         else ev.forEach { EventRow(it) }
     }
 }
 
 @Composable
-private fun ServingOnly(s: Snapshot, closeInset: Dp) {
-    val ca = caOf(s)
+private fun ServingOnly(s: Snapshot, history: HistoryWindow, closeInset: Dp) {
+    val ca = caOf(s, history.lastSample)
     Column(Modifier.fillMaxSize().padding(horizontal = 14.dp, vertical = 8.dp), verticalArrangement = Arrangement.Center) {
         ServingHeader(s, ca, closeInset)
         ca.summary?.let {
@@ -153,8 +154,8 @@ private fun ServingOnly(s: Snapshot, closeInset: Dp) {
 }
 
 @Composable
-private fun ThroughputHud(s: Snapshot, closeInset: Dp) {
-    val last = s.history.lastOrNull()
+private fun ThroughputHud(history: HistoryWindow, closeInset: Dp) {
+    val last = history.lastSample
     Row(Modifier.fillMaxSize().padding(start = 14.dp, end = 14.dp + closeInset, top = 8.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.Center) {
             Text("▼ ${mbps(last?.rxBps)}", fontFamily = Mono, fontWeight = FontWeight.Bold, fontSize = 20.sp, color = Palette.nr, maxLines = 1)
@@ -277,10 +278,9 @@ private data class CaInfo(
     val summary: String?,
 )
 
-private fun caOf(s: Snapshot): CaInfo {
+private fun caOf(s: Snapshot, last: SignalSample?): CaInfo {
     val c = s.serving
     val pcc = s.root.physicalChannels.sortedByDescending { it.isPrimary }
-    val last = s.history.lastOrNull()
     val (ccLte, ccNr) = when {
         pcc.isNotEmpty() -> ccSplit(pcc)
         last != null && last.ccLte + last.ccNr > 0 -> last.ccLte to last.ccNr

@@ -65,6 +65,7 @@ import dev.satotek.cellscope.data.model.CarrierComponent
 import dev.satotek.cellscope.data.model.ccLong
 import dev.satotek.cellscope.data.model.ccSplit
 import dev.satotek.cellscope.data.model.CellEntry
+import dev.satotek.cellscope.data.model.HistoryWindow
 import dev.satotek.cellscope.data.model.PrivilegeLevel
 import dev.satotek.cellscope.data.model.Rat
 import dev.satotek.cellscope.data.model.Snapshot
@@ -84,6 +85,7 @@ import java.util.Locale
 @Composable
 fun OverviewScreen(
     s: Snapshot,
+    history: HistoryWindow = HistoryWindow.EMPTY,
     capturing: Boolean = false,
     onShowAllCells: () -> Unit = {},
     onSelectSub: (Int) -> Unit = {},
@@ -99,7 +101,7 @@ fun OverviewScreen(
     LazyColumn(Modifier.fillMaxSize(), contentPadding = androidx.compose.foundation.layout.PaddingValues(start = 16.dp, top = 16.dp, end = 16.dp, bottom = 16.dp + LocalFabClearance.current), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         item(key = "header") { Header(s, capturing, onEnterPip, onTakeSnapshot, recording, recordingSince, onToggleRecording, onSaveRecent) }
         if (s.sims.size >= 2) item(key = "sim_summaries") { Box(Modifier.animateItem()) { SimSummaries(s, onSelectSub) } }
-        item(key = "serving") { ServingHero(serving, s) }
+        item(key = "serving") { ServingHero(serving, s, history) }
         item(key = "network") { Box(Modifier.animateItem()) { NetworkChips(s) } }
         val cc = s.root.physicalChannels
         // With nothing to list, the "CA" field under network details already says enough.

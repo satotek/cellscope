@@ -75,9 +75,10 @@ class HudOverlay(
             setViewTreeSavedStateRegistryOwner(owner)
             setContent {
                 val s = vm.state.collectAsStateWithLifecycle().value
+                val history = vm.history.collectAsStateWithLifecycle().value
                 val page = vm.hudPage.collectAsStateWithLifecycle().value
                 val appearance = vm.appearance.collectAsStateWithLifecycle().value
-                CellScopeTheme(appearance) { PipHud(s, page, closeInset = CLOSE_INSET_DP.dp) }
+                CellScopeTheme(appearance) { PipHud(s, history, page, closeInset = CLOSE_INSET_DP.dp) }
             }
         }
         val frame = FrameLayout(context)
