@@ -38,4 +38,22 @@ class ReleasesTest {
             Releases.noteLines(notes),
         )
     }
+
+    @Test fun versionPartsDropTheVAndBuildFlavourButKeepMissingComponents() {
+        assertEquals(listOf(0, 1, 2), Releases.parts("v0.1.2"))
+        assertEquals(listOf(0, 1, 2), Releases.parts("0.1.2-debug"))
+        assertEquals(listOf(1, 2, 3), Releases.parts("v1.2.3-rc1"))
+        assertEquals(listOf(1, 2, 0), Releases.parts("v1.2.x"))
+        assertEquals(listOf(0), Releases.parts(""))
+    }
+
+    @Test fun comparisonHandlesDifferingComponentCounts() {
+        assertTrue(Releases.isNewer("1.2.3.1", "1.2.3"))
+        assertFalse(Releases.isNewer("1.2", "1.2.0"))
+        assertTrue(Releases.isNewer("v2", "1.9.9"))
+    }
+
+    @Test fun apkAssetNameUsesTheRawTag() {
+        assertEquals("cellscope-v1.2.3.apk", Releases.apkAssetName("v1.2.3"))
+    }
 }
