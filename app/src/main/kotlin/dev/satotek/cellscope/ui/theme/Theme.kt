@@ -16,10 +16,14 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.ExperimentalTextApi
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontVariation
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.sp
+import dev.satotek.cellscope.R
 import dev.satotek.cellscope.data.model.Rat
 import dev.satotek.cellscope.data.model.SignalQuality
 import dev.satotek.cellscope.data.model.SignalThresholds
@@ -124,11 +128,31 @@ object Palette {
 }
 
 /**
- * Readings. The system sans already has equal-width digits (Roboto does by default, and `tnum` in
- * the type scale asks any other face for them), so columns of numbers line up without the
- * terminal look a monospace face gave every label and unit beside them.
+ * Readings, in Roboto Flex: the same shapes as the system Roboto, so it sits quietly beside the
+ * rest of the text, with equal-width digits so columns line up. The variable axes are what it is
+ * here for; [Readout] narrows the big figures so a three-digit RSRP stays large on a small screen.
+ * The bundled file is cut to Latin and three axes (weight, width, optical size), so anything else
+ * (Japanese, arrows) falls back to the system font glyph by glyph.
  */
-val Numeric: FontFamily = FontFamily.Default
+@OptIn(ExperimentalTextApi::class)
+private fun flex(weight: FontWeight, width: Float = 100f, opticalSize: Float? = null) = Font(
+    R.font.roboto_flex,
+    weight = weight,
+    variationSettings = FontVariation.Settings(
+        *listOfNotNull(
+            FontVariation.weight(weight.weight),
+            FontVariation.width(width),
+            opticalSize?.let { FontVariation.Setting("opsz", it) },
+        ).toTypedArray(),
+    ),
+)
+
+private val readingWeights = listOf(FontWeight.Normal, FontWeight.Medium, FontWeight.SemiBold, FontWeight.Bold)
+
+val Numeric: FontFamily = FontFamily(readingWeights.map { flex(it) })
+
+/** The one or two figures a screen is about: narrower, and drawn for display size. */
+val Readout: FontFamily = FontFamily(readingWeights.map { flex(it, width = 84f, opticalSize = 72f) })
 
 /** Identifiers, raw dumps and licence texts, where each character's position carries meaning. */
 val Code: FontFamily = FontFamily.Monospace

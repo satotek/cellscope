@@ -1,0 +1,13 @@
+{
+  "uniqueId": "com.google.fonts:roboto-flex",
+  "name": "Roboto Flex",
+  "website": "https://github.com/googlefonts/roboto-flex",
+  "developers": [
+    {
+      "name": "The Roboto Flex Project Authors"
+    }
+  ],
+  "licenses": [
+    "OFL-1.1"
+  ]
+}

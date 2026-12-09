@@ -88,6 +88,7 @@ import dev.satotek.cellscope.ui.theme.Code
 import dev.satotek.cellscope.ui.theme.LocalSignalThresholds
 import dev.satotek.cellscope.ui.theme.Numeric
 import dev.satotek.cellscope.ui.theme.Palette
+import dev.satotek.cellscope.ui.theme.Readout
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -153,10 +154,10 @@ private fun ReadingBlock(c: CellEntry, s: Snapshot, history: HistoryWindow, patt
                     }
                     Text(
                         fmt(c.rsrp),
-                        fontFamily = Numeric,
+                        fontFamily = Readout,
                         fontWeight = FontWeight.SemiBold,
-                        fontSize = 64.sp,
-                        lineHeight = 64.sp,
+                        fontSize = 72.sp,
+                        lineHeight = 72.sp,
                         color = Palette.rsrp(c.rsrp),
                     )
                     Row(verticalAlignment = Alignment.CenterVertically) {
