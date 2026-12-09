@@ -94,7 +94,7 @@ import dev.satotek.cellscope.ui.components.SelectedSitePanel
 import dev.satotek.cellscope.ui.components.Tag
 import dev.satotek.cellscope.ui.components.TrackMap
 import dev.satotek.cellscope.ui.components.TrackMapController
-import dev.satotek.cellscope.ui.components.fmtDuration
+import dev.satotek.cellscope.ui.components.durationText
 import dev.satotek.cellscope.ui.components.noServiceLabel
 import dev.satotek.cellscope.ui.components.shareFiles
 import dev.satotek.cellscope.ui.signal.SampleSheet
@@ -815,7 +815,7 @@ private fun MapSessionPickerSheet(
                                     }
                                     Spacer(Modifier.height(2.dp))
                                     Text(
-                                        "${fmtDuration(session.durationMs())} · ${pluralStringResource(R.plurals.session_samples_count, session.sampleCount, session.sampleCount)}",
+                                        "${durationText(session.durationMs())} · ${pluralStringResource(R.plurals.session_samples_count, session.sampleCount, session.sampleCount)}",
                                         fontFamily = Mono,
                                         style = MaterialTheme.typography.bodySmall,
                                         color = Palette.textDim,

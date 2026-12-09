@@ -56,9 +56,9 @@ import dev.satotek.cellscope.ui.components.RatStrip
 import dev.satotek.cellscope.ui.components.Series
 import dev.satotek.cellscope.ui.components.SignalChart
 import dev.satotek.cellscope.ui.components.Zone
+import dev.satotek.cellscope.ui.components.durationText
 import dev.satotek.cellscope.ui.components.fmtMbps
 import dev.satotek.cellscope.ui.components.fmtMs
-import dev.satotek.cellscope.ui.components.fmtSpan
 import dev.satotek.cellscope.ui.map.TrackPanel
 import dev.satotek.cellscope.ui.signal.DEFAULT_STACKED_PANELS
 import dev.satotek.cellscope.ui.signal.SampleSheet
@@ -183,7 +183,7 @@ private fun ReplayBody(
                         )
                     }
                     Text(
-                        if (zoomed) "${fmtT.format(Date(vs))} – ${fmtT.format(Date(ve))} · ${fmtSpan(ve - vs)}" else fmtSpan(dataEnd - dataStart),
+                        if (zoomed) "${fmtT.format(Date(vs))} – ${fmtT.format(Date(ve))} · ${durationText(ve - vs)}" else durationText(dataEnd - dataStart),
                         fontFamily = Mono,
                         fontSize = 13.sp,
                         color = if (zoomed) Palette.accent else Palette.text,

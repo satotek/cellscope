@@ -623,4 +623,7 @@
     <string name="status_bar_pci">PCI</string>
     <string name="notif_channel_monitor_icon">ステータスバーのアイコン</string>
     <string name="notif_channel_monitor_icon_desc">監視中の数値をステータスバーのアイコンとして出します。音や振動はありません。</string>
+    <string name="duration_hm">%1$d時間%2$02d分</string>
+    <string name="duration_ms">%1$d分%2$02d秒</string>
+    <string name="duration_s">%1$d秒</string>
 </resources>

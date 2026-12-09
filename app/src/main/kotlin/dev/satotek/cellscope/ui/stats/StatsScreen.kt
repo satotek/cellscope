@@ -55,9 +55,9 @@ import dev.satotek.cellscope.ui.components.ChartWindows
 import dev.satotek.cellscope.ui.components.EventRow
 import dev.satotek.cellscope.ui.components.Metric
 import dev.satotek.cellscope.ui.components.Panel
+import dev.satotek.cellscope.ui.components.durationText
 import dev.satotek.cellscope.ui.components.fmtMbps
 import dev.satotek.cellscope.ui.components.fmtMs
-import dev.satotek.cellscope.ui.components.fmtSpan
 import dev.satotek.cellscope.ui.theme.LocalSignalThresholds
 import dev.satotek.cellscope.ui.theme.Mono
 import dev.satotek.cellscope.ui.theme.Palette
@@ -80,7 +80,7 @@ fun StatsScreen(history: HistoryWindow) {
                     Column(Modifier.weight(1f)) {
                         Text(stringResource(R.string.tab_stats), style = MaterialTheme.typography.headlineMedium, color = Palette.text)
                         Text(
-                            "${agg.sampleCount} samples · ${fmtSpan(agg.caTotal)}",
+                            "${agg.sampleCount} samples · ${durationText(agg.caTotal)}",
                             style = MaterialTheme.typography.bodySmall,
                             color = Palette.textDim,
                         )
@@ -152,7 +152,7 @@ private fun BandSharePanel(agg: StatsAgg) {
                 Spacer(Modifier.width(10.dp))
                 Text(b.label, fontFamily = Mono, fontWeight = FontWeight.Bold, style = MaterialTheme.typography.bodyMedium, color = colors[i], modifier = Modifier.width(64.dp))
                 Text(b.rat.label, style = MaterialTheme.typography.bodySmall, color = Palette.textDim, modifier = Modifier.weight(1f))
-                Text(fmtSpan(b.ms), fontFamily = Mono, style = MaterialTheme.typography.bodySmall, color = Palette.textDim)
+                Text(durationText(b.ms), fontFamily = Mono, style = MaterialTheme.typography.bodySmall, color = Palette.textDim)
                 Spacer(Modifier.width(14.dp))
                 Text(pct(b.ms, agg.bandTotal), fontFamily = Mono, fontWeight = FontWeight.SemiBold, style = MaterialTheme.typography.bodyMedium, color = Palette.text, modifier = Modifier.width(44.dp), textAlign = TextAlign.End)
             }

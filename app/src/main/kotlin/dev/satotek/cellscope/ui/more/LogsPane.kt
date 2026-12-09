@@ -74,7 +74,7 @@ import dev.satotek.cellscope.ui.components.ExportSessionDialog
 import dev.satotek.cellscope.ui.components.Panel
 import dev.satotek.cellscope.ui.components.SaveRecentDialog
 import dev.satotek.cellscope.ui.components.Tag
-import dev.satotek.cellscope.ui.components.fmtDuration
+import dev.satotek.cellscope.ui.components.durationText
 import dev.satotek.cellscope.ui.components.savedRangeMessage
 import dev.satotek.cellscope.ui.components.shareFiles
 import dev.satotek.cellscope.ui.theme.Mono
@@ -373,7 +373,7 @@ internal fun LogsPane(
                                 )
                                 SwipeToDelete(onDelete = { deletes.stage(s.id) }) {
                                     val range = formatSessionRange(s, fmtDay, fmtHms, fmtMdHm)
-                                    val duration = fmtDuration(s.durationMs())
+                                    val duration = durationText(s.durationMs())
                                     val countText = pluralStringResource(R.plurals.session_samples_count, s.sampleCount, s.sampleCount)
                                     ListItem(
                                         supportingContent = {

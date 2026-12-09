@@ -661,4 +661,7 @@
     <string name="status_bar_pci">PCI</string>
     <string name="notif_channel_monitor_icon">Status bar icon</string>
     <string name="notif_channel_monitor_icon_desc">Monitoring readout drawn as a status-bar icon. Silent; it exists so the icon is shown.</string>
+    <string name="duration_hm">%1$dh %2$02dm</string>
+    <string name="duration_ms">%1$dm %2$02ds</string>
+    <string name="duration_s">%1$ds</string>
 </resources>
