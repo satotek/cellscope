@@ -309,18 +309,23 @@ fun CarrierAggregationCard(cc: List<CarrierComponent>, priv: PrivilegeLevel) {
     val total = cc.sumOf { it.dlKhz ?: 0 }
     val (nLte, nNr) = ccSplit(cc)
     Panel(title = "${stringResource(R.string.ca_title)} · ${ccLong(nLte, nNr)} · ${fmtBw(total)}", accent = Palette.lte) {
+        // Two lines per carrier: identity on the first, numbers underneath. On one line a long NR
+        // ARFCN pushed the details into the band label.
         cc.sortedByDescending { it.isPrimary }.forEachIndexed { i, c ->
-            Row(Modifier.fillMaxWidth().padding(vertical = 5.dp), verticalAlignment = Alignment.CenterVertically) {
-                Tag(if (c.isPrimary) "PCC" else "SCC$i", if (c.isPrimary) Palette.nr else Palette.lte)
-                Spacer(Modifier.width(8.dp))
-                RatChip(c.rat, c.rat.name, filled = false)
-                Spacer(Modifier.width(8.dp))
-                Text(c.bandLabel, fontFamily = Mono, fontWeight = FontWeight.Bold, style = MaterialTheme.typography.bodyLarge, color = Palette.rat(c.rat))
-                Spacer(Modifier.weight(1f))
-                Column(horizontalAlignment = Alignment.End) {
-                    Text("${fmtBw(c.dlKhz)}↓ ${c.ulKhz?.let { fmtBw(it) + "↑" } ?: ""}", fontFamily = Mono, style = MaterialTheme.typography.bodySmall, color = Palette.text)
-                    Text("PCI ${fmt(c.pci)} · ARFCN ${fmt(c.dlArfcn)} · ${c.dlFreqKhz?.let { "${it / 1000} MHz" } ?: c.frequencyRange ?: ""}", fontFamily = Mono, fontSize = 11.sp, color = Palette.textDim)
+            Column(Modifier.fillMaxWidth().padding(vertical = 6.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Tag(if (c.isPrimary) "PCC" else "SCC$i", if (c.isPrimary) Palette.nr else Palette.lte)
+                    Spacer(Modifier.width(8.dp))
+                    RatChip(c.rat, c.rat.name, filled = false)
+                    Spacer(Modifier.width(8.dp))
+                    Text(c.bandLabel, fontFamily = Mono, fontWeight = FontWeight.Bold, style = MaterialTheme.typography.bodyLarge, color = Palette.rat(c.rat))
+                    Spacer(Modifier.weight(1f))
+                    Text("${fmtBw(c.dlKhz)}↓${c.ulKhz?.let { "  " + fmtBw(it) + "↑" } ?: ""}", fontFamily = Mono,
+                        style = MaterialTheme.typography.bodyMedium, color = Palette.text, maxLines = 1)
                 }
+                Spacer(Modifier.height(2.dp))
+                Text(listOfNotNull("PCI ${fmt(c.pci)}", "ARFCN ${fmt(c.dlArfcn)}", c.dlFreqKhz?.let { "${it / 1000} MHz" } ?: c.frequencyRange).joinToString(" · "),
+                    fontFamily = Mono, fontSize = 12.sp, color = Palette.textDim, maxLines = 1)
             }
         }
     }
