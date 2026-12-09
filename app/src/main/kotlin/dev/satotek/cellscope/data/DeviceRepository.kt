@@ -15,33 +15,33 @@ import dev.satotek.cellscope.data.speed.Ndt7Client
 import dev.satotek.cellscope.monitor.MonitorService
 
 /** Keeps Android context and platform entry points out of the presentation layer. */
-class DeviceRepository(context: Context) {
+open class DeviceRepository(context: Context) {
     private val app = context.applicationContext
 
     data class Connectivity(val wifiOn: Boolean, val airplaneOn: Boolean)
 
-    fun connectivity() = Connectivity(
+    open fun connectivity() = Connectivity(
         runCatching { app.getSystemService(WifiManager::class.java).isWifiEnabled }.getOrDefault(false),
         Settings.Global.getInt(app.contentResolver, Settings.Global.AIRPLANE_MODE_ON, 0) == 1,
     )
 
-    suspend fun installPrivApp(): String? {
+    open suspend fun installPrivApp(): String? {
         return PrivAppInstaller.install(app, BuildConfig.VERSION_NAME, BuildConfig.VERSION_CODE.toLong())
     }
 
-    fun canDrawOverlays() = Settings.canDrawOverlays(app)
-    fun syncMonitorService(shouldRun: Boolean) {
+    open fun canDrawOverlays() = Settings.canDrawOverlays(app)
+    open fun syncMonitorService(shouldRun: Boolean) {
         if (shouldRun) MonitorService.start(app) else MonitorService.stop(app)
     }
-    fun refreshMonitorNotification() = MonitorService.refreshNotification(app)
+    open fun refreshMonitorNotification() = MonitorService.refreshNotification(app)
 
-    fun defaultDataSubId(): Int = runCatching { SubscriptionManager.getDefaultDataSubscriptionId() }
+    open fun defaultDataSubId(): Int = runCatching { SubscriptionManager.getDefaultDataSubscriptionId() }
         .getOrDefault(SubscriptionManager.INVALID_SUBSCRIPTION_ID)
-    fun defaultDataSlot(): Int? = SubscriptionManager.getSlotIndex(defaultDataSubId()).takeIf { it >= 0 }
+    open fun defaultDataSlot(): Int? = SubscriptionManager.getSlotIndex(defaultDataSubId()).takeIf { it >= 0 }
 
-    fun measureSpeed(server: String?, serving: CellEntry?, subId: Int?) = Ndt7Client.run(app, server, serving, subId)
-    suspend fun fetchMap(latitude: Double, longitude: Double) = MapSnapshotRenderer.render(app, latitude, longitude)
-    fun writeSnapshot(
+    open fun measureSpeed(server: String?, serving: CellEntry?, subId: Int?) = Ndt7Client.run(app, server, serving, subId)
+    open suspend fun fetchMap(latitude: Double, longitude: Double) = MapSnapshotRenderer.render(app, latitude, longitude)
+    open fun writeSnapshot(
         bitmap: Bitmap,
         snapshot: Snapshot,
         takenAt: Long,
@@ -50,7 +50,7 @@ class DeviceRepository(context: Context) {
         sessionId: Long? = null,
     ) = SnapshotWriter.write(app, bitmap, snapshot, takenAt, includeLocation, saveToGallery, sessionId)
 
-    fun deleteSnapshotFiles(filePaths: Collection<String>) {
+    open fun deleteSnapshotFiles(filePaths: Collection<String>) {
         filePaths.forEach { path -> SnapshotWriter.delete(SnapshotWriter.resolveFile(app, path)) }
     }
 }

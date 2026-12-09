@@ -9,6 +9,7 @@ import dev.satotek.cellscope.data.backup.MeasurementBackupMode
 import dev.satotek.cellscope.data.snapshot.SnapshotWriter
 import dev.satotek.cellscope.data.speed.DbSpeedResultStore
 import dev.satotek.cellscope.data.storage.CellScopeDatabase
+import dev.satotek.cellscope.data.storage.MeasurementDb
 import java.io.InputStream
 import java.io.OutputStream
 import dev.satotek.cellscope.data.storage.migration.LegacyLogMigrator
@@ -28,18 +29,32 @@ import dev.satotek.cellscope.data.location.PlaceNameResolver
 import dev.satotek.cellscope.data.settings.SettingsStore
 import dev.satotek.cellscope.data.update.UpdateRepository
 import dev.satotek.cellscope.engine.SamplingEngine
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
 
 /** Owns shared data sources independently of Compose and activity recreation. */
-class AppDependencies(context: Context) {
+class AppDependencies(
+    context: Context,
+    val device: DeviceRepository = DeviceRepository(context),
+    val database: MeasurementDb = CellScopeDatabase(context),
+    val ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
+    storageScope: CoroutineScope = CoroutineScope(SupervisorJob() + ioDispatcher),
+    val clock: () -> Long = System::currentTimeMillis,
+    private val themeModeApplier: ((String) -> Unit)? = null,
+    private val engineFactory: ((AppDependencies) -> SamplingEngine)? = null,
+) {
     private val app = context.applicationContext
     val settings = SettingsStore(app)
-    val device = DeviceRepository(app)
     val sims = SimRepository(app)
     val simSummaries = SimSummaryMonitor(app)
-    val database = CellScopeDatabase(app)
     val speedStore = DbSpeedResultStore(database)
     val storage = MeasurementRepository(
         db = database,
+        ioDispatcher = ioDispatcher,
+        scope = storageScope,
+        clock = clock,
         retentionMs = RetentionPolicy.retentionMsForDays(settings.retentionDays.value),
         maxSizeBytes = RetentionPolicy.sizeCapBytesForMb(settings.sizeCapMb.value),
         alwaysRecord = settings.alwaysRecord.value,
@@ -49,6 +64,7 @@ class AppDependencies(context: Context) {
         logsDir = File(app.getExternalFilesDir(null), "logs"),
         repository = storage,
         stateStore = PrefsMigrationStateStore(app),
+        ioDispatcher = ioDispatcher,
     )
     val structuredMigrator = StructuredDataMigrator(
         db = database,
@@ -57,19 +73,20 @@ class AppDependencies(context: Context) {
         snapshotsDir = File(app.getExternalFilesDir(null), SnapshotWriter.DIR_NAME),
         speedPrefs = SettingsSpeedPrefsSource(settings),
         stateStore = PrefsMigrationStateStore(app, StructuredDataMigrator.STATE_PREFS_NAME),
+        ioDispatcher = ioDispatcher,
     )
     val history = HistoryStore()
     val cellMapper = CellMapper { settings.gnbBits.value }
-    val visits = VisitedCellsStore(database)
+    val visits = VisitedCellsStore(database, ioDispatcher = ioDispatcher, clock = clock)
     fun telephony(subId: Int) = TelephonyRepository(app, subId, cellMapper)
 
     val location = LocationRepository(app)
     val places = PlaceNameResolver(app)
-    val updates = UpdateRepository(app)
+    val updates = UpdateRepository(app, now = clock)
     val updateInstaller = dev.satotek.cellscope.data.update.UpdateInstaller(app)
 
     val engine: SamplingEngine by lazy {
-        SamplingEngine(
+        engineFactory?.invoke(this) ?: SamplingEngine(
             simsRepo = sims,
             summaryMonitor = simSummaries,
             telephonyFactory = ::telephony,
@@ -96,6 +113,10 @@ class AppDependencies(context: Context) {
      * so without this a forced theme starts in the wrong colour and flips once Compose draws.
      */
     fun applyThemeMode(mode: String) {
+        if (themeModeApplier != null) {
+            themeModeApplier.invoke(mode)
+            return
+        }
         val night = when (mode) {
             "light" -> UiModeManager.MODE_NIGHT_NO
             "dark" -> UiModeManager.MODE_NIGHT_YES

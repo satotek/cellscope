@@ -33,7 +33,6 @@ import dev.satotek.cellscope.monitor.StatusBarMetric
 import dev.satotek.cellscope.monitor.StatusBarStyle
 import dev.satotek.cellscope.overlay.HudSize
 import dev.satotek.cellscope.ui.theme.Appearance
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -151,7 +150,7 @@ class MainViewModel(private val dependencies: AppDependencies) : ViewModel() {
         _ratLockRaw.value = raw; _ratLock.value = raw?.let { RatLock.Mode.of(it) }
     }
     fun setRatLock(mode: RatLock.Mode) = viewModelScope.launch {
-        val err = withContext(Dispatchers.IO) { engine.setRatLock(mode) }
+        val err = withContext(dependencies.ioDispatcher) { engine.setRatLock(mode) }
         _ratLockError.value = err
         if (err != null) {
             refreshRatLock()
@@ -159,11 +158,11 @@ class MainViewModel(private val dependencies: AppDependencies) : ViewModel() {
         }
         // PhoneInterfaceManager applies setAllowedNetworkTypesForReason asynchronously on the
         // telephony thread, so an immediate readback can still return the previous bitmask.
-        var raw = withContext(Dispatchers.IO) { engine.allowedNetworkTypes() }
+        var raw = withContext(dependencies.ioDispatcher) { engine.allowedNetworkTypes() }
         var tries = 0
         while (raw != null && RatLock.Mode.of(raw) != mode && tries < 6) {
             delay(60L)
-            raw = withContext(Dispatchers.IO) { engine.allowedNetworkTypes() }
+            raw = withContext(dependencies.ioDispatcher) { engine.allowedNetworkTypes() }
             tries++
         }
         _ratLockRaw.value = raw
@@ -208,6 +207,7 @@ class MainViewModel(private val dependencies: AppDependencies) : ViewModel() {
         snapshot = { state.value },
         server = { settings.speedServer.value },
         elapsedRealtimeNanos = android.os.SystemClock::elapsedRealtimeNanos,
+        ioDispatcher = dependencies.ioDispatcher,
         onStoreChanged = { refreshStorageUsage() },
         measure = dependencies.device::measureSpeed,
     )
@@ -216,7 +216,7 @@ class MainViewModel(private val dependencies: AppDependencies) : ViewModel() {
     fun startSpeedTest() = speed.start()
     fun cancelSpeedTest() = speed.cancel()
     fun deleteSpeedResult(result: SpeedResult) = speed.delete(result)
-    suspend fun writeSpeedCsv(dir: File): File = withContext(Dispatchers.IO) { speed.writeSpeedCsv(dir) }
+    suspend fun writeSpeedCsv(dir: File): File = withContext(dependencies.ioDispatcher) { speed.writeSpeedCsv(dir) }
 
     /** Read by every CellScopeTheme host (activity, overlay). */
     val appearance: StateFlow<Appearance> = combine(
@@ -358,7 +358,7 @@ class MainViewModel(private val dependencies: AppDependencies) : ViewModel() {
                 )
             }
             val lastSample = history.value.lastSample
-            val takenAt = System.currentTimeMillis()
+            val takenAt = dependencies.clock()
             val map = if (includeLocation) {
                 withTimeoutOrNull(5_000) {
                     val loc = snap.location ?: return@withTimeoutOrNull null
@@ -377,7 +377,7 @@ class MainViewModel(private val dependencies: AppDependencies) : ViewModel() {
         val req = _snapshotRender.value ?: return
         viewModelScope.launch {
             val result = runCatching {
-                val (png, record) = withContext(Dispatchers.IO) {
+                val (png, record) = withContext(dependencies.ioDispatcher) {
                     dependencies.device.writeSnapshot(
                         bitmap = bitmap,
                         snapshot = req.snapshot,
@@ -403,7 +403,7 @@ class MainViewModel(private val dependencies: AppDependencies) : ViewModel() {
     fun deleteSnapshots(filePaths: Collection<String>) {
         if (filePaths.isEmpty()) return
         viewModelScope.launch {
-            withContext(Dispatchers.IO) { dependencies.device.deleteSnapshotFiles(filePaths) }
+            withContext(dependencies.ioDispatcher) { dependencies.device.deleteSnapshotFiles(filePaths) }
             storage.deleteSnapshots(filePaths)
         }
     }
@@ -537,12 +537,12 @@ class MainViewModel(private val dependencies: AppDependencies) : ViewModel() {
     val recordingStartedAtMs: StateFlow<Long?> = _recordingStartedAtMs
 
     fun startRecording(retroactiveMinutes: Int = 0): Boolean =
-        startRecordingFrom(System.currentTimeMillis() - retroactiveMinutes.coerceAtLeast(0) * 60_000L)
+        startRecordingFrom(dependencies.clock() - retroactiveMinutes.coerceAtLeast(0) * 60_000L)
 
     /** Starts a session whose range begins at [startAt]; a past time pulls earlier samples into it. */
     fun startRecordingFrom(startAt: Long): Boolean {
         if (_recordingFlow.value) return true
-        val now = System.currentTimeMillis()
+        val now = dependencies.clock()
         _recordingFlow.value = true
         _recordingStartedAtMs.value = startAt
         // Open the write gate before draining in-memory history so subsequent ticks queue directly.
@@ -581,11 +581,11 @@ class MainViewModel(private val dependencies: AppDependencies) : ViewModel() {
     }
 
     suspend fun saveRecent(minutes: Int): SessionRecord =
-        saveFrom(System.currentTimeMillis() - minutes.coerceAtLeast(1) * 60_000L)
+        saveFrom(dependencies.clock() - minutes.coerceAtLeast(1) * 60_000L)
 
     /** Saves everything from [startAt] up to now as a `saved` session. */
     suspend fun saveFrom(startAt: Long): SessionRecord {
-        val now = System.currentTimeMillis()
+        val now = dependencies.clock()
         val (backfillSamples, backfillEvents) = historyStore.takeUnpersistedInRange(startAt, now)
         return storage.saveRange(
             startT = startAt,
@@ -602,7 +602,7 @@ class MainViewModel(private val dependencies: AppDependencies) : ViewModel() {
      * Without always-record, memory is the only copy.
      */
     suspend fun previewFrom(startAt: Long): RangePreview {
-        val now = System.currentTimeMillis()
+        val now = dependencies.clock()
         val sub = selectedSub.value
         val samples = if (settings.alwaysRecord.value) {
             storage.loadRangeSamples(startAt, now, sub)
@@ -642,10 +642,10 @@ class MainViewModel(private val dependencies: AppDependencies) : ViewModel() {
         dependencies.migrator.importStreams(items)
 
     suspend fun exportBackup(out: OutputStream, mode: MeasurementBackupMode): BackupArchive.Counts =
-        withContext(Dispatchers.IO) { dependencies.exportBackup(out, mode) }
+        withContext(dependencies.ioDispatcher) { dependencies.exportBackup(out, mode) }
 
     suspend fun importBackup(input: InputStream, restoreSettings: Boolean): BackupArchive.Counts =
-        withContext(Dispatchers.IO) { dependencies.importBackup(input, restoreSettings) }
+        withContext(dependencies.ioDispatcher) { dependencies.importBackup(input, restoreSettings) }
 
     fun onBackupRestored(counts: BackupArchive.Counts) {
         if (counts.settings) {
@@ -675,7 +675,7 @@ class MainViewModel(private val dependencies: AppDependencies) : ViewModel() {
         dir: File,
         sessionIds: List<Long>,
         format: ExportFormat,
-    ): SessionExportResult = withContext(Dispatchers.IO) {
+    ): SessionExportResult = withContext(dependencies.ioDispatcher) {
         val used = HashSet<String>()
         val files = ArrayList<File>(sessionIds.size)
         var gpsPoints = 0
