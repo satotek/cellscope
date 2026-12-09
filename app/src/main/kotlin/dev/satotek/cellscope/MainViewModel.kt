@@ -280,6 +280,11 @@ class MainViewModel(private val dependencies: AppDependencies) : ViewModel() {
         settings.homePattern.value = on
     }
 
+    val navStyle: StateFlow<String> = settings.navStyle.flow
+    fun setNavStyle(style: String) {
+        settings.navStyle.value = style
+    }
+
     val overlayEnabled: StateFlow<Boolean> = settings.overlayEnabled.flow
     fun setOverlayEnabled(on: Boolean) {
         settings.overlayEnabled.value = on

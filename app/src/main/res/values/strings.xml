@@ -668,4 +668,11 @@
     <string name="home_trend_summary">5 min avg %1$d · min %2$d</string>
     <string name="home_pattern">Pattern behind the reading</string>
     <string name="home_pattern_summary">A faint drawing on Home made from the serving cell: rings for signal quality, dots for neighbours.</string>
+    <string name="nav_style">Navigation</string>
+    <string name="nav_style_bar">Tab bar</string>
+    <string name="nav_style_ball">Floating ball</string>
+    <string name="nav_style_summary">The ball gives the bar\'s space back to the screen. Tap it to open the tabs, or hold and slide to one and let go.</string>
+    <string name="nav_ball">Navigation</string>
+    <string name="nav_ball_open">Open</string>
+    <string name="nav_ball_closed">Closed</string>
 </resources>

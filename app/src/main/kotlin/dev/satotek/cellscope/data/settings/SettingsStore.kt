@@ -164,6 +164,9 @@ class SettingsStore internal constructor(
     val keepScreenOn = boolPref("keep_screen_on", false)
     val homePattern = boolPref("home_pattern", true)
 
+    /** "bar" (the default tab bar) or "ball" (a floating ball whose tabs fan out). */
+    val navStyle = stringPref("nav_style", "bar")
+
     val signalHintSeen = boolPref("signal_hint_seen", false)
 
     /** Whether GPS updates are requested; location permission is still required by Android for cell info. */

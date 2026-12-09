@@ -28,6 +28,7 @@ import androidx.compose.material.icons.outlined.AspectRatio
 import androidx.compose.material.icons.outlined.BrightnessAuto
 import androidx.compose.material.icons.outlined.BrightnessHigh
 import androidx.compose.material.icons.outlined.DarkMode
+import androidx.compose.material.icons.outlined.Explore
 import androidx.compose.material.icons.outlined.Grain
 import androidx.compose.material.icons.outlined.Home
 import androidx.compose.material.icons.outlined.Layers
@@ -89,6 +90,7 @@ internal fun LazyListScope.displaySection(vm: MainViewModel) {
         val overlayOn by vm.overlayEnabled.collectAsStateWithLifecycle()
         val keepScreenOn by vm.keepScreenOn.collectAsStateWithLifecycle()
         val homePattern by vm.homePattern.collectAsStateWithLifecycle()
+        val navStyle by vm.navStyle.collectAsStateWithLifecycle()
         val hudSize by vm.hudSize.collectAsStateWithLifecycle()
         val hudOpacity by vm.hudOpacity.collectAsStateWithLifecycle()
         Column {
@@ -189,6 +191,19 @@ internal fun LazyListScope.displaySection(vm: MainViewModel) {
                     color = Palette.textDim,
                 )
             }
+            GroupDivider()
+            SettingHeading(stringResource(R.string.nav_style), Icons.Outlined.Explore)
+            ChoiceChips(
+                listOf("bar" to stringResource(R.string.nav_style_bar), "ball" to stringResource(R.string.nav_style_ball)),
+                navStyle,
+                { vm.setNavStyle(it) },
+            )
+            Text(
+                stringResource(R.string.nav_style_summary),
+                style = MaterialTheme.typography.bodySmall,
+                color = Palette.textDim,
+                modifier = Modifier.padding(start = SettingTextStart, end = 16.dp, bottom = 8.dp),
+            )
             GroupDivider()
             SettingHeading(stringResource(R.string.group_screen), Icons.Outlined.Smartphone)
             SwitchRow(

@@ -630,4 +630,11 @@
     <string name="home_trend_summary">5分平均 %1$d · 最小 %2$d</string>
     <string name="home_pattern">読み値の背景に模様を出す</string>
     <string name="home_pattern_summary">ホームの接続セルの背後に、セルから描いた薄い模様を表示します。円は電波品質、点は近隣セルです。</string>
+    <string name="nav_style">ナビゲーション</string>
+    <string name="nav_style_bar">タブバー</string>
+    <string name="nav_style_ball">フローティング</string>
+    <string name="nav_style_summary">画面の右下に丸いボタンを置き、タブバーの分だけ画面を広く使います。タップでタブを開くか、長押しのまま指を滑らせて離すと切り替わります。</string>
+    <string name="nav_ball">ナビゲーション</string>
+    <string name="nav_ball_open">開いています</string>
+    <string name="nav_ball_closed">閉じています</string>
 </resources>

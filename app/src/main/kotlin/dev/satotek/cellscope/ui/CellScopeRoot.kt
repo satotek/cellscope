@@ -19,10 +19,15 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ShowChart
 import androidx.compose.material.icons.automirrored.filled.ViewList
@@ -32,6 +37,7 @@ import androidx.compose.material.icons.outlined.MoreHoriz
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
+import androidx.compose.material3.FabPosition
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
@@ -78,6 +84,9 @@ import dev.satotek.cellscope.R
 import dev.satotek.cellscope.SnapshotState
 import dev.satotek.cellscope.data.snapshot.SnapshotWriter
 import dev.satotek.cellscope.ui.cells.CellsScreen
+import dev.satotek.cellscope.ui.components.NavBall
+import dev.satotek.cellscope.ui.components.NavBallClearance
+import dev.satotek.cellscope.ui.components.NavBallItem
 import dev.satotek.cellscope.ui.components.RecordingFrame
 import dev.satotek.cellscope.ui.components.SaveRecentDialog
 import dev.satotek.cellscope.ui.components.StartRecordingDialog
@@ -229,11 +238,18 @@ fun CellScopeRoot(
     } else {
         NavigationSuiteScaffoldDefaults.navigationSuiteType(adaptive)
     }
+    val navStyle by vm.navStyle.collectAsStateWithLifecycle()
+    // The ball replaces a bottom bar only; a rail on a wide window already leaves the content whole.
+    val ballNav = navStyle == "ball" && navType in listOf(
+        NavigationSuiteType.ShortNavigationBarCompact,
+        NavigationSuiteType.ShortNavigationBarMedium,
+        NavigationSuiteType.NavigationBar,
+    )
     // The REC frame sits over every tab, since recording carries on whichever one is open.
     Box(Modifier.fillMaxSize()) {
         NavigationSuiteScaffold(
             containerColor = Palette.bg,
-            navigationSuiteType = navType,
+            navigationSuiteType = if (ballNav) NavigationSuiteType.None else navType,
             // The rail neither scrolls nor shrinks, and Top adds a fixed 44dp above the first item; on a
             // short window that is enough to push More off the bottom. Center drops that padding.
             navigationItemVerticalArrangement = if (shortAndWide) Arrangement.Center else Arrangement.Top,
@@ -259,9 +275,12 @@ fun CellScopeRoot(
             var fabHeightPx by remember { mutableIntStateOf(0) }
             // The selector's own height (it grows with font scale) plus the scaffold's 16dp FAB margin
             // and a gap, so the last card stops above it rather than under it.
-            val fabClearance: Dp = if (fabShown) with(LocalDensity.current) { fabHeightPx.toDp() } + 24.dp else 0.dp
+            val simClearance: Dp = if (fabShown) with(LocalDensity.current) { fabHeightPx.toDp() } + 24.dp else 0.dp
+            val fabClearance: Dp = if (ballNav) maxOf(simClearance, NavBallClearance) else simClearance
             Scaffold(
                 containerColor = Palette.bg,
+                // The ball owns the bottom-right corner, so the SIM selector moves to the other side.
+                floatingActionButtonPosition = if (ballNav) FabPosition.Start else FabPosition.End,
                 floatingActionButton = {
                     if (fabShown) {
                         Box(Modifier.onSizeChanged { fabHeightPx = it.height }) {
@@ -413,6 +432,14 @@ fun CellScopeRoot(
                     }
                 }
             }
+        }
+        if (ballNav && state.permissionsGranted) {
+            NavBall(
+                items = Tab.entries.map { NavBallItem(stringResource(it.labelRes), it.icon) },
+                selected = tab,
+                onSelect = { tab = it },
+                modifier = Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Bottom + WindowInsetsSides.Horizontal)),
+            )
         }
         RecordingFrame(visible = recording && recordingFrame)
     }
