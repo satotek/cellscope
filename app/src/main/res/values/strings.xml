@@ -184,10 +184,8 @@
     <string name="tab_cells">Cells</string>
     <string name="tab_signal">Signal</string>
     <string name="tab_stats">Stats</string>
-    <string name="tab_more">More</string>
 
     <!-- more -->
-    <string name="more_setup">Settings</string>
     <string name="more_tools">Tools</string>
     <string name="more_raw">Raw</string>
     <string name="more_logs">Logs</string>
@@ -665,4 +663,6 @@
     <string name="duration_ms">%1$dm %2$02ds</string>
     <string name="duration_s">%1$ds</string>
     <string name="map_last_fix">Last fix %1$s ago</string>
+    <string name="tab_records">Records</string>
+    <string name="tab_settings">Settings</string>
 </resources>

@@ -7,28 +7,36 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.annotation.StringRes
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedContentTransitionScope
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.ContentTransform
 import androidx.compose.animation.core.FastOutLinearInEasing
+import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.LinearOutSlowInEasing
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ShowChart
 import androidx.compose.material.icons.automirrored.filled.ViewList
 import androidx.compose.material.icons.filled.CellTower
 import androidx.compose.material.icons.outlined.Map
-import androidx.compose.material.icons.outlined.MoreHoriz
+import androidx.compose.material.icons.outlined.Timeline
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
@@ -84,6 +92,7 @@ import dev.satotek.cellscope.ui.components.StartRecordingDialog
 import dev.satotek.cellscope.ui.components.savedRangeMessage
 import dev.satotek.cellscope.ui.hud.PipHud
 import dev.satotek.cellscope.ui.map.MapScreen
+import dev.satotek.cellscope.ui.more.MoreMode
 import dev.satotek.cellscope.ui.more.MoreScreen
 import dev.satotek.cellscope.ui.overview.OverviewScreen
 import dev.satotek.cellscope.ui.signal.SignalScreen
@@ -96,7 +105,7 @@ private enum class Tab(@param:StringRes val labelRes: Int, val icon: ImageVector
     CELLS(R.string.tab_cells, Icons.AutoMirrored.Filled.ViewList),
     SIGNAL(R.string.tab_signal, Icons.AutoMirrored.Filled.ShowChart),
     MAP(R.string.tab_map, Icons.Outlined.Map),
-    MORE(R.string.tab_more, Icons.Outlined.MoreHoriz),
+    RECORDS(R.string.tab_records, Icons.Outlined.Timeline),
 }
 
 /**
@@ -138,6 +147,7 @@ fun CellScopeRoot(
     val snapshotState by vm.snapshotState.collectAsStateWithLifecycle()
     val snapshotRender by vm.snapshotRender.collectAsStateWithLifecycle()
     var tab by rememberSaveable { mutableIntStateOf(0) }
+    var settingsOpen by rememberSaveable { mutableStateOf(false) }
     val snackbarHostState = remember { SnackbarHostState() }
     val context = LocalContext.current
     val resources = LocalResources.current
@@ -247,8 +257,6 @@ fun CellScopeRoot(
                         navigationSuiteType = navType,
                         icon = { Icon(t.icon, label) },
                         label = { Text(label) },
-                        // A new release is announced on More, so the tab carries the dot that leads there.
-                        badge = if (t == Tab.MORE && updateAvailable) ({ androidx.compose.material3.Badge() }) else null,
                     )
                 }
             },
@@ -322,6 +330,8 @@ fun CellScopeRoot(
                                                         }
                                                     },
                                                     onSaveRecent = { showSaveRecentDialog = true },
+                                                    updateAvailable = updateAvailable,
+                                                    onOpenSettings = { settingsOpen = true },
                                                 )
                                             }
 
@@ -352,7 +362,7 @@ fun CellScopeRoot(
                                                 MapScreen(vm, state, history)
                                             }
 
-                                            Tab.MORE -> MoreScreen(vm, state, onExit = onExit)
+                                            Tab.RECORDS -> MoreScreen(vm, state, MoreMode.RECORDS, onExit = onExit, onOpenSettings = { settingsOpen = true })
                                         }
                                     }
                                 }
@@ -409,6 +419,22 @@ fun CellScopeRoot(
                             onFailed = { vm.onSnapshotFailed(it) },
                         )
                     }
+                }
+            }
+        }
+        // Settings covers the tabs rather than being one: it is visited, changed and left, and the
+        // tab underneath keeps its place for when it closes.
+        AnimatedVisibility(
+            visible = settingsOpen,
+            enter = slideInHorizontally(tween(300, easing = FastOutSlowInEasing)) { it / 10 } + fadeIn(tween(210, delayMillis = 90)),
+            exit = slideOutHorizontally(tween(300, easing = FastOutSlowInEasing)) { it / 10 } + fadeOut(tween(90)),
+        ) {
+            Box(
+                Modifier.fillMaxSize().background(Palette.bg).windowInsetsPadding(WindowInsets.safeDrawing),
+                contentAlignment = Alignment.TopCenter,
+            ) {
+                Box(Modifier.widthIn(max = MaxContentWidth).fillMaxSize()) {
+                    MoreScreen(vm, state, MoreMode.SETTINGS, onExit = onExit, onClose = { settingsOpen = false })
                 }
             }
         }

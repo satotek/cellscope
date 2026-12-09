@@ -1,5 +1,6 @@
 package dev.satotek.cellscope.ui.more
 
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.PredictiveBackHandler
 import androidx.annotation.StringRes
 import androidx.compose.animation.AnimatedContent
@@ -43,12 +44,15 @@ import androidx.compose.material.icons.outlined.History
 import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material.icons.outlined.Palette
 import androidx.compose.material.icons.outlined.PhotoLibrary
+import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material.icons.outlined.Speed
 import androidx.compose.material.icons.outlined.Storage
 import androidx.compose.material.icons.outlined.SystemUpdate
 import androidx.compose.material.icons.outlined.Terminal
 import androidx.compose.material.icons.outlined.Tune
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Badge
+import androidx.compose.material3.BadgedBox
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.HorizontalDivider
@@ -94,10 +98,33 @@ import dev.satotek.cellscope.ui.theme.Palette
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlin.coroutines.cancellation.CancellationException
 
+/**
+ * The two hubs built from the same pages: the Records tab for what has been measured, and Settings,
+ * opened from the gear, for how measuring works. Splitting them keeps the tab about data instead of
+ * a mixed list of thirteen rows.
+ */
+enum class MoreMode { RECORDS, SETTINGS }
+
 @Composable
-fun MoreScreen(vm: MainViewModel, state: Snapshot, onExit: () -> Unit = {}) {
+fun MoreScreen(
+    vm: MainViewModel,
+    state: Snapshot,
+    mode: MoreMode,
+    onExit: () -> Unit = {},
+    onOpenSettings: () -> Unit = {},
+    onClose: (() -> Unit)? = null,
+) {
     val privApp by vm.privApp.collectAsStateWithLifecycle()
-    MoreScreen(state, privApp, setup = { sec -> SettingsScreen(vm, state, sec) }, onExit = onExit, vm = vm)
+    MoreScreen(
+        state,
+        privApp,
+        setup = { sec -> SettingsScreen(vm, state, sec) },
+        onExit = onExit,
+        vm = vm,
+        mode = mode,
+        onOpenSettings = onOpenSettings,
+        onClose = onClose,
+    )
 }
 
 @Composable
@@ -108,6 +135,9 @@ fun MoreScreen(
     onExit: () -> Unit = {},
     vm: MainViewModel? = null,
     previewHistory: HistoryWindow = HistoryWindow.EMPTY,
+    mode: MoreMode = MoreMode.SETTINGS,
+    onOpenSettings: () -> Unit = {},
+    onClose: (() -> Unit)? = null,
 ) {
     var sub by rememberSaveable { mutableStateOf<String?>(null) }
     var replaySessionId by rememberSaveable { mutableStateOf<Long?>(null) }
@@ -137,6 +167,8 @@ fun MoreScreen(
         pages.animateTo(page)
         backGesture = false
     }
+    // Settings is laid over the tabs, so back on its own list closes it rather than leaving the app.
+    BackHandler(enabled = page.parent == null && onClose != null) { onClose?.invoke() }
     PredictiveBackHandler(enabled = page.parent != null) { events ->
         val parent = page.parent ?: return@PredictiveBackHandler
         backGesture = true
@@ -157,15 +189,15 @@ fun MoreScreen(
         Box(Modifier.fillMaxSize().background(Palette.bg)) {
             val s = shown.sub
             when {
-                s == null -> MoreHome(update, onOpen = { sub = it }, onExit = onExit)
+                s == null -> MoreHome(mode, update, onOpen = { sub = it }, onExit = onExit, onOpenSettings = onOpenSettings, onClose = onClose)
 
                 s.startsWith("set:") -> {
                     val sec = s.removePrefix("set:")
-                    val row = (settingsRows + toolsRows).firstOrNull { it.id == s }
+                    val row = (settingsRows + toolsRows + measureRows).firstOrNull { it.id == s }
                     if (row != null) {
                         SubScreen(stringResource(row.title), onBack = goBack) { setup(sec) }
                     } else {
-                        MoreHome(update, onOpen = { sub = it }, onExit = onExit)
+                        MoreHome(mode, update, onOpen = { sub = it }, onExit = onExit, onOpenSettings = onOpenSettings, onClose = onClose)
                     }
                 }
 
@@ -224,7 +256,7 @@ fun MoreScreen(
 
                     "oss" -> SubScreen(stringResource(R.string.about_oss), onBack = goBack) { OssPane() }
 
-                    else -> MoreHome(update, onOpen = { sub = it }, onExit = onExit)
+                    else -> MoreHome(mode, update, onOpen = { sub = it }, onExit = onExit, onOpenSettings = onOpenSettings, onClose = onClose)
                 }
             }
         }
@@ -293,8 +325,10 @@ private val settingsRows = listOf(
     MoreRow("set:privilege", R.string.group_privilege, Icons.Outlined.AdminPanelSettings),
     MoreRow("set:record", R.string.group_record, Icons.Outlined.Storage),
 )
-private val toolsRows = listOf(
+private val measureRows = listOf(
     MoreRow("speed", R.string.speed_test, Icons.Outlined.Speed),
+)
+private val toolsRows = listOf(
     MoreRow("set:radio", R.string.group_radio, Icons.Outlined.CellTower),
     MoreRow("raw", R.string.more_raw, Icons.Outlined.Terminal),
     MoreRow("backup", R.string.more_backup, Icons.Outlined.Backup),
@@ -304,10 +338,37 @@ private val aboutRows = listOf(
 )
 
 @Composable
-private fun MoreHome(update: UpdateState, onOpen: (String) -> Unit, onExit: () -> Unit) {
+private fun MoreHome(
+    mode: MoreMode,
+    update: UpdateState,
+    onOpen: (String) -> Unit,
+    onExit: () -> Unit,
+    onOpenSettings: () -> Unit,
+    onClose: (() -> Unit)?,
+) {
     var confirmExit by remember { mutableStateOf(false) }
+    if (mode == MoreMode.RECORDS) {
+        LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            item {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(stringResource(R.string.tab_records), style = MaterialTheme.typography.headlineMedium, color = Palette.text, modifier = Modifier.weight(1f))
+                    SettingsButton(update is UpdateState.Available, onOpenSettings)
+                }
+            }
+            item { RowGroup(stringResource(R.string.more_data), dataRows, onOpen) }
+            item { RowGroup(stringResource(R.string.more_tools), measureRows, onOpen) }
+        }
+        return
+    }
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        item { Text(stringResource(R.string.tab_more), style = MaterialTheme.typography.headlineMedium, color = Palette.text) }
+        item {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                if (onClose != null) {
+                    IconButton(onClick = onClose) { Icon(Icons.AutoMirrored.Outlined.ArrowBack, stringResource(R.string.back), tint = Palette.text) }
+                }
+                Text(stringResource(R.string.tab_settings), style = MaterialTheme.typography.headlineMedium, color = Palette.text)
+            }
+        }
         if (update is UpdateState.Available) {
             item {
                 Panel(padding = 0.dp) {
@@ -323,8 +384,7 @@ private fun MoreHome(update: UpdateState, onOpen: (String) -> Unit, onExit: () -
                 }
             }
         }
-        item { RowGroup(stringResource(R.string.more_data), dataRows, onOpen) }
-        item { RowGroup(stringResource(R.string.more_setup), settingsRows, onOpen) }
+        item { RowGroup(null, settingsRows, onOpen) }
         item { RowGroup(stringResource(R.string.more_tools), toolsRows, onOpen) }
         item { RowGroup(null, aboutRows, onOpen) }
         item {
@@ -385,5 +445,15 @@ private fun SubScreen(title: String, onBack: () -> Unit, content: @Composable ()
             Text(title, style = MaterialTheme.typography.titleLarge, color = Palette.text)
         }
         Box(Modifier.weight(1f)) { content() }
+    }
+}
+
+/** The way into Settings from a tab; a new release is announced there, so the dot sits on it. */
+@Composable
+fun SettingsButton(updateAvailable: Boolean, onClick: () -> Unit) {
+    IconButton(onClick = onClick) {
+        BadgedBox(badge = { if (updateAvailable) Badge() }) {
+            Icon(Icons.Outlined.Settings, stringResource(R.string.tab_settings), tint = Palette.textDim)
+        }
     }
 }

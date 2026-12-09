@@ -137,7 +137,7 @@ fun PreviewStats() = CellScopeTheme { StatsScreen(PreviewData.historyWindow) }
 
 @Preview(name = "More", showBackground = true, backgroundColor = 0xFF0B0F14, heightDp = 800)
 @Composable
-fun PreviewMore() = CellScopeTheme { MoreScreen(PreviewData.snapshot, PrivAppInstaller.State.ACTIVE, previewHistory = PreviewData.historyWindow) }
+fun PreviewMore() = CellScopeTheme { MoreScreen(PreviewData.snapshot, PrivAppInstaller.State.ACTIVE, previewHistory = PreviewData.historyWindow, mode = dev.satotek.cellscope.ui.more.MoreMode.RECORDS) }
 
 @Preview(name = "PiP", showBackground = true, backgroundColor = 0xFF0B0F14, widthDp = 320, heightDp = 180)
 @Composable
