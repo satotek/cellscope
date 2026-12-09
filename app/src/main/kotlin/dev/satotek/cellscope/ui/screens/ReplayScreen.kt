@@ -256,7 +256,7 @@ private fun ReplayBody(data: ReplayData, fileName: String) {
                             SignalChart(h, events, listOf(
                                 Series("rx", Palette.nr) { it.rxBps?.let { b -> (b / 100_000).toInt() } },
                                 Series("tx", Palette.wcdma) { it.txBps?.let { b -> (b / 100_000).toInt() } },
-                            ), 0, top * 10, top * 10 / 5, emptyList(), heightDp = 140, yFormat = { (it / 10).toString() }, cursorT = selectedT, onTapSample = onTap, range = range)
+                            ), 0, top * 10, top * 10 / 5, emptyList(), heightDp = 140, yFormat = { (it / 10).toString() }, cursorT = selectedT, onTapSample = { selectedMetric = "SPEED"; onTap(it) }, range = range)
                         }
                     }
                     run {
@@ -297,7 +297,7 @@ private fun ReplayBody(data: ReplayData, fileName: String) {
                             }
                             Spacer(Modifier.height(6.dp))
                             SignalChart(h, events, listOf(Series("rtt", Palette.nr) { it.rttMs?.takeIf { r -> r >= 0 }?.toInt() }),
-                                0, top, top / 5, listOf(Zone(SignalThresholds.RTT_GOOD_MS, Palette.good.copy(alpha = 0.05f)), Zone(SignalThresholds.RTT_FAIR_MS, Palette.fair.copy(alpha = 0.06f)), Zone(top, Palette.poor.copy(alpha = 0.07f))), heightDp = 140, cursorT = selectedT, onTapSample = onTap, range = range)
+                                0, top, top / 5, listOf(Zone(SignalThresholds.RTT_GOOD_MS, Palette.good.copy(alpha = 0.05f)), Zone(SignalThresholds.RTT_FAIR_MS, Palette.fair.copy(alpha = 0.06f)), Zone(top, Palette.poor.copy(alpha = 0.07f))), heightDp = 140, cursorT = selectedT, onTapSample = { selectedMetric = "RTT"; onTap(it) }, range = range)
                         }
                     }
                 }

@@ -8,6 +8,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.OpenInFull
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.Surface
@@ -83,6 +84,7 @@ fun SignalScreen(s: Snapshot) {
     // them over the rest. Kept as a time so it survives new samples arriving.
     var cursorT by rememberSaveable { mutableStateOf<Long?>(null) }
     var detailsOpen by rememberSaveable { mutableStateOf(false) }
+    var fullScreen by rememberSaveable { mutableStateOf(false) }
     val scrubbing = remember { mutableStateOf(false) }
     var eventsExpanded by rememberSaveable { mutableStateOf(false) }
     val windowMs = minutes * 60_000L
@@ -145,6 +147,9 @@ fun SignalScreen(s: Snapshot) {
                     Text(stringResource(R.string.tab_signal), style = MaterialTheme.typography.headlineMedium,
                         color = Palette.text, modifier = Modifier.weight(1f))
                     dev.satotek.cellscope.ui.components.CellFreshness(s.serving, s.sim?.isDds == false, compact = true, noService = s.network.noService)
+                    if (h.isNotEmpty()) IconButton(onClick = { fullScreen = true }) {
+                        Icon(Icons.Filled.OpenInFull, stringResource(R.string.signal_fullscreen), tint = Palette.textDim)
+                    }
                 }
                 Text(listOfNotNull(s.sim?.label, s.serving?.rat?.label, s.serving?.bandLabel,
                     s.serving?.pci?.let { "PCI $it" }).joinToString(" · "),
@@ -217,12 +222,7 @@ fun SignalScreen(s: Snapshot) {
         }
         item {
             // Neighbour time-series: the 6 cells seen most often in the window, keyed by band/PCI.
-            val counts = HashMap<String, Int>()
-            vis.forEach { smp -> smp.neighbours.forEach { nb -> if (nb.rsrp != null) counts[nb.key] = (counts[nb.key] ?: 0) + 1 } }
-            val keys = counts.entries.sortedWith(compareByDescending<Map.Entry<String, Int>> { it.value }.thenBy { it.key }).take(6).map { it.key }
-            val palette = listOf(Palette.wcdma, Color(0xFFB39DFF), Color(0xFFFF8AD8), Color(0xFF6EE7F0), Color(0xFFFFA36E), Color(0xFFC7F464))
-            // Identity-derived colours remain stable when the window's ranking changes.
-            fun neighbourColor(key: String) = palette[Math.floorMod(key.hashCode(), palette.size)]
+            val keys = topNeighbours(vis, 6)
             val neighbours = vis.flatMap { it.neighbours }.associateBy { it.key }
             Panel {
                 Text(stringResource(R.string.signal_neighbours), style = MaterialTheme.typography.labelSmall, color = Palette.textDim)
@@ -274,6 +274,12 @@ fun SignalScreen(s: Snapshot) {
                 EventRow(event)
             }
         }
+    }
+    if (fullScreen && h.isNotEmpty()) FullScreenDialog(onDismiss = { fullScreen = false }) {
+        StackedCharts(h, s.events, cursor, (viewEnd - windowMs)..viewEnd, minutes,
+            onMinutes = { minutes = it }, onSelect = onTap, onScrubbing = onScrub,
+            onStep = if (cursor != null) ::step else null, onClose = { fullScreen = false },
+            live = pinnedEnd == null && cursor == null, onGoLive = ::clearCursor)
     }
     cursor?.let { smp ->
         CursorBar(smp, onStep = ::step, onDetails = { detailsOpen = true }, onClose = ::clearCursor,

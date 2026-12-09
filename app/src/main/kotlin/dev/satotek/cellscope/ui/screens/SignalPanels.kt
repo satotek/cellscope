@@ -121,27 +121,23 @@ fun SampleSheet(samples: List<SignalSample>, events: List<CellEvent>, initialT: 
     fun resumeIfNewest() {
         if (live && !scrubbing && pickedT == frozen.first.lastOrNull()?.t) following = true
     }
-    val chart: @Composable (Boolean) -> Unit = { full ->
-        SampleGraph(inspectedSamples, inspectedEvents, smp, metric, minutes, if (following) smp.t else anchor, full,
-            onMetric = { metric = it }, onMinutes = { minutes = it; anchor = smp.t },
-            onSelect = { pause(); pickedT = it.t; resumeIfNewest() },
-            onScrubbing = { active ->
-                if (active) pause()
-                scrubbing = active
-                if (!active) resumeIfNewest()
-            },
-            onToggleFullScreen = { fullScreen = !fullScreen },
-            live = if (live) following else null,
-            onGoLive = { following = true })
+    val onSelect: (SignalSample) -> Unit = { pause(); pickedT = it.t; resumeIfNewest() }
+    val onScrubbing: (Boolean) -> Unit = { active ->
+        if (active) pause()
+        scrubbing = active
+        if (!active) resumeIfNewest()
     }
+    val anchorT = if (following) smp.t else anchor
     if (fullScreen) {
-        androidx.compose.ui.window.Dialog(onDismissRequest = { fullScreen = false },
-            // Drawn under the system bars like the rest of the app; the graph pads itself by the
-            // insets, so the status bar no longer sits on a black band of its own.
-            properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
-            androidx.compose.material3.Surface(Modifier.fillMaxWidth().fillMaxHeight(), color = Palette.bg) {
-                chart(true)
-            }
+        FullScreenDialog(onDismiss = { fullScreen = false }) {
+            StackedCharts(inspectedSamples, inspectedEvents, smp, inspectRange(inspectedSamples, minutes, anchorT), minutes,
+                onMinutes = { minutes = it; anchor = smp.t }, onSelect = onSelect, onScrubbing = onScrubbing,
+                onStep = { by ->
+                    val i = inspectedSamples.indexOf(smp)
+                    inspectedSamples.getOrNull(i + by)?.let(onSelect)
+                },
+                onClose = { fullScreen = false },
+                live = if (live) following else null, onGoLive = { following = true })
         }
     } else ModalBottomSheet(onDismissRequest = onDismiss,
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
@@ -155,7 +151,12 @@ fun SampleSheet(samples: List<SignalSample>, events: List<CellEvent>, initialT: 
         val cap = (androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp * 0.92f).dp
         val frame = if (pinned) Modifier.fillMaxHeight(0.92f) else Modifier.heightIn(max = cap)
         Column(Modifier.fillMaxWidth().then(frame).padding(horizontal = 16.dp).padding(bottom = 16.dp)) {
-            chart(false)
+            SampleGraph(inspectedSamples, inspectedEvents, smp, metric, minutes, anchorT,
+                onMetric = { metric = it }, onMinutes = { minutes = it; anchor = smp.t },
+                onSelect = onSelect, onScrubbing = onScrubbing,
+                onFullScreen = { fullScreen = true },
+                live = if (live) following else null,
+                onGoLive = { following = true })
             Spacer(Modifier.height(8.dp))
             Column(Modifier.weight(1f, fill = pinned).verticalScroll(rememberScrollState())) {
                 SampleDetails(smp, inspectedEvents)
