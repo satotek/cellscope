@@ -10,7 +10,6 @@ import android.telephony.TelephonyManager.NETWORK_TYPE_BITMASK_HSPA
 import android.telephony.TelephonyManager.NETWORK_TYPE_BITMASK_HSPAP
 import android.telephony.TelephonyManager.NETWORK_TYPE_BITMASK_HSUPA
 import android.telephony.TelephonyManager.NETWORK_TYPE_BITMASK_LTE
-import android.telephony.TelephonyManager.NETWORK_TYPE_BITMASK_LTE_CA
 import android.telephony.TelephonyManager.NETWORK_TYPE_BITMASK_NR
 import android.telephony.TelephonyManager.NETWORK_TYPE_BITMASK_TD_SCDMA
 import android.telephony.TelephonyManager.NETWORK_TYPE_BITMASK_UMTS
@@ -24,7 +23,7 @@ object RatLock {
     const val GSM_MASK = NETWORK_TYPE_BITMASK_GSM or NETWORK_TYPE_BITMASK_GPRS or NETWORK_TYPE_BITMASK_EDGE
     const val WCDMA_MASK = NETWORK_TYPE_BITMASK_UMTS or NETWORK_TYPE_BITMASK_HSDPA or NETWORK_TYPE_BITMASK_HSUPA or
         NETWORK_TYPE_BITMASK_HSPA or NETWORK_TYPE_BITMASK_HSPAP or NETWORK_TYPE_BITMASK_TD_SCDMA
-    const val LTE_MASK = NETWORK_TYPE_BITMASK_LTE or NETWORK_TYPE_BITMASK_LTE_CA
+    const val LTE_MASK = NETWORK_TYPE_BITMASK_LTE
     const val NR_MASK = NETWORK_TYPE_BITMASK_NR
 
     /** Presets shown in Settings. [mask] is what we write; the current mode is matched by which RAT families are present. */

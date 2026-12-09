@@ -235,8 +235,8 @@ class TelephonyRepository(
             _physicalChannels.value = configs.map { c ->
                 CarrierComponent(
                     status = when (c.connectionStatus) {
-                        PhysicalChannelConfig.CONNECTION_PRIMARY_SERVING -> "PrimaryServing"
-                        PhysicalChannelConfig.CONNECTION_SECONDARY_SERVING -> "SecondaryServing"
+                        CellInfo.CONNECTION_PRIMARY_SERVING -> "PrimaryServing"
+                        CellInfo.CONNECTION_SECONDARY_SERVING -> "SecondaryServing"
                         else -> "Unknown"
                     },
                     rat = ratFromNetworkType(c.networkType),

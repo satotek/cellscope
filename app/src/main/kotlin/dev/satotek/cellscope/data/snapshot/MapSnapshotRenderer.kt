@@ -13,6 +13,7 @@ import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
 import org.maplibre.android.camera.CameraPosition
 import org.maplibre.android.geometry.LatLng
+import org.maplibre.android.maps.Style
 import org.maplibre.android.snapshotter.MapSnapshotter
 import kotlin.coroutines.resume
 
@@ -53,7 +54,7 @@ object MapSnapshotRenderer {
 
             val options = MapSnapshotter.Options(WIDTH_DP, HEIGHT_DP)
                 .withPixelRatio(PIXEL_RATIO)
-                .withStyleJson(styleJson)
+                .withStyleBuilder(Style.Builder().fromJson(styleJson))
                 .withCameraPosition(
                     CameraPosition.Builder()
                         .target(LatLng(lat, lon))
