@@ -180,10 +180,15 @@ class TelephonyRepository(
      * mNrFrequencyRange, isUsingCarrierAggregation…). Parsing the string is the only
      * non-privileged way to get them.
      */
+    // Runs on every poll; compiling these each time showed up in the screen-off profile.
+    private val serviceStatePatterns = java.util.concurrent.ConcurrentHashMap<String, Regex>()
+    private fun serviceStatePattern(key: String, value: String): Regex =
+        serviceStatePatterns.getOrPut("$key=$value") { Regex("$key\\s*=\\s*$value") }
+
     private fun applyServiceState(n: NetworkState, ss: ServiceState): NetworkState {
         val raw = ss.toString()
-        fun bool(key: String): Boolean? = Regex("$key\\s*=\\s*(true|false)").find(raw)?.groupValues?.get(1)?.toBoolean()
-        fun str(key: String): String? = Regex("$key\\s*=\\s*([A-Za-z0-9_]+)").find(raw)?.groupValues?.get(1)
+        fun bool(key: String): Boolean? = serviceStatePattern(key, "(true|false)").find(raw)?.groupValues?.get(1)?.toBoolean()
+        fun str(key: String): String? = serviceStatePattern(key, "([A-Za-z0-9_]+)").find(raw)?.groupValues?.get(1)
         // Android 17 redacts nrState=**** in toString(); derive it from what is still visible.
         val endc = bool("isEnDcAvailable")
         val nrAvail = bool("isNrAvailable")
@@ -219,7 +224,7 @@ class TelephonyRepository(
             isNrAvailable = nrAvail,
             isDcNrRestricted = restricted,
             // LteVopsSupportInfo prints "mVopsSupport = 2" (1 = not supported, 2 = supported).
-            vopsSupported = Regex("mVopsSupport\\s*=\\s*(\\d)").find(raw)?.groupValues?.get(1)?.let { it == "2" } ?: bool("isVopsSupported"),
+            vopsSupported = serviceStatePattern("mVopsSupport", "(\\d)").find(raw)?.groupValues?.get(1)?.let { it == "2" } ?: bool("isVopsSupported"),
             usingCarrierAggregation = bool("mIsUsingCarrierAggregation") ?: bool("isUsingCarrierAggregation"),
             operatorName = try {
                 ss.operatorAlphaLong?.takeIf { it.isNotBlank() } ?: n.operatorName
