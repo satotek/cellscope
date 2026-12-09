@@ -1,0 +1,387 @@
+package dev.satotek.cellscope
+
+import dev.satotek.cellscope.data.model.CellEntry
+import dev.satotek.cellscope.data.model.CellEventKind
+import dev.satotek.cellscope.data.model.Rat
+import dev.satotek.cellscope.data.storage.MeasurementRepository
+import dev.satotek.cellscope.data.telephony.SimInfo
+import dev.satotek.cellscope.data.telephony.SimSummary
+import dev.satotek.cellscope.engine.HistoryStore
+import dev.satotek.cellscope.engine.SamplingEngine
+import dev.satotek.cellscope.fakes.FakeLocationSource
+import dev.satotek.cellscope.fakes.FakeSimSource
+import dev.satotek.cellscope.fakes.FakeSimSummarySource
+import dev.satotek.cellscope.fakes.FakeTelephonySource
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.advanceTimeBy
+import kotlinx.coroutines.test.runCurrent
+import kotlinx.coroutines.test.runTest
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+/**
+ * The engine's loops run on the test scheduler: the injected clock is the scheduler's virtual time,
+ * so a tick is exactly one poll interval and traffic deltas use the same clock as the delays.
+ */
+@OptIn(ExperimentalCoroutinesApi::class)
+class SamplingEngineTest {
+    private companion object {
+        const val INTERVAL_MS = 1_000L
+        // Keeps sample timestamps away from zero so history cutoffs stay negative.
+        const val CLOCK_BASE = 1_000_000L
+    }
+
+    private class Harness(
+        testScope: TestScope,
+        sims: List<SimInfo>,
+        summaries: Map<Int, SimSummary> = emptyMap(),
+        pingEnabled: Boolean = false,
+        pingProbe: suspend (String) -> Double? = { 20.0 },
+        defaultDataSubId: Int = 1,
+        mobileBytes: () -> Pair<Long, Long> = { 0L to 0L },
+    ) {
+        val simSource = FakeSimSource(sims)
+        val summarySource = FakeSimSummarySource(summaries)
+        val locationSource = FakeLocationSource()
+        val history = HistoryStore()
+        val db = FakeMeasurementDb()
+        private val repos = LinkedHashMap<Int, FakeTelephonySource>()
+        private val repoScope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
+        private val storage = MeasurementRepository(
+            db = db,
+            ioDispatcher = Dispatchers.Unconfined,
+            scope = repoScope,
+            clock = { scheduler.currentTime + CLOCK_BASE },
+        )
+        private val scheduler = testScope.testScheduler
+
+        val engine = SamplingEngine(
+            simsRepo = simSource,
+            summaryMonitor = summarySource,
+            telephonyFactory = { subId -> repo(subId) },
+            locationSource = locationSource,
+            storage = storage,
+            historyStore = history,
+            defaultDataSubId = { defaultDataSubId },
+            defaultDataSlot = { 0 },
+            pollIntervalMs = { INTERVAL_MS },
+            pingHost = { "127.0.0.1" },
+            pingEnabled = { pingEnabled },
+            gpsEnabled = { false },
+            rootEnabled = { false },
+            setRootEnabledPref = {},
+            scope = testScope.backgroundScope,
+            clock = { scheduler.currentTime + CLOCK_BASE },
+            elapsedRealtime = { scheduler.currentTime },
+            mobileBytes = mobileBytes,
+            pingProbe = pingProbe,
+        )
+
+        fun repo(subId: Int): FakeTelephonySource =
+            repos.getOrPut(subId) { FakeTelephonySource(subId) }
+
+        fun start() {
+            engine.ensureSampling()
+            scheduler.runCurrent()
+        }
+
+        fun settle() = scheduler.runCurrent()
+
+        fun tick() {
+            scheduler.advanceTimeBy(INTERVAL_MS)
+            scheduler.runCurrent()
+        }
+
+        fun close() = repoScope.cancel()
+    }
+
+    private fun sim(id: Int, dds: Boolean = false) =
+        SimInfo(id, id - 1, 0, "SIM $id", false, dds, false)
+
+    private fun servingCell(pci: Int, rsrp: Int = -90) = CellEntry(
+        rat = Rat.LTE,
+        registered = true,
+        isPrimary = true,
+        isSecondary = false,
+        mcc = "440",
+        mnc = "54",
+        operator = "KDDI",
+        cellId = 987654321L,
+        gnbOrEnb = 385802L,
+        sectorId = 17,
+        pci = pci,
+        tac = 12345,
+        arfcn = 1300,
+        bands = listOf(3),
+        bandwidthKhz = 20_000,
+        dlMhz = 1815.0,
+        ulMhz = 1720.0,
+        rssi = -75,
+        rsrp = rsrp,
+        rsrq = -10,
+        sinr = 15,
+        cqi = 12,
+        ta = 4,
+        csiRsrp = null,
+        csiRsrq = null,
+        csiSinr = null,
+        level = 4,
+        asuLevel = 50,
+        timestampNanos = 0L,
+    )
+
+    @Test
+    fun pollingRecordsOneSamplePerInterval() = runTest {
+        val h = Harness(this, listOf(sim(1, dds = true)))
+        try {
+            h.repo(1).cells.value = listOf(servingCell(pci = 42))
+            h.start()
+
+            val versions = ArrayList<Long>()
+            repeat(3) {
+                h.tick()
+                versions += h.engine.history.value.version
+            }
+
+            val samples = h.engine.history.value.samples
+            assertEquals(3, samples.size)
+            assertEquals(listOf(1_001_000L, 1_002_000L, 1_003_000L), samples.map { it.t })
+            samples.forEach {
+                assertEquals(Rat.LTE, it.rat)
+                assertEquals("B3", it.band)
+                assertEquals(42, it.pci)
+                assertEquals(-90, it.rsrp)
+            }
+            assertTrue(versions[0] < versions[1] && versions[1] < versions[2])
+        } finally {
+            h.close()
+        }
+    }
+
+    @Test
+    fun trafficDeltaBecomesBitsPerSecond() = runTest {
+        var bytes = 0L to 0L
+        val h = Harness(this, listOf(sim(1, dds = true)), mobileBytes = { bytes })
+        try {
+            h.repo(1).cells.value = listOf(servingCell(pci = 42))
+            h.start()
+
+            h.tick()
+            assertNull(h.engine.history.value.lastSample?.rxBps)
+
+            bytes = 1_000_000L to 250_000L
+            h.tick()
+            val sample = h.engine.history.value.lastSample!!
+            assertEquals(8_000_000L, sample.rxBps)
+            assertEquals(2_000_000L, sample.txBps)
+        } finally {
+            h.close()
+        }
+    }
+
+    @Test
+    fun pingRttAppearsWhenEnabled() = runTest {
+        val h = Harness(
+            this,
+            listOf(sim(1, dds = true)),
+            pingEnabled = true,
+            pingProbe = { 23.5 },
+        )
+        try {
+            h.repo(1).cells.value = listOf(servingCell(pci = 42))
+            h.start()
+            h.tick()
+
+            assertEquals(23.5, h.engine.history.value.lastSample?.rttMs)
+        } finally {
+            h.close()
+        }
+    }
+
+    @Test
+    fun rttStaysEmptyWhenPingIsDisabled() = runTest {
+        val h = Harness(
+            this,
+            listOf(sim(1, dds = true)),
+            pingEnabled = false,
+            pingProbe = { 23.5 },
+        )
+        try {
+            h.repo(1).cells.value = listOf(servingCell(pci = 42))
+            h.start()
+            h.tick()
+
+            assertNull(h.engine.history.value.lastSample?.rttMs)
+        } finally {
+            h.close()
+        }
+    }
+
+    @Test
+    fun selectedSubFollowsTheDataSimChange() = runTest {
+        val h = Harness(this, listOf(sim(1, dds = true), sim(2)))
+        try {
+            h.start()
+            assertEquals(1, h.engine.selectedSub.value)
+
+            h.simSource.update(listOf(sim(1), sim(2, dds = true)))
+            h.settle()
+
+            assertEquals(2, h.engine.selectedSub.value)
+            assertEquals(2, h.engine.state.value.sim?.subId)
+        } finally {
+            h.close()
+        }
+    }
+
+    @Test
+    fun userPickedSubOutranksTheDataSimChange() = runTest {
+        val h = Harness(this, listOf(sim(1, dds = true), sim(2), sim(3)))
+        try {
+            h.start()
+            h.engine.setSelectedSub(2)
+            h.settle()
+
+            h.simSource.update(listOf(sim(1), sim(2), sim(3, dds = true)))
+            h.settle()
+
+            assertEquals(2, h.engine.selectedSub.value)
+        } finally {
+            h.close()
+        }
+    }
+
+    @Test
+    fun selectedSimFallsBackToDataSimWhenItDisappears() = runTest {
+        val h = Harness(this, listOf(sim(1, dds = true), sim(2)))
+        try {
+            h.start()
+            h.engine.setSelectedSub(2)
+            h.settle()
+            assertEquals(2, h.engine.selectedSub.value)
+
+            h.simSource.update(listOf(sim(1, dds = true)))
+            h.settle()
+
+            assertEquals(1, h.engine.selectedSub.value)
+            assertEquals(1, h.engine.state.value.sim?.subId)
+        } finally {
+            h.close()
+        }
+    }
+
+    @Test
+    fun eachSimKeepsItsOwnHistoryAcrossSwitches() = runTest {
+        val h = Harness(this, listOf(sim(1, dds = true), sim(2)))
+        try {
+            h.repo(1).cells.value = listOf(servingCell(pci = 42))
+            h.repo(2).cells.value = listOf(servingCell(pci = 77, rsrp = -110))
+            h.start()
+
+            h.tick()
+            assertEquals(listOf(42), h.engine.history.value.samples.map { it.pci })
+
+            h.engine.setSelectedSub(2)
+            h.settle()
+            h.tick()
+            assertEquals(listOf(77), h.engine.history.value.samples.map { it.pci })
+
+            h.engine.setSelectedSub(1)
+            h.settle()
+            assertEquals(listOf(42), h.engine.history.value.samples.map { it.pci })
+        } finally {
+            h.close()
+        }
+    }
+
+    @Test
+    fun standbySimsGetPassiveSamplesFromSummaries() = runTest {
+        val h = Harness(
+            this,
+            sims = listOf(sim(1, dds = true), sim(2)),
+            summaries = mapOf(2 to SimSummary(subId = 2, rat = "LTE", rsrp = -105, rsrq = -12, sinr = 3)),
+        )
+        try {
+            h.repo(1).cells.value = listOf(servingCell(pci = 42))
+            h.start()
+            h.tick()
+
+            val passive = h.history.window(2).samples.single()
+            assertTrue(passive.passive)
+            assertNull(passive.pci)
+            assertEquals(Rat.LTE, passive.rat)
+            assertEquals(-105, passive.rsrp)
+            assertEquals(1, h.engine.history.value.samples.size)
+            assertTrue(h.history.window(2).events.isEmpty())
+        } finally {
+            h.close()
+        }
+    }
+
+    @Test
+    fun pciChangeIsRecordedAsCellEvent() = runTest {
+        val h = Harness(this, listOf(sim(1, dds = true)))
+        try {
+            h.repo(1).cells.value = listOf(servingCell(pci = 42))
+            h.start()
+            h.tick()
+
+            h.repo(1).cells.value = listOf(servingCell(pci = 43))
+            h.settle()
+            h.tick()
+
+            val event = h.engine.history.value.events.single()
+            assertEquals(CellEventKind.HANDOVER, event.kind)
+            assertEquals(42, event.from.pci)
+            assertEquals(43, event.to.pci)
+        } finally {
+            h.close()
+        }
+    }
+
+    @Test
+    fun clearHistoryEmptiesTheWindow() = runTest {
+        val h = Harness(this, listOf(sim(1, dds = true)))
+        try {
+            h.repo(1).cells.value = listOf(servingCell(pci = 42))
+            h.start()
+            h.tick()
+            h.tick()
+            assertTrue(h.engine.history.value.samples.isNotEmpty())
+
+            h.engine.clearHistory()
+
+            assertTrue(h.engine.history.value.samples.isEmpty())
+            assertTrue(h.engine.history.value.events.isEmpty())
+            assertTrue(h.history.window(1).samples.isEmpty())
+        } finally {
+            h.close()
+        }
+    }
+
+    @Test
+    fun shutdownStopsPolling() = runTest {
+        val h = Harness(this, listOf(sim(1, dds = true)))
+        try {
+            h.repo(1).cells.value = listOf(servingCell(pci = 42))
+            h.start()
+            h.tick()
+            h.tick()
+            val before = h.engine.history.value.samples.size
+
+            h.engine.shutdown()
+            repeat(3) { h.tick() }
+
+            assertEquals(before, h.engine.history.value.samples.size)
+        } finally {
+            h.close()
+        }
+    }
+}
