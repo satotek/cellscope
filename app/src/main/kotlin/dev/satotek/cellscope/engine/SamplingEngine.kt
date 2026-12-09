@@ -320,6 +320,9 @@ class SamplingEngine(
         pollJob?.cancel()
         pollJob = scope.launch {
             // Sample on a fixed clock, not on change events – StateFlow dedups identical cell lists.
+            // Deadlines advance by the interval rather than sleeping a full interval after the work,
+            // which stretched a 1 s cadence to 1.1–1.6 s whenever refresh or the main thread was slow.
+            var deadline = elapsedRealtime()
             while (isActive) {
                 // OnSubscriptionsChangedListener covers add/remove; this slow re-read only catches a
                 // default-data-SIM switch, which the listener does not always report.
@@ -329,7 +332,11 @@ class SamplingEngine(
                     simsRepo.refresh()
                 }
                 repo.refresh()
-                delay(pollIntervalMs())
+                deadline += pollIntervalMs()
+                val wait = deadline - elapsedRealtime()
+                // Behind schedule (Doze, a long stall): restart the cadence instead of firing a burst.
+                if (wait < 0) deadline = elapsedRealtime()
+                delay(wait.coerceAtLeast(0L))
                 onTick()
             }
         }
