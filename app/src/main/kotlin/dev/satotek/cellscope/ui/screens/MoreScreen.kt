@@ -162,6 +162,7 @@ import dev.satotek.cellscope.ui.components.labelRes
 import dev.satotek.cellscope.ui.components.Panel
 import dev.satotek.cellscope.ui.components.SaveRecentDialog
 import dev.satotek.cellscope.ui.components.savedRangeMessage
+import dev.satotek.cellscope.ui.screens.settings.SettingsScreen
 import dev.satotek.cellscope.ui.components.SwitchRow
 import dev.satotek.cellscope.ui.components.Tag
 import dev.satotek.cellscope.ui.theme.Mono
