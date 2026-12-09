@@ -28,7 +28,6 @@ import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
-import androidx.compose.material3.LinearWavyProgressIndicator
 import androidx.compose.material3.MaterialShapes
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -116,10 +115,7 @@ internal fun ServingHero(c: CellEntry?, s: Snapshot, history: HistoryWindow = Hi
         return
     }
     Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-        ReadingBlock(c, s, pattern)
-        Box(Modifier.fillMaxWidth().clip(groupShape(top = false, bottom = false)).background(Palette.surface).padding(horizontal = 18.dp, vertical = 12.dp)) {
-            RsrpTrend(history.samples, Modifier.fillMaxWidth().height(64.dp))
-        }
+        ReadingBlock(c, s, history, pattern)
         MetricTiles(reportedDetails(c, s))
         Column(Modifier.fillMaxWidth().clip(groupShape(top = false, bottom = true)).background(Palette.surface).padding(horizontal = 18.dp)) {
             IdentitySection(c, c.rat)
@@ -129,7 +125,7 @@ internal fun ServingHero(c: CellEntry?, s: Snapshot, history: HistoryWindow = Hi
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-private fun ReadingBlock(c: CellEntry, s: Snapshot, pattern: Boolean) {
+private fun ReadingBlock(c: CellEntry, s: Snapshot, history: HistoryWindow, pattern: Boolean) {
     val rat = c.rat
     val quality = c.rsrp?.let { LocalSignalThresholds.current.rsrpQuality(it) }
     // A breath of the quality colour, enough to tell good from poor across a room and not so much
@@ -173,22 +169,13 @@ private fun ReadingBlock(c: CellEntry, s: Snapshot, pattern: Boolean) {
                 }
                 BandBadge(c)
             }
-            c.rsrp?.let { rsrp ->
-                Spacer(Modifier.height(12.dp))
-                // Where the reading sits between the weakest and strongest RSRP a modem reports.
-                LinearWavyProgressIndicator(
-                    progress = { ((rsrp - RSRP_MIN).toFloat() / (RSRP_MAX - RSRP_MIN)).coerceIn(0f, 1f) },
-                    modifier = Modifier.fillMaxWidth(),
-                    color = Palette.rsrp(rsrp),
-                    trackColor = Palette.outline,
-                )
-            }
+            // The trend under the reading instead of a gauge: the quality bands behind the line
+            // already show where the value sits, and the line adds where it has been.
+            Spacer(Modifier.height(12.dp))
+            RsrpTrend(history.samples, Modifier.fillMaxWidth().height(64.dp))
         }
     }
 }
-
-private const val RSRP_MIN = -140
-private const val RSRP_MAX = -44
 
 /** Band and PCI in a scalloped badge: the one playful shape on the card, on the one thing that names the cell. */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
