@@ -78,7 +78,7 @@ object PreviewData {
     val snapshot = Snapshot(
         cells = cells,
         network = NetworkState(
-            serviceState = "IN_SERVICE", dataNetworkType = "LTE", overrideNetworkType = "NR_ADVANCED", nrState = "NR_ADV", nrStateSource = "root",
+            serviceState = "IN_SERVICE", dataNetworkType = "LTE", overrideNetworkType = "NR_ADVANCED", nrState = "CONNECTED", nrStateSource = "root",
             nrAnchorPci = 220, nrFrequencyRange = "HIGH", isEnDcAvailable = true, isNrAvailable = true, isDcNrRestricted = false, vopsSupported = true,
             usingCarrierAggregation = true, cellBandwidthsKhz = listOf(20000, 20000, 100000), roaming = false, operatorName = "KDDI", simOperator = "povo",
             plmn = "44054", dataState = "CONNECTED", dataActivity = "▲▼ INOUT", imsRegistered = true, imsTransport = "NR", voNrEnabled = null,
