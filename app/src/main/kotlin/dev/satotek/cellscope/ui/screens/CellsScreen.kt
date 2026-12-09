@@ -1,20 +1,13 @@
 package dev.satotek.cellscope.ui.screens
 
-import dev.satotek.cellscope.ui.LocalFabClearance
-import androidx.compose.foundation.layout.FlowRow
-import androidx.compose.foundation.layout.Box
-import androidx.compose.material3.FilterChip
-import androidx.compose.material3.Icon
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.ExpandLess
-import androidx.compose.material.icons.filled.ExpandMore
-import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.ui.semantics.Role
-import dev.satotek.cellscope.ui.components.MeasurementGrid
-import dev.satotek.cellscope.ui.components.MeasurementValue
+import android.content.ClipData
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -22,160 +15,329 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.ContentCopy
+import androidx.compose.material.icons.filled.Pause
+import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.Search
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
-import dev.satotek.cellscope.R
-import androidx.compose.ui.res.stringResource
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
-import dev.satotek.cellscope.ui.components.CellFreshness
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.ClipEntry
+import androidx.compose.ui.platform.LocalClipboard
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
+import dev.satotek.cellscope.R
 import dev.satotek.cellscope.data.model.CellEntry
 import dev.satotek.cellscope.data.model.Rat
+import dev.satotek.cellscope.data.model.SignalSample
 import dev.satotek.cellscope.data.model.Snapshot
+import dev.satotek.cellscope.ui.LocalFabClearance
+import dev.satotek.cellscope.ui.components.CellFreshness
 import dev.satotek.cellscope.ui.components.KeyValueRow
 import dev.satotek.cellscope.ui.components.LevelBar
-import dev.satotek.cellscope.ui.components.standbyDdsLabel
-import dev.satotek.cellscope.ui.components.Panel
-import dev.satotek.cellscope.ui.components.RatChip
+import dev.satotek.cellscope.ui.components.MeasurementGrid
+import dev.satotek.cellscope.ui.components.MeasurementValue
 import dev.satotek.cellscope.ui.components.Tag
 import dev.satotek.cellscope.ui.components.fmt
 import dev.satotek.cellscope.ui.components.fmtBw
 import dev.satotek.cellscope.ui.components.fmtMhz
+import dev.satotek.cellscope.ui.components.standbyDdsLabel
 import dev.satotek.cellscope.ui.theme.Mono
 import dev.satotek.cellscope.ui.theme.Palette
+import kotlinx.coroutines.launch
+import java.text.SimpleDateFormat
+import java.util.Date
 
-/** Connection role first; measurements never reorder a cell while the user reads it. */
 private fun cellKey(c: CellEntry) = "${c.rat}-${c.mcc}-${c.mnc}-${c.cellId}-${c.arfcn}-${c.pci}"
 
+/** Matches [dev.satotek.cellscope.data.model.NbSample.key], so live cells can be found in history. */
+private fun historyKey(c: CellEntry) = "${c.bandLabel}/${c.pci}"
+
+private const val LOST_WINDOW_MS = 60_000L
+private const val WEAK_DBM = -120
+
+/** Within this margin of the serving cell a neighbour is a plausible next handover target. */
+private const val CANDIDATE_DB = 3
+
+/** Strength order in 3 dB steps, so a cell only moves when it really overtakes another. */
+private const val SORT_STEP_DB = 3
+
+private data class LostCell(val rat: Rat, val band: String, val pci: Int?, val rsrp: Int?, val lastSeen: Long)
+
+/** Neighbours (and earlier serving cells) seen in the last minute that are no longer reported. */
+private fun lostCells(history: List<SignalSample>, present: Set<String>): List<LostCell> {
+    val lastT = history.lastOrNull()?.t ?: return emptyList()
+    val seen = LinkedHashMap<String, LostCell>()
+    for (sample in history.asReversed()) {
+        if (sample.t < lastT - LOST_WINDOW_MS) break
+        if (sample.passive) continue
+        val serving = "${sample.band}/${sample.pci}"
+        if (serving !in present && serving !in seen && sample.pci != null) {
+            seen[serving] = LostCell(sample.rat, sample.band, sample.pci, sample.rsrp ?: sample.nrRsrp, sample.t)
+        }
+        for (nb in sample.neighbours) {
+            if (nb.key !in present && nb.key !in seen && nb.pci != null) {
+                seen[nb.key] = LostCell(nb.rat, nb.band, nb.pci, nb.rsrp, sample.t)
+            }
+        }
+    }
+    return seen.values.toList()
+}
+
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun CellsScreen(s: Snapshot) {
-    var filter by rememberSaveable { mutableStateOf("ALL") }
-    val standby = standbyDdsLabel(s) != null
-    val secondary = s.secondaries.toSet()
-    val visible = s.cells.distinctBy(::cellKey).filter { filter == "ALL" || it.rat.name == filter }
-        .sortedWith(compareBy<CellEntry> { it.rat.ordinal }.thenBy { it.arfcn ?: Int.MAX_VALUE }
-            .thenBy { it.pci ?: Int.MAX_VALUE }.thenBy { it.cellId ?: Long.MAX_VALUE })
+    var band by rememberSaveable { mutableStateOf<String?>(null) }
+    var hideWeak by rememberSaveable { mutableStateOf(false) }
+    var byStrength by rememberSaveable { mutableStateOf(true) }
+    var searching by rememberSaveable { mutableStateOf(false) }
+    var query by rememberSaveable { mutableStateOf("") }
+    // Strength order moves rows as values change; pausing holds one scan still to read or compare.
+    var frozen by remember { mutableStateOf<Snapshot?>(null) }
+    val view = frozen ?: s
+
+    val standby = standbyDdsLabel(view) != null
+    val secondary = view.secondaries.toSet()
     fun role(c: CellEntry) = when {
         c.isPrimary || (c.registered && c !in secondary) -> 0
         c in secondary -> 1
         else -> 2
     }
-    val sections = listOf(R.string.cells_connected, R.string.cells_secondary, R.string.cell_neighbour)
+    val all = view.cells.distinctBy(::cellKey)
+    val bands = all.flatMap { c -> c.bands.map { if (c.rat == Rat.NR) "n$it" else if (c.rat == Rat.LTE) "B$it" else c.rat.label } }
+        .distinct().sortedWith(compareBy({ !it.startsWith("n") }, { it.drop(1).toIntOrNull() ?: Int.MAX_VALUE }))
+    fun matches(bandLabel: String, pci: Int?, rsrp: Int?, keepAlways: Boolean): Boolean =
+        (band == null || bandLabel.split("/").contains(band)) &&
+            (query.isBlank() || pci?.toString()?.contains(query.trim()) == true) &&
+            (keepAlways || !hideWeak || rsrp == null || rsrp >= WEAK_DBM)
+    val visible = all.filter { matches(it.bandLabel, it.pci, it.rsrp, keepAlways = role(it) == 0) }
+    val servingRsrp = view.serving?.rsrp
+    val stable = compareBy<CellEntry> { it.rat.ordinal }.thenBy { it.arfcn ?: Int.MAX_VALUE }
+        .thenBy { it.pci ?: Int.MAX_VALUE }.thenBy { it.cellId ?: Long.MAX_VALUE }
+    val strongest = compareByDescending<CellEntry> { c -> c.rsrp?.let { Math.floorDiv(it, SORT_STEP_DB) } ?: Int.MIN_VALUE }
+        .then(stable)
+    val lost = lostCells(view.history, all.map(::historyKey).toSet())
+        .filter { matches(it.band, it.pci, it.rsrp, keepAlways = false) }
+    val lastT = view.history.lastOrNull()?.t
+
     LazyColumn(Modifier.fillMaxSize(),
         contentPadding = PaddingValues(start = 16.dp, top = 16.dp, end = 16.dp, bottom = 16.dp + LocalFabClearance.current),
-        verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        verticalArrangement = Arrangement.spacedBy(6.dp)) {
         item(key = "header") {
-            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                Text(stringResource(R.string.tab_cells), style = MaterialTheme.typography.headlineLarge, color = Palette.text)
-                Text(listOfNotNull(s.sim?.label, stringResource(R.string.cells_count, visible.size, s.cells.size)).joinToString(" · "),
-                    style = MaterialTheme.typography.bodyMedium, color = Palette.textDim)
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Text(stringResource(R.string.tab_cells), style = MaterialTheme.typography.headlineLarge, color = Palette.text)
+                    Text(listOfNotNull(view.sim?.label, stringResource(R.string.cells_count, visible.size, all.size)).joinToString(" · "),
+                        style = MaterialTheme.typography.bodyMedium, color = Palette.textDim)
+                }
+                IconButton(onClick = { searching = !searching; if (!searching) query = "" }) {
+                    Icon(if (searching) Icons.Filled.Close else Icons.Filled.Search, stringResource(R.string.cells_search), tint = Palette.textDim)
+                }
+                IconButton(onClick = { frozen = if (frozen == null) s else null }) {
+                    Icon(if (frozen == null) Icons.Filled.Pause else Icons.Filled.PlayArrow,
+                        stringResource(if (frozen == null) R.string.cells_pause else R.string.cells_resume),
+                        tint = if (frozen == null) Palette.textDim else Palette.accent)
+                }
             }
+        }
+        frozen?.let { f ->
+            item(key = "paused") {
+                val at = SimpleDateFormat("HH:mm:ss", LocalConfiguration.current.locales[0]).format(Date(f.lastUpdate))
+                Text(stringResource(R.string.cells_paused_at, at), style = MaterialTheme.typography.labelLarge, color = Palette.accent,
+                    modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(8.dp)).background(Palette.accent.copy(alpha = 0.12f))
+                        .clickable { frozen = null }.padding(horizontal = 12.dp, vertical = 8.dp))
+            }
+        }
+        if (searching) item(key = "search") {
+            OutlinedTextField(query, { v -> query = v.filter(Char::isDigit).take(4) }, Modifier.fillMaxWidth(),
+                singleLine = true, label = { Text(stringResource(R.string.cells_search)) },
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number))
         }
         item(key = "filter") {
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                FilterChip(selected = filter == "ALL", onClick = { filter = "ALL" },
-                    label = { Text(stringResource(R.string.cells_all)) })
-                Rat.entries.filter { rat -> s.cells.any { it.rat == rat } || filter == rat.name }.forEach { rat ->
-                    FilterChip(selected = filter == rat.name, onClick = { filter = rat.name }, label = { Text(rat.label) })
-                }
+                FilterChip(selected = band == null, onClick = { band = null }, label = { Text(stringResource(R.string.cells_all)) })
+                bands.forEach { b -> FilterChip(selected = band == b, onClick = { band = if (band == b) null else b }, label = { Text(b) }) }
+                FilterChip(selected = byStrength, onClick = { byStrength = !byStrength }, label = { Text(stringResource(R.string.cells_sort_strength)) })
+                FilterChip(selected = hideWeak, onClick = { hideWeak = !hideWeak }, label = { Text(stringResource(R.string.cells_hide_weak, -WEAK_DBM)) })
             }
         }
         if (standby) item(key = "standby") {
             Text(stringResource(R.string.sim_standby), style = MaterialTheme.typography.bodySmall, color = Palette.textDim)
         }
-        sections.forEachIndexed { index, title ->
-            val cells = visible.filter { role(it) == index }
+        listOf(R.string.cells_connected, R.string.cells_secondary, R.string.cell_neighbour).forEachIndexed { index, title ->
+            val cells = visible.filter { role(it) == index }.sortedWith(if (byStrength && index == 2) strongest else stable)
             if (cells.isNotEmpty()) {
                 item(key = "section-$index") {
-                    Text("${stringResource(title)} · ${cells.size}", style = MaterialTheme.typography.titleSmall,
-                        color = Palette.textDim, modifier = Modifier.animateItem(fadeInSpec = null, fadeOutSpec = null).padding(top = 8.dp))
+                    SectionLabel("${stringResource(title)} · ${cells.size}",
+                        trailing = if (index == 2 && servingRsrp != null) stringResource(R.string.cells_delta_hint) else null,
+                        modifier = Modifier.animateItem(fadeInSpec = null, fadeOutSpec = null))
                 }
                 // Slide only: neighbours come and go on every scan, and fading each one in would make
                 // the list shimmer, while a cell moving up the ranking is worth seeing move.
                 items(cells, key = ::cellKey) { c ->
-                    Box(Modifier.animateItem(fadeInSpec = null, fadeOutSpec = null)) { CellCard(c, role = index) }
+                    Box(Modifier.animateItem(fadeInSpec = null, fadeOutSpec = null)) {
+                        CellRow(c, role = index, delta = if (index == 2) c.rsrp?.let { v -> servingRsrp?.let { v - it } } else null)
+                    }
                 }
             }
         }
+        if (lost.isNotEmpty() && lastT != null) {
+            item(key = "lost-label") { SectionLabel("${stringResource(R.string.cells_lost)} · ${lost.size}") }
+            items(lost, key = { "lost-${it.band}/${it.pci}" }) { l ->
+                LostRow(l, ageS = ((lastT - l.lastSeen) / 1000).toInt(), modifier = Modifier.animateItem(fadeInSpec = null, fadeOutSpec = null))
+            }
+        }
         if (visible.isEmpty()) item(key = "empty") {
-            if (s.cells.isEmpty()) CellFreshness(null, standby, noService = s.network.noService)
+            if (all.isEmpty()) CellFreshness(null, standby, noService = view.network.noService)
             else Text(stringResource(R.string.cells_filter_empty), color = Palette.textDim)
         }
     }
 }
 
 @Composable
-private fun CellCard(c: CellEntry, role: Int) {
-    var open by rememberSaveable { mutableStateOf(false) }
+private fun SectionLabel(text: String, trailing: String? = null, modifier: Modifier = Modifier) {
+    Row(modifier.fillMaxWidth().padding(top = 10.dp, bottom = 2.dp), verticalAlignment = Alignment.Bottom) {
+        Text(text, style = MaterialTheme.typography.titleSmall, color = Palette.textDim, modifier = Modifier.weight(1f))
+        trailing?.let { Text(it, style = MaterialTheme.typography.labelSmall, color = Palette.textDim) }
+    }
+}
+
+/**
+ * One line per cell so a dozen neighbours fit on a screen and compare at a glance; the details
+ * open in place. For neighbours the trailing figure is the gap to the serving cell, since that,
+ * not the absolute value, decides whether a handover is near.
+ */
+@Composable
+private fun CellRow(c: CellEntry, role: Int, delta: Int?) {
+    var open by rememberSaveable(cellKey(c)) { mutableStateOf(false) }
     val action = stringResource(if (open) R.string.cells_close_details else R.string.cells_open_details)
-    Panel(Modifier.clickable(role = Role.Button, onClickLabel = action) { open = !open }) {
-        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            FlowRow(Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                RatChip(c.rat, c.rat.name, filled = role == 0)
-                Text(c.bandLabel, fontFamily = Mono, fontWeight = FontWeight.Bold,
-                    style = MaterialTheme.typography.titleLarge, color = Palette.rat(c.rat))
-                if (c.isPrimary) Tag("PCC", Palette.nr)
-                else if (role == 1) Tag("SCC", Palette.lte)
-            }
+    val candidate = delta != null && delta >= -CANDIDATE_DB
+    Column(
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp))
+            .background(if (role == 0) Palette.surfaceHi else Palette.surface)
+            .clickable(role = Role.Button, onClickLabel = action) { open = !open }
+            .padding(start = 0.dp, end = 12.dp, top = 10.dp, bottom = 10.dp),
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Box(Modifier.width(4.dp).height(28.dp).clip(RoundedCornerShape(topEnd = 2.dp, bottomEnd = 2.dp)).background(Palette.rat(c.rat)))
             Spacer(Modifier.width(12.dp))
-            Column(horizontalAlignment = Alignment.End) {
-                Text(fmt(c.rsrp), fontFamily = Mono, fontWeight = FontWeight.Bold,
-                    style = MaterialTheme.typography.headlineSmall, color = Palette.rsrp(c.rsrp))
-                Text("dBm", style = MaterialTheme.typography.bodySmall, color = Palette.textDim)
-            }
-        }
-        Spacer(Modifier.height(10.dp))
-        MeasurementGrid(listOf(
-            MeasurementValue(if (c.rat == Rat.WCDMA) "PSC" else if (c.rat == Rat.GSM) "BSIC" else "PCI", fmt(c.pci)),
-            MeasurementValue(if (c.rat == Rat.NR) "NR-ARFCN" else if (c.rat == Rat.LTE) "EARFCN" else "ARFCN", fmt(c.arfcn)),
-            MeasurementValue("RSRQ", fmt(c.rsrq), "dB", Palette.rsrq(c.rsrq)),
-            MeasurementValue(if (c.rat == Rat.LTE) "RSSNR" else "SINR", fmt(c.sinr), "dB", Palette.sinr(c.sinr)),
-        ))
-        Spacer(Modifier.height(8.dp))
-        LevelBar(c.rsrp, -140, -44, Palette.rsrp(c.rsrp), Modifier.fillMaxWidth())
-        Row(Modifier.fillMaxWidth().padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-            Box(Modifier.weight(1f)) { CellFreshness(c, compact = true) }
-            Text(stringResource(R.string.cell_details), style = MaterialTheme.typography.labelMedium, color = Palette.accent)
-            Icon(if (open) Icons.Filled.ExpandLess else Icons.Filled.ExpandMore, null, tint = Palette.accent)
-        }
-        if (open) {
-            Spacer(Modifier.height(10.dp))
-            Column {
-                KeyValueRow("Registered / status", "${c.registered} · " + when { c.isPrimary -> "PRIMARY"; c.isSecondary -> "SECONDARY"; else -> "NONE" })
-                KeyValueRow("PLMN", "${c.mcc ?: "—"}-${c.mnc ?: "—"} ${c.operator ?: ""}")
-                KeyValueRow(if (c.rat == Rat.NR) "NCI" else "Cell ID", c.cellId?.let { "$it (0x${it.toString(16)})" } ?: "—")
-                KeyValueRow(if (c.rat == Rat.NR) "gNB / cell" else "eNB / sector", "${fmt(c.gnbOrEnb)} / ${fmt(c.sectorId)}")
-                KeyValueRow("PCI / PSC / BSIC", fmt(c.pci))
-                KeyValueRow("TAC / LAC", c.tac?.let { "$it (0x${it.toString(16)})" } ?: "—")
-                KeyValueRow("ARFCN", fmt(c.arfcn))
-                KeyValueRow("Bands", c.bandLabel)
-                KeyValueRow("DL / UL freq", "${fmtMhz(c.dlMhz)} / ${fmtMhz(c.ulMhz)} MHz")
-                KeyValueRow("Bandwidth", fmtBw(c.bandwidthKhz))
-                KeyValueRow("RSSI", fmt(c.rssi, " dBm"))
-                KeyValueRow("RSRP", fmt(c.rsrp, " dBm"), Palette.rsrp(c.rsrp))
-                KeyValueRow("RSRQ", fmt(c.rsrq, " dB"), Palette.rsrq(c.rsrq))
-                KeyValueRow(if (c.rat == Rat.LTE) "RSSNR" else "SS-SINR", fmt(c.sinr, " dB"), Palette.sinr(c.sinr))
-                if (c.rat == Rat.NR) {
-                    KeyValueRow("CSI-RSRP / RSRQ / SINR", "${fmt(c.csiRsrp)} / ${fmt(c.csiRsrq)} / ${fmt(c.csiSinr)}")
+            Text(c.bandLabel, Modifier.width(64.dp), fontFamily = Mono, fontWeight = FontWeight.Bold,
+                color = Palette.rat(c.rat), maxLines = 1)
+            Text("PCI ${fmt(c.pci)}", Modifier.width(76.dp), fontFamily = Mono, style = MaterialTheme.typography.bodySmall,
+                color = Palette.textDim, maxLines = 1)
+            LevelBar(c.rsrp, -140, -44, Palette.rsrp(c.rsrp), Modifier.weight(1f))
+            Spacer(Modifier.width(10.dp))
+            Text(fmt(c.rsrp), fontFamily = Mono, fontWeight = FontWeight.SemiBold, color = Palette.rsrp(c.rsrp))
+            Box(Modifier.width(60.dp), contentAlignment = Alignment.CenterEnd) {
+                when {
+                    c.isPrimary -> Tag("PCC", Palette.nr)
+                    role == 0 -> Tag(stringResource(R.string.cells_serving_tag), Palette.nr)
+                    role == 1 -> Tag("SCC", Palette.lte)
+                    delta != null -> Text(signedDb(delta), fontFamily = Mono, style = MaterialTheme.typography.bodySmall,
+                        fontWeight = if (candidate) FontWeight.Bold else FontWeight.Normal,
+                        color = if (candidate) Palette.accent else Palette.textDim)
                 }
-                if (c.rat == Rat.WCDMA) KeyValueRow("Ec/No", fmt(c.csiSinr, " dB"))
-                KeyValueRow("CQI", fmt(c.cqi))
-                KeyValueRow("Timing advance", c.ta?.let { "$it" + (if (c.rat == Rat.NR) " µs" else "") + c.taDistanceMeters?.let { d -> " ≈ ${d.toInt()} m" } } ?: "—")
-                KeyValueRow("Level / ASU", "${c.level} / ${fmt(c.asuLevel)}")
-                KeyValueRow("Age", "${(android.os.SystemClock.elapsedRealtimeNanos() - c.timestampNanos).coerceAtLeast(0) / 1_000_000} ms")
             }
+        }
+        if (open) CellDetails(c, Modifier.padding(start = 16.dp, top = 10.dp))
+    }
+}
+
+private fun signedDb(v: Int) = when {
+    v > 0 -> "+$v dB"
+    v < 0 -> "−${-v} dB"
+    else -> "±0 dB"
+}
+
+/** Only what the modem reported, so a neighbour's details are not a column of dashes. */
+@Composable
+private fun CellDetails(c: CellEntry, modifier: Modifier = Modifier) {
+    val clipboard = LocalClipboard.current
+    val scope = rememberCoroutineScope()
+    val sinrLabel = if (c.rat == Rat.LTE) "RSSNR" else "SINR"
+    val cellIdLabel = if (c.rat == Rat.NR) "NCI" else if (c.rat == Rat.LTE) "ECI" else "CID"
+    val nodeLabel = if (c.rat == Rat.NR) "gNB" else "eNB"
+    val plmn = if (c.mcc != null && c.mnc != null) "${c.mcc}-${c.mnc}" else null
+    val identity = listOfNotNull(
+        plmn?.let { "PLMN" to listOfNotNull(it, c.operator).joinToString(" ") },
+        c.cellId?.let { cellIdLabel to "$it (0x${it.toString(16)})" },
+        c.gnbOrEnb?.let { nodeLabel to listOfNotNull("$it", c.sectorId?.let { s -> "/ $s" }).joinToString(" ") },
+        c.tac?.let { "TAC" to "$it (0x${it.toString(16)})" },
+        c.arfcn?.let { (if (c.rat == Rat.NR) "NR-ARFCN" else if (c.rat == Rat.LTE) "EARFCN" else "ARFCN") to "$it" },
+    )
+    val copyText = (listOf("${c.rat.label} ${c.bandLabel}", "PCI ${fmt(c.pci)}") + identity.map { (k, v) -> "$k $v" } +
+        listOfNotNull(c.rsrp?.let { "RSRP $it dBm" }, c.rsrq?.let { "RSRQ $it dB" }, c.sinr?.let { "$sinrLabel $it dB" }))
+        .joinToString("\n")
+    Column(modifier) {
+        val measured = listOfNotNull(
+            c.rsrq?.let { MeasurementValue("RSRQ", fmt(it), "dB", Palette.rsrq(it)) },
+            c.sinr?.let { MeasurementValue(sinrLabel, fmt(it), "dB", Palette.sinr(it)) },
+            c.rssi?.let { MeasurementValue("RSSI", fmt(it), "dBm") },
+            c.dlMhz?.let { MeasurementValue(stringResource(R.string.dashboard_frequency), fmtMhz(it), "MHz") },
+            c.ulMhz?.let { MeasurementValue(stringResource(R.string.cells_ul_frequency), fmtMhz(it), "MHz") },
+            c.bandwidthKhz?.let { MeasurementValue(stringResource(R.string.dashboard_bandwidth), fmtBw(it).removeSuffix(" MHz"), "MHz") },
+            c.ta?.let { MeasurementValue("TA", fmt(it), if (c.rat == Rat.NR) "µs" else null) },
+            c.taDistanceMeters?.let { MeasurementValue(stringResource(R.string.dashboard_distance), it.toInt().toString(), "m") },
+            c.cqi?.let { MeasurementValue("CQI", fmt(it)) },
+            c.csiRsrp?.let { MeasurementValue("CSI-RSRP", fmt(it), "dBm") },
+            c.csiSinr?.let { MeasurementValue("CSI-SINR", fmt(it), "dB") },
+        )
+        if (measured.isNotEmpty()) MeasurementGrid(measured)
+        if (identity.isNotEmpty()) {
+            Spacer(Modifier.height(8.dp))
+            identity.forEach { (k, v) -> KeyValueRow(k, v) }
+        }
+        Row(Modifier.fillMaxWidth().padding(top = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+            Box(Modifier.weight(1f)) { CellFreshness(c, compact = true) }
+            TextButton(onClick = { scope.launch { clipboard.setClipEntry(ClipEntry(ClipData.newPlainText("cell", copyText))) } }) {
+                Icon(Icons.Filled.ContentCopy, null, Modifier.size(16.dp))
+                Spacer(Modifier.width(6.dp))
+                Text(stringResource(R.string.cells_copy))
+            }
+        }
+    }
+}
+
+@Composable
+private fun LostRow(l: LostCell, ageS: Int, modifier: Modifier = Modifier) {
+    Row(
+        modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(Palette.surface.copy(alpha = 0.5f))
+            .padding(end = 12.dp, top = 8.dp, bottom = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Box(Modifier.width(4.dp).height(20.dp).background(Palette.rat(l.rat).copy(alpha = 0.4f)))
+        Spacer(Modifier.width(12.dp))
+        Text(l.band, Modifier.width(64.dp), fontFamily = Mono, color = Palette.textDim, maxLines = 1)
+        Text("PCI ${fmt(l.pci)}", Modifier.weight(1f), fontFamily = Mono, style = MaterialTheme.typography.bodySmall, color = Palette.textDim)
+        Text(l.rsrp?.let { "${fmt(it)} dBm" } ?: "—", fontFamily = Mono, style = MaterialTheme.typography.bodySmall, color = Palette.textDim)
+        Box(Modifier.width(60.dp), contentAlignment = Alignment.CenterEnd) {
+            Text(stringResource(R.string.cells_lost_ago, ageS), style = MaterialTheme.typography.bodySmall, color = Palette.textDim)
         }
     }
 }
