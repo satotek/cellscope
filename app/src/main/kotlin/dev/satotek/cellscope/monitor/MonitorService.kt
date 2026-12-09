@@ -13,6 +13,7 @@ import android.content.pm.ServiceInfo
 import android.content.res.Configuration
 import android.os.Build
 import android.os.IBinder
+import android.os.SystemClock
 import android.provider.Settings
 import android.util.Log
 import androidx.core.app.NotificationCompat
@@ -63,6 +64,7 @@ class MonitorService : Service() {
     private var wasPromotedInSession = false
     private var demotedInSession = false
     private var missedPromotions = 0
+    private var lastDemotionCheckAt = 0L
     private var dismissedInSession = false
     private var lastPostedKey: PostedKey? = null
 
@@ -316,6 +318,11 @@ class MonitorService : Service() {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.BAKLAVA || demotedInSession || dismissedInSession) return
         // Only a post that asked for promotion can tell us anything; an icon-style post is unpromoted by design.
         if (lastPostedKey?.requestPromoted != true) return
+        // Inputs change every sample, and each check copies the whole notification (icon bitmap
+        // included) back over binder; a demotion that takes a few seconds longer to notice is fine.
+        val now = SystemClock.elapsedRealtime()
+        if (now - lastDemotionCheckAt < DEMOTION_CHECK_MS) return
+        lastDemotionCheckAt = now
         val active = runCatching { nm.activeNotifications.firstOrNull { it.id == NOTIF_ID } }.getOrNull() ?: return
         val isPromoted = (active.notification.flags and Notification.FLAG_PROMOTED_ONGOING) != 0
         if (isPromoted) {
@@ -542,6 +549,7 @@ class MonitorService : Service() {
         private const val ACTION_STOP_MONITORING = "dev.satotek.cellscope.monitor.STOP_MONITORING"
         private const val ACTION_CLOSE_HUD = "dev.satotek.cellscope.monitor.CLOSE_HUD"
         private const val DEMOTION_STRIKES = 3
+        private const val DEMOTION_CHECK_MS = 10_000L
         private const val ACTION_NOTIFICATION_DISMISSED = "dev.satotek.cellscope.monitor.NOTIF_DISMISSED"
 
         private const val REQ_OPEN = 1
