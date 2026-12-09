@@ -200,3 +200,12 @@ APN / 種別 / 状態 / RAT / iface / IPアドレス / DNS / P-CSCF / MTU / QoS�
   黙って落ち、`notifyNow` の初回値だけ残る（CA 表示が更新されない症状）。allowlist に 3 権限とも入れること。
 - UI は英語（既定）と日本語。文言は `res/values{,-ja}/strings.xml`、システムのアプリ別言語設定にも対応（`localeConfig`）。
 - セッションの CSV / JSONL / GPX 書き出しは `cacheDir/exports/` に作ってから共有シートで渡す（`files/logs/` は旧形式の移行元）。
+
+## テスト
+
+UI の見た目回帰は公式の Compose Preview Screenshot Testing（AGP test-suites 統合、`debug` バリアント対象）で検証する。テストは `app/src/screenshotTest/kotlin/dev/satotek/cellscope/ui/` に置き、`app/src/debug` の `PreviewData` を再利用する（`release` ビルドには含まれない）。
+
+- **リファレンス画像**: `app/src/screenshotTestDefaultDebug/reference/`（リポジトリにコミットする）
+- **リファレンス更新**: `./gradlew :app:updateDebugScreenshotTestDefaultTestSuite`
+- **検証実行**: `./gradlew :app:testDebugScreenshotTestDefaultTestSuite`（差分レポートは `app/build/reports/tests/testDebugScreenshotTestDefaultTestSuite/index.html`）
+- **決定性**: `ScreenshotFixtures` でタイムゾーンを UTC・ロケールを `Locale.US` に固定し、`OverviewScreen` の相対経過時間は固定時刻 `nowMillis` を渡してホスト環境に依存しない画像にする。

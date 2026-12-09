@@ -87,6 +87,17 @@ android {
     installation {
         installOptions += "-g"
     }
+    testOptions {
+        screenshotTests.create("screenshotTest") {
+            engineVersion = libs.versions.screenshotValidation.get()
+            targetVariants.add("debug")
+
+            dependencies {
+                implementation(libs.androidx.compose.ui.tooling)
+                implementation(libs.screenshot.validation.api)
+            }
+        }
+    }
 }
 
 // The KernelSU/Magisk priv-app module: the tracked ksu-module/ tree plus the release APK, with
