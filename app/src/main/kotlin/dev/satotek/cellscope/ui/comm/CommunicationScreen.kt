@@ -225,12 +225,12 @@ private fun SpeedBlock(
     if (ddsNote != null) {
         Text(ddsNote, style = MaterialTheme.typography.bodySmall, color = Palette.accent, modifier = Modifier.padding(bottom = 8.dp))
     }
-    if (running && progress != null) {
+    if (progress != null && running) {
         val phaseLabel = when (progress.phase) {
             SpeedPhase.LOCATE -> stringResource(R.string.speed_locate)
             SpeedPhase.DOWNLOAD -> stringResource(R.string.speed_download)
             SpeedPhase.UPLOAD -> stringResource(R.string.speed_upload)
-            else -> ""
+            SpeedPhase.DONE, SpeedPhase.ERROR -> ""
         }
         val shownMbps = if (progress.elapsedMs >= 2_000L) progress.avgMbps ?: progress.mbps else progress.mbps
         Text(

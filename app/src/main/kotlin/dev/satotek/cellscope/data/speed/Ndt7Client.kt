@@ -143,7 +143,7 @@ object Ndt7Client {
         val req = Request.Builder().url(LOCATE).build()
         client.newCall(req).execute().use { resp ->
             if (!resp.isSuccessful) throw IllegalStateException("locate HTTP ${resp.code}")
-            val body = resp.body?.string().orEmpty()
+            val body = resp.body.string()
             val r0 = JSONObject(body).getJSONArray("results").getJSONObject(0)
             val urls = r0.getJSONObject("urls")
             val dl = urls.getString("wss:///ndt/v7/download")
