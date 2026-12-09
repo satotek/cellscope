@@ -53,6 +53,8 @@ import dev.satotek.cellscope.data.visits.SiteSummaries
 import dev.satotek.cellscope.data.visits.SiteSummary
 import dev.satotek.cellscope.data.visits.VisitedCell
 import dev.satotek.cellscope.data.visits.VisitedSite
+import dev.satotek.cellscope.ui.screens.more.StructuredMigrationWarningPanel
+import dev.satotek.cellscope.ui.screens.more.shareFiles
 import dev.satotek.cellscope.ui.components.KeyValueRow
 import dev.satotek.cellscope.ui.components.Panel
 import dev.satotek.cellscope.ui.theme.Mono

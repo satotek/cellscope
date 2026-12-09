@@ -23,7 +23,7 @@ import dev.satotek.cellscope.data.model.Snapshot
 import dev.satotek.cellscope.HudPage
 import dev.satotek.cellscope.data.root.PrivAppInstaller
 import dev.satotek.cellscope.ui.screens.CellsScreen
-import dev.satotek.cellscope.ui.screens.MoreScreen
+import dev.satotek.cellscope.ui.screens.more.MoreScreen
 import dev.satotek.cellscope.ui.screens.OverviewScreen
 import dev.satotek.cellscope.ui.screens.PipHud
 import dev.satotek.cellscope.ui.screens.RawScreen

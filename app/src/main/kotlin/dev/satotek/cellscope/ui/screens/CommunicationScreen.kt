@@ -43,6 +43,7 @@ import dev.satotek.cellscope.data.speed.SpeedErrorKind
 import dev.satotek.cellscope.data.speed.SpeedPhase
 import dev.satotek.cellscope.data.speed.SpeedProgress
 import dev.satotek.cellscope.data.speed.SpeedResult
+import dev.satotek.cellscope.ui.screens.more.SpeedHistoryPane
 import dev.satotek.cellscope.ui.components.ChartWindows
 import dev.satotek.cellscope.ui.components.Metric
 import dev.satotek.cellscope.ui.components.Panel

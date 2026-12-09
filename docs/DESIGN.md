@@ -155,7 +155,7 @@ Replay の `SampleSheet` は `pinned = true` で常に上端まで開く: なぞ
   見出しに件数・合計サイズと「すべて削除」。タップで共有 / 再生、長押しでも削除できる。
   ログは **インポート**（SAF、複数選択可。`.csv` / `.jsonl` を `logs/` にコピー、同名は `-1` 連番）で他端末のログも再生できる
 - Raw / **アプリ情報**（バージョン・端末・権限、作者 / ソース / ライセンス / OSS ライセンス。`AppInfo` に URL 等をまとめてある。
-  ライセンス本文は `assets/LICENSE`（ルートの `LICENSE` はそのシンボリックリンク）。OSS 一覧は `ossNotices`（`MoreScreen.kt`）— ルートの `THIRD_PARTY.md` と同期させること）
+  ライセンス本文は `assets/LICENSE`（ルートの `LICENSE` はそのシンボリックリンク）。OSS 一覧は `ossNotices`（`AboutPane.kt`）— ルートの `THIRD_PARTY.md` と同期させること）
 - **終了**: `vm.shutdown()` → `finishAndRemoveTask()` → プロセス kill。ホームに戻るだけでは計測が続く（オーバーレイ HUD のため）
 
 サブ画面は `BackHandler` で戻る（Navigation ライブラリ無し）。`FileProvider` authority は `dev.satotek.cellscope.files`。
