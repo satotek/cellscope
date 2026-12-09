@@ -1,5 +1,6 @@
 import com.android.build.api.artifact.SingleArtifact
 import java.util.Properties
+import org.gradle.testing.jacoco.plugins.JacocoTaskExtension
 
 plugins {
     alias(libs.plugins.android.application)
@@ -64,6 +65,8 @@ android {
         // Debug builds are a separate, debug-key app: a debuggable APK under the release key could
         // replace a release install and expose its data through run-as.
         debug {
+            // JaCoCo for the JVM tests: ./gradlew :app:createDebugUnitTestCoverageReport
+            enableUnitTestCoverage = true
             applicationIdSuffix = ".debug"
             versionNameSuffix = "-debug"
         }
@@ -161,4 +164,16 @@ dependencies {
     implementation(libs.okhttp)
     implementation(libs.material.color.utilities)
     implementation(libs.maplibre)
+}
+
+// Robolectric loads app classes through its own class loader, which JaCoCo skips unless it is told
+// to record classes without a code source; without this the Compose UI tests count for nothing.
+// AGP adds the JaCoCo extension to test tasks after this script runs, hence afterEvaluate.
+afterEvaluate {
+    tasks.withType<Test>().configureEach {
+        extensions.findByType<JacocoTaskExtension>()?.apply {
+            isIncludeNoLocationClasses = true
+            excludes = listOf("jdk.internal.*")
+        }
+    }
 }

@@ -203,6 +203,13 @@ APN / 種別 / 状態 / RAT / iface / IPアドレス / DNS / P-CSCF / MTU / QoS�
 
 ## テスト
 
+JVM のテスト（`app/src/test`）は、ロジックのユニットテスト、`SamplingEngine` のテスト（偽の情報源と `kotlinx-coroutines-test` の仮想時間）、Robolectric 上の Compose 操作テストからなる。
+
+- **実行**: `./gradlew :app:testDebugUnitTest`
+- **カバレッジ**: `./gradlew :app:createDebugUnitTestCoverageReport`（HTML は `app/build/reports/coverage/test/debug/index.html`）。
+  Robolectric は独自のクラスローダーでクラスを読むため、JaCoCo の `includeNoLocationClasses` を有効にしないと UI テストが計測されない。スクリーンショットテストは計測対象外。
+- Robolectric の実行 SDK は `app/src/test/resources/robolectric.properties` で指定する。
+
 UI の見た目回帰は公式の Compose Preview Screenshot Testing（AGP test-suites 統合、`debug` バリアント対象）で検証する。テストは `app/src/screenshotTest/kotlin/dev/satotek/cellscope/ui/` に置き、`app/src/debug` の `PreviewData` を再利用する（`release` ビルドには含まれない）。
 
 - **リファレンス画像**: `app/src/screenshotTestDefaultDebug/reference/`（リポジトリにコミットする）
