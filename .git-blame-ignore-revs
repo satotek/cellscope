@@ -1,0 +1,6 @@
+# Formatting-only commits; `git config blame.ignoreRevsFile .git-blame-ignore-revs` makes blame skip them.
+# ktlint formatting (Spotless)
+af4e635b05b62271e88f7f81f22cd308099c0a8a
+b07e5c31f1965aeb06e7fd0cebf530ecdc40ac5a
+# ktlint: files it could only format after the manual fixes (also renames two constants)
+2999388ec3a2e03b969e728d6e511a148ad89995
