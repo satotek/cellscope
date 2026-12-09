@@ -24,6 +24,7 @@ import dev.satotek.cellscope.data.telephony.SimSummarySource
 import dev.satotek.cellscope.data.telephony.TelephonySource
 import dev.satotek.cellscope.data.visits.VisitedCellsSink
 import dev.satotek.cellscope.engine.HistoryStore
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -33,13 +34,22 @@ import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import java.io.File
 
 /** The SIM list is event-driven; this is only the fallback re-read interval for a DDS switch. */
 private const val SIM_REFRESH_MS = 10_000L
+
+/**
+ * Root re-read with no screen open. It only feeds carrier counts and the NR state, whose
+ * physical-channel evidence counts as current for 30 s, so a third of that keeps it fresh.
+ */
+private const val ROOT_BACKGROUND_MS = 10_000L
 
 /**
  * Process-wide measurement engine owning telephony subscriptions, polling, traffic deltas, ping,
@@ -66,6 +76,7 @@ class SamplingEngine(
     private val elapsedRealtime: () -> Long = SystemClock::elapsedRealtime,
     private val mobileBytes: () -> Pair<Long, Long> = ::readMobileBytes,
     private val pingProbe: suspend (String) -> Double? = Pinger::probe,
+    private val parseDispatcher: CoroutineDispatcher = Dispatchers.Default,
 ) {
     // Only the selected SIM requests scans; summary listeners are passive on all active SIMs.
     // subId is transient, so every process starts on the default data SIM.
@@ -73,6 +84,13 @@ class SamplingEngine(
     val selectedSub: StateFlow<Int> = _selectedSub
 
     @Volatile private var repo = telephonyFactory(_selectedSub.value)
+
+    // Whether an activity is on screen. Root probing reads display-only detail only while it is.
+    private val uiVisible = MutableStateFlow(false)
+
+    fun setUiVisible(visible: Boolean) {
+        uiVisible.value = visible
+    }
     private val repoJobs = ArrayList<Job>()
 
     private val _state = MutableStateFlow(Snapshot())
@@ -441,38 +459,47 @@ class SamplingEngine(
             _state.update { it.copy(root = it.root.copy(modemProps = props)) }
             var n = 0
             while (isActive) {
-                runCatching {
-                    val phoneId = phoneId()
-                    val reg = RootProbe.telephonyRegistry(phoneId)
-                    val log = if (n % 2 == 0) RootProbe.radioLog(phoneId = phoneId) else null
-                    // The shell call outlived a SIM switch. Drop it instead of painting the other phone.
-                    if (phoneId() != phoneId) return@runCatching
-                    val hasChannelField = RootProbe.fieldForPhone(reg.raw, "mPhysicalChannelConfigs", phoneId) != null
-                    val updateChannels = !repo.physicalChannelCallbackActive && hasChannelField
-                    _state.update {
-                        it.copy(
-                            root = it.root.copy(
-                                physicalChannels = if (updateChannels) reg.components else it.root.physicalChannels,
-                                physicalChannelsSource = if (updateChannels) "root" else it.root.physicalChannelsSource,
-                                physicalChannelsReadAt = if (updateChannels) elapsedRealtime() else it.root.physicalChannelsReadAt,
-                                dataCalls = reg.dataCalls,
-                                physicalChannelsRaw = RootProbe.fieldForPhone(reg.raw, "mPhysicalChannelConfigs", phoneId) ?: "",
-                                radioLog = log?.lines ?: it.root.radioLog,
-                                lastError = null,
-                            ),
-                            network = it.network.copy(
-                                imsRegistered = log?.imsTech?.let { t -> t >= 0 } ?: it.network.imsRegistered,
-                                imsTransport = RootProbe.imsTechName(log?.imsTech) ?: it.network.imsTransport,
-                                nrAnchorPci = log?.anchorNrPci ?: it.network.nrAnchorPci,
-                            ),
-                            privilege = if (it.privilege == PrivilegeLevel.PRIV_APP) it.privilege else PrivilegeLevel.ROOT,
-                        ).nrChecked()
-                    }
-                }.onFailure { e -> _state.update { it.copy(root = it.root.copy(lastError = e.message)) } }
+                val detailed = uiVisible.value
+                // With the privileged callback live, root only adds what the screens show.
+                if (detailed || !repo.physicalChannelCallbackActive) probeRootOnce(detailed, readLog = detailed && n % 2 == 0)
                 n++
-                delay((pollIntervalMs() * 2).coerceAtLeast(2000L))
+                val wait = if (detailed) (pollIntervalMs() * 2).coerceAtLeast(2000L) else ROOT_BACKGROUND_MS
+                // Opening a screen should not wait out a background interval.
+                withTimeoutOrNull(wait) { uiVisible.first { it != detailed } }
             }
         }
+    }
+
+    private suspend fun probeRootOnce(detailed: Boolean, readLog: Boolean) {
+        runCatching {
+            val phoneId = phoneId()
+            // The dump is hundreds of lines; parsing it on the main thread cost more than sampling.
+            val (reg, log) = withContext(parseDispatcher) {
+                RootProbe.telephonyRegistry(phoneId, detailed) to if (readLog) RootProbe.radioLog(phoneId = phoneId) else null
+            }
+            // The shell call outlived a SIM switch. Drop it instead of painting the other phone.
+            if (phoneId() != phoneId) return@runCatching
+            val updateChannels = !repo.physicalChannelCallbackActive && reg.channelsRaw != null
+            _state.update {
+                it.copy(
+                    root = it.root.copy(
+                        physicalChannels = if (updateChannels) reg.components else it.root.physicalChannels,
+                        physicalChannelsSource = if (updateChannels) "root" else it.root.physicalChannelsSource,
+                        physicalChannelsReadAt = if (updateChannels) elapsedRealtime() else it.root.physicalChannelsReadAt,
+                        dataCalls = reg.dataCalls ?: it.root.dataCalls,
+                        physicalChannelsRaw = reg.channelsRaw ?: "",
+                        radioLog = log?.lines ?: it.root.radioLog,
+                        lastError = null,
+                    ),
+                    network = it.network.copy(
+                        imsRegistered = log?.imsTech?.let { t -> t >= 0 } ?: it.network.imsRegistered,
+                        imsTransport = RootProbe.imsTechName(log?.imsTech) ?: it.network.imsTransport,
+                        nrAnchorPci = log?.anchorNrPci ?: it.network.nrAnchorPci,
+                    ),
+                    privilege = if (it.privilege == PrivilegeLevel.PRIV_APP) it.privilege else PrivilegeLevel.ROOT,
+                ).nrChecked()
+            }
+        }.onFailure { e -> _state.update { it.copy(root = it.root.copy(lastError = e.message)) } }
     }
 
     private fun startLocation() {

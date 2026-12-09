@@ -603,6 +603,9 @@ class MainViewModel(private val dependencies: AppDependencies) : ViewModel() {
 
     fun flushStorage() = engine.flushStorage()
 
+    /** Screens are visible; display-only root detail is only worth reading while they are. */
+    fun setUiVisible(visible: Boolean) = engine.setUiVisible(visible)
+
     fun clearHistory() = engine.clearHistory()
 
     // ---- root -------------------------------------------------------------------------------

@@ -133,7 +133,13 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    override fun onStart() {
+        super.onStart()
+        vm.setUiVisible(true)
+    }
+
     override fun onStop() {
+        vm.setUiVisible(false)
         vm.flushStorage()
         super.onStop()
     }
