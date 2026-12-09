@@ -240,11 +240,9 @@
     <string name="map_attribution">OpenFreeMap · © OpenMapTiles © OpenStreetMap contributors</string>
 
     <!-- about -->
-    <string name="about_version">Version</string>
     <string name="about_privilege">Privilege</string>
     <string name="about_permissions">Permissions</string>
     <string name="about_ksu">KSU module</string>
-    <string name="about_build">Build</string>
     <string name="build_debug">debug</string>
     <string name="build_release">release</string>
 
@@ -260,8 +258,6 @@
     <string name="stats_avg">avg</string>
     <string name="stats_p95">p95</string>
     <string name="stats_loss">loss</string>
-    <string name="stats_rx">rx</string>
-    <string name="stats_tx">tx</string>
     <string name="stats_cc1">1CC</string>
     <string name="stats_cc2">2CC</string>
     <string name="stats_cc3">3CC</string>
@@ -282,7 +278,6 @@
         <item quantity="other">%d selected</item>
     </plurals>
 
-    <string name="copy">Copy</string>
     <string name="theme">Theme</string>
     <string name="theme_system">System</string>
     <string name="theme_light">Light</string>
@@ -356,8 +351,6 @@
     <string name="home_all_cells">All cells (%1$d) →</string>
     <string name="home_roaming">Roaming</string>
     <string name="home_updated_ago">Updated %1$ds ago</string>
-    <string name="home_expand">Expand network details</string>
-    <string name="home_collapse">Collapse network details</string>
     <string name="cell_pending">Cell information not received yet.</string>
     <string name="cell_pending_standby">No cell information received for this SIM. Standby measurements may be unavailable.</string>
     <string name="no_service_out">Out of service. The phone is not connected to any cell.</string>
@@ -367,7 +360,6 @@
     <string name="no_service_chip">No svc</string>
     <string name="cell_age_unknown">Sample time unavailable</string>
     <string name="cell_stale">Old sample</string>
-    <string name="cell_details">Cell details</string>
     <string name="cell_neighbour">Neighbour</string>
     <string name="sim_switched">Showing %1$s</string>
     <string name="sim_switched_first">Showing %1$s · Dashed stretches were recorded in the background, signal only.</string>
@@ -411,7 +403,6 @@
     <string name="map_range_empty">No GPS points recorded in this range.</string>
     <string name="map_share">Share map</string>
     <string name="map_share_failed">Could not capture the map.</string>
-    <string name="tab_communication">Traffic</string>
     <string name="communication_live">Live</string>
     <string name="communication_history">Test history</string>
     <string name="communication_source">Data SIM: %1$s</string>
@@ -431,7 +422,6 @@
     <string name="dashboard_disconnected">Disconnected</string>
     <string name="dashboard_out_of_service">Out of service</string>
     <string name="dashboard_emergency">Emergency only</string>
-    <string name="dashboard_restricted">Restricted</string>
     <string name="dashboard_nr_anchor">NR anchor</string>
     <string name="dashboard_secondary">Secondary serving cells</string>
     <string name="cells_connected">Connected</string>

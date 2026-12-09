@@ -220,11 +220,9 @@
     <string name="snapshot_failed">失敗</string>
     <string name="map_attribution">OpenFreeMap · © OpenMapTiles © OpenStreetMap contributors</string>
 
-    <string name="about_version">バージョン</string>
     <string name="about_privilege">権限レベル</string>
     <string name="about_permissions">許可</string>
     <string name="about_ksu">KSU モジュール</string>
-    <string name="about_build">ビルド</string>
     <string name="build_debug">debug</string>
     <string name="build_release">release</string>
 
@@ -239,8 +237,6 @@
     <string name="stats_avg">avg</string>
     <string name="stats_p95">p95</string>
     <string name="stats_loss">loss</string>
-    <string name="stats_rx">rx</string>
-    <string name="stats_tx">tx</string>
     <string name="stats_cc1">1CC</string>
     <string name="stats_cc2">2CC</string>
     <string name="stats_cc3">3CC</string>
@@ -260,7 +256,6 @@
         <item quantity="other">%d 件選択</item>
     </plurals>
 
-    <string name="copy">コピー</string>
     <string name="theme">テーマ</string>
     <string name="theme_system">システム</string>
     <string name="theme_light">ライト</string>
@@ -330,8 +325,6 @@
     <string name="home_all_cells">すべてのセル（%1$d件）→</string>
     <string name="home_roaming">ローミング</string>
     <string name="home_updated_ago">%1$d秒前に更新</string>
-    <string name="home_expand">ネットワーク詳細を開く</string>
-    <string name="home_collapse">ネットワーク詳細を閉じる</string>
     <string name="cell_pending">セル情報をまだ取得できていません。</string>
     <string name="cell_pending_standby">このSIMのセル情報は未取得です。待受側では測定情報が届かない場合があります。</string>
     <string name="no_service_out">圏外です。どの基地局にもつながっていません。</string>
@@ -341,7 +334,6 @@
     <string name="no_service_chip">圏外</string>
     <string name="cell_age_unknown">測定時刻は不明です</string>
     <string name="cell_stale">古い測定値</string>
-    <string name="cell_details">セル詳細</string>
     <string name="cell_neighbour">近隣</string>
     <string name="sim_switched">%1$sを表示中</string>
     <string name="sim_switched_first">%1$sを表示中 · 非表示中だった区間は電波強度のみの簡易記録（点線）です</string>
@@ -384,7 +376,6 @@
     <string name="map_range_empty">この期間に位置情報の記録がありません。</string>
     <string name="map_share">マップを共有</string>
     <string name="map_share_failed">マップを書き出せませんでした。</string>
-    <string name="tab_communication">通信</string>
     <string name="communication_live">現在の通信</string>
     <string name="communication_history">測定履歴</string>
     <string name="communication_source">データSIM：%1$s</string>
@@ -404,7 +395,6 @@
     <string name="dashboard_disconnected">未接続</string>
     <string name="dashboard_out_of_service">圏外</string>
     <string name="dashboard_emergency">緊急通報のみ</string>
-    <string name="dashboard_restricted">制限あり</string>
     <string name="dashboard_nr_anchor">NRアンカー</string>
     <string name="dashboard_secondary">追加接続セル</string>
     <string name="cells_connected">接続中</string>
