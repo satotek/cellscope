@@ -86,6 +86,7 @@ import dev.satotek.cellscope.ui.components.ChartWindows
 fun SignalScreen(
     s: Snapshot, history: HistoryWindow = HistoryWindow.EMPTY,
     panels: List<String> = DEFAULT_STACKED_PANELS, onPanelsChange: (List<String>) -> Unit = {},
+    initialCursorT: Long? = null,
 ) {
     val h = history.samples
     val events = history.events
@@ -93,7 +94,7 @@ fun SignalScreen(
     // One cursor shared by every chart on the tab: the charts already stack on a common time axis,
     // so a tap reads all of them at that moment instead of opening a sheet that redraws one of
     // them over the rest. Kept as a time so it survives new samples arriving.
-    var cursorT by rememberSaveable { mutableStateOf<Long?>(null) }
+    var cursorT by rememberSaveable { mutableStateOf<Long?>(initialCursorT) }
     var detailsOpen by rememberSaveable { mutableStateOf(false) }
     var fullScreen by rememberSaveable { mutableStateOf(false) }
     val scrubbing = remember { mutableStateOf(false) }

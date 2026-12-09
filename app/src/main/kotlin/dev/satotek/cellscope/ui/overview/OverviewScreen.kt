@@ -96,10 +96,12 @@ fun OverviewScreen(
     recordingSince: Long? = null,
     onToggleRecording: () -> Unit = {},
     onSaveRecent: () -> Unit = {},
+    /** Fixed wall-clock time for deterministic previews/tests; null reads the system clock. */
+    nowMillis: Long? = null,
 ) {
     val serving = s.serving
     LazyColumn(Modifier.fillMaxSize(), contentPadding = androidx.compose.foundation.layout.PaddingValues(start = 16.dp, top = 16.dp, end = 16.dp, bottom = 16.dp + LocalFabClearance.current), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        item(key = "header") { Header(s, capturing, onEnterPip, onTakeSnapshot, recording, recordingSince, onToggleRecording, onSaveRecent) }
+        item(key = "header") { Header(s, capturing, onEnterPip, onTakeSnapshot, recording, recordingSince, onToggleRecording, onSaveRecent, nowMillis) }
         if (s.sims.size >= 2) item(key = "sim_summaries") { Box(Modifier.animateItem()) { SimSummaries(s, onSelectSub) } }
         item(key = "serving") { ServingHero(serving, s, history) }
         item(key = "network") { Box(Modifier.animateItem()) { NetworkChips(s) } }
@@ -117,7 +119,7 @@ fun OverviewScreen(
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-private fun Header(s: Snapshot, capturing: Boolean, onEnterPip: () -> Unit, onTakeSnapshot: () -> Unit, recording: Boolean, recordingSince: Long?, onToggleRecording: () -> Unit, onSaveRecent: () -> Unit) {
+private fun Header(s: Snapshot, capturing: Boolean, onEnterPip: () -> Unit, onTakeSnapshot: () -> Unit, recording: Boolean, recordingSince: Long?, onToggleRecording: () -> Unit, onSaveRecent: () -> Unit, nowMillis: Long?) {
     var menuOpen by remember { mutableStateOf(false) }
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
@@ -131,7 +133,7 @@ private fun Header(s: Snapshot, capturing: Boolean, onEnterPip: () -> Unit, onTa
                     style = MaterialTheme.typography.bodyMedium, color = Palette.textDim)
             }
             Spacer(Modifier.width(8.dp))
-            RecordButton(recording, recordingSince, onToggleRecording)
+            RecordButton(recording, recordingSince, onToggleRecording, nowMillis)
             if (recording) Spacer(Modifier.width(4.dp))
             IconButton(onClick = onTakeSnapshot, enabled = !capturing) {
                 if (capturing) LoadingIndicator(Modifier.size(24.dp))
@@ -151,7 +153,7 @@ private fun Header(s: Snapshot, capturing: Boolean, onEnterPip: () -> Unit, onTa
                 }
             }
         }
-        UpdatedAgo(s.lastUpdate)
+        UpdatedAgo(s.lastUpdate, nowMillis)
     }
 }
 
@@ -161,18 +163,22 @@ private fun Header(s: Snapshot, capturing: Boolean, onEnterPip: () -> Unit, onTa
  * presence of a container itself reads as "recording" without relying on the screen frame alone.
  */
 @Composable
-private fun RecordButton(recording: Boolean, since: Long?, onToggle: () -> Unit) {
+private fun RecordButton(recording: Boolean, since: Long?, onToggle: () -> Unit, nowMillis: Long?) {
     if (!recording) {
         IconButton(onClick = onToggle) {
             Icon(Icons.Filled.FiberManualRecord, stringResource(R.string.dashboard_start_recording), tint = RecRed)
         }
         return
     }
-    val elapsedMs by produceState(0L, since) {
-        while (since != null) {
-            value = (System.currentTimeMillis() - since).coerceAtLeast(0L)
-            delay(1_000L - value % 1_000L)
-        }
+    val elapsedMs = if (nowMillis != null && since != null) {
+        (nowMillis - since).coerceAtLeast(0L)
+    } else {
+        produceState(0L, since) {
+            while (since != null) {
+                value = (System.currentTimeMillis() - since).coerceAtLeast(0L)
+                delay(1_000L - value % 1_000L)
+            }
+        }.value
     }
     val stopLabel = stringResource(R.string.dashboard_stop_recording)
     Button(
@@ -197,10 +203,10 @@ private fun formatElapsed(ms: Long): String {
 
 /** Age rather than a clock time: the timestamp changed every second and said less than "2 s ago". */
 @Composable
-private fun UpdatedAgo(lastUpdate: Long) {
-    val now by produceState(System.currentTimeMillis()) {
+private fun UpdatedAgo(lastUpdate: Long, nowMillis: Long?) {
+    val now = nowMillis ?: produceState(System.currentTimeMillis()) {
         while (true) { delay(1_000L); value = System.currentTimeMillis() }
-    }
+    }.value
     if (lastUpdate <= 0) return
     val age = ((now - lastUpdate) / 1000).coerceAtLeast(0)
     Row(verticalAlignment = Alignment.CenterVertically) {

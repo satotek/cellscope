@@ -14,6 +14,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberSliderState
+import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
@@ -41,60 +42,87 @@ internal fun LazyListScope.measureSection(
         val interval by vm.pollIntervalMs.collectAsStateWithLifecycle()
         val pingOn by vm.pingEnabled.collectAsStateWithLifecycle()
         val gnbBits by vm.gnbBits.collectAsStateWithLifecycle()
-        val gnbChoices = listOf(22, 24, 26, 28, 32)
-        val sliderState = rememberSliderState(
-            value = interval.toFloat(),
-            steps = 8,
-            trackRange = 500f..5000f,
+        MeasureSectionContent(
+            intervalMs = interval,
+            pingEnabled = pingOn,
+            host = host,
+            speedServer = speedServer,
+            gnbBits = gnbBits,
+            onPollIntervalChange = vm::setPollInterval,
+            onPingEnabledChange = vm::setPingEnabled,
+            onGnbBitsChange = vm::setGnbBits,
+            onTextDialog = onTextDialog,
         )
-        LaunchedEffect(interval) { sliderState.value = interval.toFloat() }
-        Column {
-            SettingRow(
-                stringResource(R.string.poll_interval), Icons.Outlined.Timer,
-                trailing = {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text("${sliderState.value.roundToLong()} ms", fontFamily = Mono, style = MaterialTheme.typography.bodyLarge, color = Palette.text)
-                        InfoButton(stringResource(R.string.poll_interval), stringResource(R.string.poll_interval_p1), stringResource(R.string.poll_interval_p2))
-                    }
+    }
+}
+
+/** Stateless body of the Measurement settings page so previews and tests do not need a ViewModel. */
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+internal fun MeasureSectionContent(
+    intervalMs: Long,
+    pingEnabled: Boolean,
+    host: String,
+    speedServer: String,
+    gnbBits: Int,
+    onPollIntervalChange: (Long) -> Unit = {},
+    onPingEnabledChange: (Boolean) -> Unit = {},
+    onGnbBitsChange: (Int) -> Unit = {},
+    onTextDialog: (String) -> Unit = {},
+) {
+    val gnbChoices = listOf(22, 24, 26, 28, 32)
+    val sliderState = rememberSliderState(
+        value = intervalMs.toFloat(),
+        steps = 8,
+        trackRange = 500f..5000f,
+    )
+    LaunchedEffect(intervalMs) { sliderState.value = intervalMs.toFloat() }
+    Column {
+        SettingRow(
+            stringResource(R.string.poll_interval), Icons.Outlined.Timer,
+            trailing = {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text("${sliderState.value.roundToLong()} ms", fontFamily = Mono, style = MaterialTheme.typography.bodyLarge, color = Palette.text)
+                    InfoButton(stringResource(R.string.poll_interval), stringResource(R.string.poll_interval_p1), stringResource(R.string.poll_interval_p2))
+                }
+            },
+        )
+        UnderRow {
+            Slider(
+                state = sliderState,
+                onValueChange = { sliderState.value = it },
+                onValueChangeFinished = {
+                    val next = sliderState.value.roundToLong()
+                    if (next != intervalMs) onPollIntervalChange(next)
                 },
             )
-            UnderRow {
-                Slider(
-                    state = sliderState,
-                    onValueChange = { sliderState.value = it },
-                    onValueChangeFinished = {
-                        val next = sliderState.value.roundToLong()
-                        if (next != interval) vm.setPollInterval(next)
-                    },
-                )
-            }
-            SwitchRow(
-                stringResource(R.string.ping), Icons.Outlined.NetworkPing, pingOn, { vm.setPingEnabled(it) },
-                subtitle = stringResource(R.string.ping_summary),
-                info = { InfoButton(stringResource(R.string.ping), stringResource(R.string.ping_p1), stringResource(R.string.ping_p2)) },
-            )
-            SettingRow(
-                stringResource(R.string.ping_host), Icons.Outlined.Dns,
-                subtitle = { Text(host, fontFamily = Mono) },
-                onClick = { onTextDialog("ping") },
-                enabled = pingOn,
-            )
-            SettingRow(
-                stringResource(R.string.speed_server), Icons.Outlined.Speed,
-                subtitle = {
-                    Text(
-                        speedServer.ifEmpty { stringResource(R.string.speed_server_auto) },
-                        fontFamily = if (speedServer.isEmpty()) null else Mono,
-                    )
-                },
-                onClick = { onTextDialog("speed") },
-                trailing = { InfoButton(stringResource(R.string.speed_server), stringResource(R.string.speed_server_p1), stringResource(R.string.speed_server_p2)) },
-            )
-            SettingRow(
-                stringResource(R.string.gnb_bits), Icons.Outlined.Numbers,
-                trailing = { InfoButton(stringResource(R.string.gnb_bits), stringResource(R.string.gnb_bits_p1), stringResource(R.string.gnb_bits_p2)) },
-            )
-            ChoiceChips(gnbChoices.map { it to "$it" }, gnbBits, { vm.setGnbBits(it) })
         }
+        SwitchRow(
+            stringResource(R.string.ping), Icons.Outlined.NetworkPing, pingEnabled, onPingEnabledChange,
+            subtitle = stringResource(R.string.ping_summary),
+            info = { InfoButton(stringResource(R.string.ping), stringResource(R.string.ping_p1), stringResource(R.string.ping_p2)) },
+        )
+        SettingRow(
+            stringResource(R.string.ping_host), Icons.Outlined.Dns,
+            subtitle = { Text(host, fontFamily = Mono) },
+            onClick = { onTextDialog("ping") },
+            enabled = pingEnabled,
+        )
+        SettingRow(
+            stringResource(R.string.speed_server), Icons.Outlined.Speed,
+            subtitle = {
+                Text(
+                    speedServer.ifEmpty { stringResource(R.string.speed_server_auto) },
+                    fontFamily = if (speedServer.isEmpty()) null else Mono,
+                )
+            },
+            onClick = { onTextDialog("speed") },
+            trailing = { InfoButton(stringResource(R.string.speed_server), stringResource(R.string.speed_server_p1), stringResource(R.string.speed_server_p2)) },
+        )
+        SettingRow(
+            stringResource(R.string.gnb_bits), Icons.Outlined.Numbers,
+            trailing = { InfoButton(stringResource(R.string.gnb_bits), stringResource(R.string.gnb_bits_p1), stringResource(R.string.gnb_bits_p2)) },
+        )
+        ChoiceChips(gnbChoices.map { it to "$it" }, gnbBits, onGnbBitsChange)
     }
 }

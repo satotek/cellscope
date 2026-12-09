@@ -145,74 +145,92 @@ internal fun CellSheet(
         initialValue = SheetValue.Hidden,
         enabledValues = setOf(SheetValue.Hidden, SheetValue.Expanded),
     )
+
+    ModalBottomSheet(onDismissRequest = onDismiss, sheetState = sheet, containerColor = Palette.bg) {
+        CellSheetContent(
+            key = key, rat = rat, cell = cell, history = history,
+            visit = visit, site = site, onShowSite = onShowSite,
+        )
+    }
+}
+
+/** Body of [CellSheet], split out so previews and screenshot tests can render it without a sheet window. */
+@Composable
+internal fun CellSheetContent(
+    key: String,
+    rat: Rat,
+    cell: CellEntry?,
+    history: HistoryWindow,
+    visit: VisitedCell? = null,
+    site: SiteSummary? = null,
+    onShowSite: (() -> Unit)? = null,
+) {
     var windowMin by rememberSaveable { mutableLongStateOf(5L) }
     val lastT = history.lastSample?.t ?: 0L
     val h = remember(history, key, windowMin) { cellHistory(history, key, lastT - windowMin * 60_000L) }
     val (band, pci) = key.split("/").let { it.getOrElse(0) { "—" } to it.getOrNull(1) }
 
-    ModalBottomSheet(onDismissRequest = onDismiss, sheetState = sheet, containerColor = Palette.bg) {
-        Column(
-            Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp).navigationBarsPadding(),
-            verticalArrangement = Arrangement.spacedBy(14.dp),
-        ) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                RatChip(rat)
-                Spacer(Modifier.width(10.dp))
-                Text(band, fontFamily = Mono, fontWeight = FontWeight.Bold, style = MaterialTheme.typography.headlineSmall, color = Palette.rat(rat))
-                Spacer(Modifier.width(10.dp))
-                Text("PCI ${pci ?: "—"}", fontFamily = Mono, color = Palette.textDim)
-                Spacer(Modifier.weight(1f))
-                if (cell != null) {
-                    Text(fmt(cell.rsrp), fontFamily = Mono, fontWeight = FontWeight.Bold, fontSize = 28.sp, color = Palette.rsrp(cell.rsrp))
-                    Text(" dBm", style = MaterialTheme.typography.labelSmall, color = Palette.textDim)
-                } else {
-                    Text(stringResource(R.string.cell_sheet_gone), style = MaterialTheme.typography.labelLarge, color = Palette.textDim)
-                }
-            }
-
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                WINDOWS_MIN.forEach { m ->
-                    FilterChip(selected = windowMin == m.toLong(), onClick = { windowMin = m.toLong() },
-                        label = { Text(stringResource(R.string.cell_sheet_window, m)) })
-                }
-            }
-            CellTrend(h, lastT - windowMin * 60_000L, lastT, Modifier.fillMaxWidth().height(140.dp))
-            Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-                LegendDot(Palette.accent, stringResource(R.string.cell_sheet_this_cell))
-                LegendDot(Palette.textDim, stringResource(R.string.cell_sheet_serving))
-            }
-
-            StatGrid(listOf(
-                stringResource(R.string.cell_sheet_min_avg_max) to listOf(h.min, h.avg, h.max).joinToString(" / ") { fmt(it) },
-                stringResource(R.string.cell_sheet_seen) to duration(h.seenMs),
-                stringResource(R.string.cell_sheet_served) to duration(h.servingMs),
-                stringResource(R.string.cell_sheet_handovers) to stringResource(R.string.cell_sheet_handovers_value, h.handoversIn, h.handoversOut),
-            ))
-
-            if (visit != null) {
-                HorizontalDivider(color = Palette.outline.copy(alpha = 0.5f))
-                val date = SimpleDateFormat("yyyy/MM/dd HH:mm", LocalConfiguration.current.locales[0])
-                StatGrid(listOf(
-                    stringResource(R.string.cell_sheet_first_seen) to date.format(Date(visit.firstSeen)),
-                    stringResource(R.string.cell_sheet_visits) to visit.visits.toString(),
-                    stringResource(R.string.cell_sheet_best) to (visit.bestRsrp?.let { "${fmt(it)} dBm" } ?: "—"),
-                    stringResource(R.string.cell_sheet_site) to (site?.label ?: "—"),
-                ))
-            }
-            if (onShowSite != null) {
-                OutlinedButton(onClick = onShowSite, modifier = Modifier.fillMaxWidth()) {
-                    Icon(Icons.Outlined.Map, null, Modifier.size(18.dp))
-                    Spacer(Modifier.width(8.dp))
-                    Text(stringResource(R.string.visits_site_show_on_map))
-                }
-            }
-
+    Column(
+        Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp).navigationBarsPadding(),
+        verticalArrangement = Arrangement.spacedBy(14.dp),
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            RatChip(rat)
+            Spacer(Modifier.width(10.dp))
+            Text(band, fontFamily = Mono, fontWeight = FontWeight.Bold, style = MaterialTheme.typography.headlineSmall, color = Palette.rat(rat))
+            Spacer(Modifier.width(10.dp))
+            Text("PCI ${pci ?: "—"}", fontFamily = Mono, color = Palette.textDim)
+            Spacer(Modifier.weight(1f))
             if (cell != null) {
-                HorizontalDivider(color = Palette.outline.copy(alpha = 0.5f))
-                CellDetails(cell)
+                Text(fmt(cell.rsrp), fontFamily = Mono, fontWeight = FontWeight.Bold, fontSize = 28.sp, color = Palette.rsrp(cell.rsrp))
+                Text(" dBm", style = MaterialTheme.typography.labelSmall, color = Palette.textDim)
+            } else {
+                Text(stringResource(R.string.cell_sheet_gone), style = MaterialTheme.typography.labelLarge, color = Palette.textDim)
             }
-            Spacer(Modifier.height(8.dp))
         }
+
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            WINDOWS_MIN.forEach { m ->
+                FilterChip(selected = windowMin == m.toLong(), onClick = { windowMin = m.toLong() },
+                    label = { Text(stringResource(R.string.cell_sheet_window, m)) })
+            }
+        }
+        CellTrend(h, lastT - windowMin * 60_000L, lastT, Modifier.fillMaxWidth().height(140.dp))
+        Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+            LegendDot(Palette.accent, stringResource(R.string.cell_sheet_this_cell))
+            LegendDot(Palette.textDim, stringResource(R.string.cell_sheet_serving))
+        }
+
+        StatGrid(listOf(
+            stringResource(R.string.cell_sheet_min_avg_max) to listOf(h.min, h.avg, h.max).joinToString(" / ") { fmt(it) },
+            stringResource(R.string.cell_sheet_seen) to duration(h.seenMs),
+            stringResource(R.string.cell_sheet_served) to duration(h.servingMs),
+            stringResource(R.string.cell_sheet_handovers) to stringResource(R.string.cell_sheet_handovers_value, h.handoversIn, h.handoversOut),
+        ))
+
+        if (visit != null) {
+            HorizontalDivider(color = Palette.outline.copy(alpha = 0.5f))
+            val date = SimpleDateFormat("yyyy/MM/dd HH:mm", LocalConfiguration.current.locales[0])
+            StatGrid(listOf(
+                stringResource(R.string.cell_sheet_first_seen) to date.format(Date(visit.firstSeen)),
+                stringResource(R.string.cell_sheet_visits) to visit.visits.toString(),
+                stringResource(R.string.cell_sheet_best) to (visit.bestRsrp?.let { "${fmt(it)} dBm" } ?: "—"),
+                stringResource(R.string.cell_sheet_site) to (site?.label ?: "—"),
+            ))
+        }
+        if (onShowSite != null) {
+            OutlinedButton(onClick = onShowSite, modifier = Modifier.fillMaxWidth()) {
+                Icon(Icons.Outlined.Map, null, Modifier.size(18.dp))
+                Spacer(Modifier.width(8.dp))
+                Text(stringResource(R.string.visits_site_show_on_map))
+            }
+        }
+
+        if (cell != null) {
+            HorizontalDivider(color = Palette.outline.copy(alpha = 0.5f))
+            CellDetails(cell)
+        }
+        Spacer(Modifier.height(8.dp))
     }
 }
 
