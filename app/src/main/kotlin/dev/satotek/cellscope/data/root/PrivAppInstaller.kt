@@ -15,6 +15,7 @@ object PrivAppInstaller {
     private val MODULE_ID = "cellscope_privapp" + if (BuildConfig.DEBUG) "_debug" else ""
     private val MODULE_DIR = "/data/adb/modules/$MODULE_ID"
     private val APP_DIR = if (BuildConfig.DEBUG) "CellScopeDebug" else "CellScope"
+
     // KernelSU/Magisk poll this to offer module updates. Releases only: the debug module is
     // debug-key signed and a release zip could never update it.
     private val UPDATE_JSON = if (BuildConfig.DEBUG) "" else "updateJson=$UPDATE_JSON_URL\n"
@@ -48,7 +49,8 @@ object PrivAppInstaller {
 
     suspend fun state(privileged: Boolean): State {
         val r = RootShell.run("[ -d $MODULE_DIR ] && echo dir; [ -f $MODULE_DIR/remove ] && echo remove; true", 5)
-        val hasDir = r.out.contains("dir"); val removing = r.out.contains("remove")
+        val hasDir = r.out.contains("dir")
+        val removing = r.out.contains("remove")
         return when {
             removing -> State.PENDING_REMOVAL
             privileged -> State.ACTIVE
@@ -57,10 +59,14 @@ object PrivAppInstaller {
         }
     }
 
-    /** Writes the module. Returns null on success, else the shell error. */
-    /** [apk] defaults to the running APK; an in-app update passes the verified download instead. */
+    /**
+     * Writes the module. Returns null on success, else the shell error. [apk] defaults to the
+     * running APK; an in-app update passes the verified download instead.
+     */
     suspend fun install(
-        context: Context, versionName: String, versionCode: Long,
+        context: Context,
+        versionName: String,
+        versionCode: Long,
         apk: File = File(context.applicationInfo.sourceDir),
     ): String? {
         val pkg = context.packageName
@@ -113,5 +119,7 @@ EOS
         return if (r.ok && r.out.contains("ok")) null else r.err.ifBlank { "exit ${r.exit}" }
     }
 
-    suspend fun reboot() { RootShell.run("svc power reboot privapp || reboot", 5) }
+    suspend fun reboot() {
+        RootShell.run("svc power reboot privapp || reboot", 5)
+    }
 }

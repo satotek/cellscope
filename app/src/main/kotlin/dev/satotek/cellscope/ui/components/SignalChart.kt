@@ -1,20 +1,14 @@
 package dev.satotek.cellscope.ui.components
 
 import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.gestures.detectTapGestures
-import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
-import androidx.compose.ui.hapticfeedback.HapticFeedbackType
-import androidx.compose.ui.platform.LocalHapticFeedback
-import kotlinx.coroutines.CoroutineStart
-import kotlinx.coroutines.coroutineScope
-import kotlinx.coroutines.launch
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
-import androidx.compose.runtime.rememberUpdatedState
-import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
@@ -26,6 +20,9 @@ import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.drawText
 import androidx.compose.ui.text.rememberTextMeasurer
@@ -36,6 +33,9 @@ import dev.satotek.cellscope.data.model.CellEventKind
 import dev.satotek.cellscope.data.model.SignalSample
 import dev.satotek.cellscope.ui.theme.Mono
 import dev.satotek.cellscope.ui.theme.Palette
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.launch
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -45,30 +45,39 @@ data class Series(val label: String, val color: Color, val pick: (SignalSample) 
 /** Background quality zones: everything below `upTo` is painted with `color`. Listed ascending. */
 data class Zone(val upTo: Int, val color: Color)
 
+/** The right margin holds the value pills; without any it would only be an empty strip. */
+private fun chartRightPad(pillsFor: Int, seriesCount: Int) = if (minOf(pillsFor, seriesCount) > 0) 40.dp else 12.dp
+
 /**
  * Time-based signal chart: fixed window (latest `windowMs`), y axis with labels,
  * quality zones, per-minute time ticks, and dashed markers on cell changes.
  */
-/** The right margin holds the value pills; without any it would only be an empty strip. */
-private fun chartRightPad(pillsFor: Int, seriesCount: Int) = if (minOf(pillsFor, seriesCount) > 0) 40.dp else 12.dp
-
 @Composable
 fun SignalChart(
-    samples: List<SignalSample>, events: List<CellEvent>, series: List<Series>,
-    yMin: Int, yMax: Int, yStep: Int, zones: List<Zone>,
-    windowMs: Long = 5 * 60_000L, heightDp: Int = 190, modifier: Modifier = Modifier,
+    samples: List<SignalSample>,
+    events: List<CellEvent>,
+    series: List<Series>,
+    yMin: Int,
+    yMax: Int,
+    yStep: Int,
+    zones: List<Zone>,
+    windowMs: Long = 5 * 60_000L,
+    heightDp: Int = 190,
+    modifier: Modifier = Modifier,
     yFormat: (Int) -> String = { it.toString() },
-    pillsFor: Int = Int.MAX_VALUE,   // how many leading series get a current-value pill
-    cursorT: Long? = null,           // draws a vertical cursor at this sample time
+    pillsFor: Int = Int.MAX_VALUE, // how many leading series get a current-value pill
+    cursorT: Long? = null, // draws a vertical cursor at this sample time
     onTapSample: ((SignalSample) -> Unit)? = null,
-    range: LongRange? = null,        // when set, x-axis is [start, end] and windowMs is ignored
+    range: LongRange? = null, // when set, x-axis is [start, end] and windowMs is ignored
     scrubEnabled: Boolean = false,
     onScrubbing: (Boolean) -> Unit = {},
-    timeLabels: Boolean = true,      // off for charts stacked over one that already labels the shared axis
+    timeLabels: Boolean = true, // off for charts stacked over one that already labels the shared axis
     scrubOnLongPress: Boolean = false, // tap selects and a long press then drag scrubs, leaving plain drags to a parent pan
 ) {
     val tm = rememberTextMeasurer()
-    val grid = Palette.outline; val dim = Palette.textDim; val hoColor = Palette.wcdma
+    val grid = Palette.outline
+    val dim = Palette.textDim
+    val hoColor = Palette.wcdma
     val axisStyle = TextStyle(fontFamily = Mono, fontSize = 9.sp, color = dim)
     val pillStyle = TextStyle(fontFamily = Mono, fontSize = 10.sp, color = Palette.bg)
     val timeFmt = SimpleDateFormat("HH:mm", Locale.US)
@@ -81,66 +90,81 @@ fun SignalChart(
     // Read through state rather than keyed on: a live history changes every second, and restarting
     // the gesture detector on each sample would cut a scrub short under the finger.
     val geometry = rememberUpdatedState(Triple(samples, windowMs, range))
-    val tapMod = if (onTapSample == null) Modifier else Modifier.pointerInput(scrubEnabled, scrubOnLongPress) {
-        fun select(x: Float) {
-            val (samples, windowMs, range) = geometry.value
-            val now = samples.lastOrNull()?.t ?: return
-            val leftPad = 34.dp.toPx(); val rightPad = chartRightPad(pillsFor, series.size).toPx()
-            val w = (size.width - leftPad - rightPad).coerceAtLeast(1f)
-            val t0 = range?.first ?: (now - windowMs)
-            val span = range?.let { (it.last - it.first).coerceAtLeast(1) } ?: windowMs
-            val t = t0 + (((x - leftPad) / w).coerceIn(0f, 1f) * span).toLong()
-            val pool = samples.filter { it.t in t0..(t0 + span) }
-            pool.minByOrNull { kotlin.math.abs(it.t - t) }?.let { selectSample.value?.invoke(it) }
-        }
-        if (scrubEnabled) {
-            awaitEachGesture {
-                val down = awaitFirstDown()
-                down.consume()
-                scrubbing.value(true)
-                try {
-                    select(down.position.x)
-                    do {
-                        val event = awaitPointerEvent()
-                        event.changes.firstOrNull { it.id == down.id && it.pressed }?.let { select(it.position.x) }
-                        event.changes.forEach { it.consume() }
-                    } while (event.changes.any { it.pressed })
-                } finally {
-                    scrubbing.value(false)
-                }
+    val tapMod = if (onTapSample == null) {
+        Modifier
+    } else {
+        Modifier.pointerInput(scrubEnabled, scrubOnLongPress) {
+            fun select(x: Float) {
+                val (samples, windowMs, range) = geometry.value
+                val now = samples.lastOrNull()?.t ?: return
+                val leftPad = 34.dp.toPx()
+                val rightPad = chartRightPad(pillsFor, series.size).toPx()
+                val w = (size.width - leftPad - rightPad).coerceAtLeast(1f)
+                val t0 = range?.first ?: (now - windowMs)
+                val span = range?.let { (it.last - it.first).coerceAtLeast(1) } ?: windowMs
+                val t = t0 + (((x - leftPad) / w).coerceIn(0f, 1f) * span).toLong()
+                val pool = samples.filter { it.t in t0..(t0 + span) }
+                pool.minByOrNull { kotlin.math.abs(it.t - t) }?.let { selectSample.value?.invoke(it) }
             }
-        } else if (scrubOnLongPress) {
-            // Undispatched so both detectors are listening before the first down is delivered; a
-            // plain launch starts them after it and the first tap on a fresh chart is lost.
-            coroutineScope {
-                launch(start = CoroutineStart.UNDISPATCHED) { detectTapGestures { select(it.x) } }
-                launch(start = CoroutineStart.UNDISPATCHED) {
-                    detectDragGesturesAfterLongPress(
-                        onDragStart = {
-                            haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                            scrubbing.value(true)
-                            select(it.x)
-                        },
-                        onDragEnd = { scrubbing.value(false) },
-                        onDragCancel = { scrubbing.value(false) },
-                    ) { change, _ -> change.consume(); select(change.position.x) }
+            if (scrubEnabled) {
+                awaitEachGesture {
+                    val down = awaitFirstDown()
+                    down.consume()
+                    scrubbing.value(true)
+                    try {
+                        select(down.position.x)
+                        do {
+                            val event = awaitPointerEvent()
+                            event.changes.firstOrNull { it.id == down.id && it.pressed }?.let { select(it.position.x) }
+                            event.changes.forEach { it.consume() }
+                        } while (event.changes.any { it.pressed })
+                    } finally {
+                        scrubbing.value(false)
+                    }
                 }
+            } else if (scrubOnLongPress) {
+                // Undispatched so both detectors are listening before the first down is delivered; a
+                // plain launch starts them after it and the first tap on a fresh chart is lost.
+                coroutineScope {
+                    launch(start = CoroutineStart.UNDISPATCHED) { detectTapGestures { select(it.x) } }
+                    launch(start = CoroutineStart.UNDISPATCHED) {
+                        detectDragGesturesAfterLongPress(
+                            onDragStart = {
+                                haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                scrubbing.value(true)
+                                select(it.x)
+                            },
+                            onDragEnd = { scrubbing.value(false) },
+                            onDragCancel = { scrubbing.value(false) },
+                        ) { change, _ ->
+                            change.consume()
+                            select(change.position.x)
+                        }
+                    }
+                }
+            } else {
+                detectTapGestures { select(it.x) }
             }
-        } else {
-            detectTapGestures { select(it.x) }
         }
     }
     Canvas(modifier.fillMaxWidth().height(heightDp.dp).then(tapMod)) {
-        val leftPad = 34.dp.toPx(); val rightPad = chartRightPad(pillsFor, series.size).toPx(); val bottomPad = (if (timeLabels) 16 else 6).dp.toPx(); val topPad = 6.dp.toPx()
+        val leftPad = 34.dp.toPx()
+        val rightPad = chartRightPad(pillsFor, series.size).toPx()
+        val bottomPad = (if (timeLabels) 16 else 6).dp.toPx()
+        val topPad = 6.dp.toPx()
         val plot = Rect(leftPad, topPad, size.width - rightPad, size.height - bottomPad)
         val now = samples.lastOrNull()?.t ?: System.currentTimeMillis()
         val t0: Long
         val t1: Long
         val span: Long
         if (range != null) {
-            t0 = range.first; t1 = range.last; span = (t1 - t0).coerceAtLeast(1)
+            t0 = range.first
+            t1 = range.last
+            span = (t1 - t0).coerceAtLeast(1)
         } else {
-            t1 = now; t0 = now - windowMs; span = windowMs
+            t1 = now
+            t0 = now - windowMs
+            span = windowMs
         }
         fun x(t: Long) = plot.left + ((t - t0).toFloat() / span) * plot.width
         fun y(v: Float) = plot.bottom - ((v - yMin) / (yMax - yMin)).coerceIn(0f, 1f) * plot.height
@@ -148,7 +172,8 @@ fun SignalChart(
         // quality zones
         var lower = yMin
         zones.forEach { z ->
-            val top = y(z.upTo.toFloat()); val bottom = y(lower.toFloat())
+            val top = y(z.upTo.toFloat())
+            val bottom = y(lower.toFloat())
             drawRect(z.color, Offset(plot.left, top), Size(plot.width, bottom - top))
             lower = z.upTo
         }
@@ -192,38 +217,70 @@ fun SignalChart(
         val visible = samples.filter { it.t >= t0 && it.t <= t1 }
         series.forEachIndexed { idx, s ->
             // Passive (standby-SIM) stretches go to a second, dashed path: same colour, visibly coarser data.
-            val path = Path(); val dashed = Path(); val fill = Path(); var pen = false; var firstX = 0f; var lastX = 0f; var last: Int? = null
-            var prev: Offset? = null; var prevPassive = false; var open: Path? = null
+            val path = Path()
+            val dashed = Path()
+            val fill = Path()
+            var pen = false
+            var firstX = 0f
+            var lastX = 0f
+            var last: Int? = null
+            var prev: Offset? = null
+            var prevPassive = false
+            var open: Path? = null
             visible.forEach { smp ->
                 val v = s.pick(smp)
-                if (v == null) { pen = false; prev = null; open = null; return@forEach }
+                if (v == null) {
+                    pen = false
+                    prev = null
+                    open = null
+                    return@forEach
+                }
                 val p = Offset(x(smp.t), y(v.toFloat()))
-                if (!pen) { if (idx == 0 && fill.isEmpty) { fill.moveTo(p.x, plot.bottom); firstX = p.x }; if (idx == 0) fill.lineTo(p.x, p.y); pen = true }
-                else {
+                if (!pen) {
+                    if (idx == 0 && fill.isEmpty) {
+                        fill.moveTo(p.x, plot.bottom)
+                        firstX = p.x
+                    }
+                    if (idx == 0) fill.lineTo(p.x, p.y)
+                    pen = true
+                } else {
                     val from = prev!!
                     val target = if (smp.passive || prevPassive) dashed else path
                     // Continue the open run so the dash pattern flows across short 1 s segments.
                     if (open !== target) target.moveTo(from.x, from.y)
-                    target.lineTo(p.x, p.y); open = target
+                    target.lineTo(p.x, p.y)
+                    open = target
                     if (idx == 0) fill.lineTo(p.x, p.y)
                 }
-                prev = p; prevPassive = smp.passive
-                lastX = p.x; last = v
+                prev = p
+                prevPassive = smp.passive
+                lastX = p.x
+                last = v
             }
             if (idx == 0 && !fill.isEmpty) {
-                fill.lineTo(lastX, plot.bottom); fill.close()
+                fill.lineTo(lastX, plot.bottom)
+                fill.close()
                 drawPath(fill, Brush.verticalGradient(listOf(s.color.copy(alpha = 0.25f), s.color.copy(alpha = 0f)), startY = plot.top, endY = plot.bottom))
             }
             drawPath(path, s.color, style = Stroke(2.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round))
-            if (!dashed.isEmpty) drawPath(dashed, s.color.copy(alpha = 0.7f), style = Stroke(1.5.dp.toPx(),
-                pathEffect = PathEffect.dashPathEffect(floatArrayOf(4.dp.toPx(), 3.dp.toPx()))))
+            if (!dashed.isEmpty) {
+                drawPath(
+                    dashed,
+                    s.color.copy(alpha = 0.7f),
+                    style = Stroke(
+                        1.5.dp.toPx(),
+                        pathEffect = PathEffect.dashPathEffect(floatArrayOf(4.dp.toPx(), 3.dp.toPx())),
+                    ),
+                )
+            }
             // current-value pill at the right edge
             last?.let { v ->
                 val yy = y(v.toFloat())
                 drawCircle(s.color, 3.5.dp.toPx(), Offset(lastX, yy))
                 if (idx >= pillsFor) return@let
                 val txt = tm.measure(yFormat(v), pillStyle)
-                val w = txt.size.width + 8.dp.toPx(); val h = txt.size.height + 2.dp.toPx()
+                val w = txt.size.width + 8.dp.toPx()
+                val h = txt.size.height + 2.dp.toPx()
                 val top = (yy - h / 2 + idx * (h + 2.dp.toPx())).coerceIn(plot.top, plot.bottom - h)
                 drawRoundRect(s.color, Offset(plot.right + 4.dp.toPx(), top), Size(w, h), androidx.compose.ui.geometry.CornerRadius(4.dp.toPx()))
                 drawText(txt, topLeft = Offset(plot.right + 8.dp.toPx(), top + 1.dp.toPx()))
@@ -248,9 +305,11 @@ fun RatStrip(samples: List<SignalSample>, windowMs: Long = 5 * 60_000L, modifier
         val t0: Long
         val span: Long
         if (range != null) {
-            t0 = range.first; span = (range.last - range.first).coerceAtLeast(1)
+            t0 = range.first
+            span = (range.last - range.first).coerceAtLeast(1)
         } else {
-            t0 = now - windowMs; span = windowMs
+            t0 = now - windowMs
+            span = windowMs
         }
         val t1 = t0 + span
         val vis = samples.filter { it.t >= t0 && it.t <= t1 }

@@ -6,13 +6,13 @@ import android.content.Context
 import android.content.pm.PackageManager
 import android.os.Build
 import android.telephony.CellInfo
+import android.telephony.PhysicalChannelConfig
 import android.telephony.ServiceState
 import android.telephony.SignalStrength
 import android.telephony.SubscriptionManager
 import android.telephony.TelephonyCallback
 import android.telephony.TelephonyDisplayInfo
 import android.telephony.TelephonyManager
-import android.telephony.PhysicalChannelConfig
 import android.util.Log
 import dev.satotek.cellscope.data.model.CarrierComponent
 import dev.satotek.cellscope.data.model.CellEntry
@@ -81,7 +81,7 @@ class TelephonyRepository(
 
     override fun hasPermissions(): Boolean =
         context.checkSelfPermission(Manifest.permission.READ_PHONE_STATE) == PackageManager.PERMISSION_GRANTED &&
-        context.checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED
+            context.checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED
 
     override fun isPrivileged(): Boolean =
         context.checkSelfPermission("android.permission.READ_PRIVILEGED_PHONE_STATE") == PackageManager.PERMISSION_GRANTED
@@ -106,8 +106,15 @@ class TelephonyRepository(
         if (_privileged.value && precise) {
             val pcb = PrivListener()
             privCallback = pcb
-            runCatching { tm.registerTelephonyCallback(mainExecutor, pcb); physicalChannelCallbackActive = true }
-                .onFailure { Log.w(TAG, "privileged callback rejected", it); privCallback = null; _privileged.value = false }
+            runCatching {
+                tm.registerTelephonyCallback(mainExecutor, pcb)
+                physicalChannelCallbackActive = true
+            }
+                .onFailure {
+                    Log.w(TAG, "privileged callback rejected", it)
+                    privCallback = null
+                    _privileged.value = false
+                }
         }
         refresh()
     }
@@ -116,7 +123,8 @@ class TelephonyRepository(
         physicalChannelCallbackActive = false
         callback?.let { val _ = runCatching { tm.unregisterTelephonyCallback(it) } }
         privCallback?.let { val _ = runCatching { tm.unregisterTelephonyCallback(it) } }
-        callback = null; privCallback = null
+        callback = null
+        privCallback = null
     }
 
     /** Force the modem to re-scan; result arrives in onCellInfo. Also pulls the cached list right away. */
@@ -124,23 +132,28 @@ class TelephonyRepository(
     override fun refresh() {
         if (!hasPermissions()) return
         runCatching {
-            tm.requestCellInfoUpdate(mainExecutor, object : TelephonyManager.CellInfoCallback() {
-                override fun onCellInfo(cellInfo: MutableList<CellInfo>) = publishCells(cellInfo)
-                override fun onError(errorCode: Int, detail: Throwable?) {
-                    Log.w(TAG, "requestCellInfoUpdate error=$errorCode", detail)
-                    tm.allCellInfo?.let { publishCells(it) }
-                }
-            })
+            tm.requestCellInfoUpdate(
+                mainExecutor,
+                object : TelephonyManager.CellInfoCallback() {
+                    override fun onCellInfo(cellInfo: MutableList<CellInfo>) = publishCells(cellInfo)
+                    override fun onError(errorCode: Int, detail: Throwable?) {
+                        Log.w(TAG, "requestCellInfoUpdate error=$errorCode", detail)
+                        tm.allCellInfo?.let { publishCells(it) }
+                    }
+                },
+            )
         }.onFailure { tm.allCellInfo?.let { l -> publishCells(l) } }
         publishStatic()
     }
 
     private fun publishCells(list: List<CellInfo>) {
         val mapped = list.mapNotNull { cellMapper.map(it) }
-            .sortedWith(compareByDescending<CellEntry> { it.isPrimary }
-                .thenByDescending { it.registered }
-                .thenByDescending { it.isSecondary }
-                .thenByDescending { it.rsrp ?: -200 })
+            .sortedWith(
+                compareByDescending<CellEntry> { it.isPrimary }
+                    .thenByDescending { it.registered }
+                    .thenByDescending { it.isSecondary }
+                    .thenByDescending { it.rsrp ?: -200 },
+            )
         _cells.value = mapped
     }
 
@@ -172,11 +185,23 @@ class TelephonyRepository(
         fun bool(key: String): Boolean? = Regex("$key\\s*=\\s*(true|false)").find(raw)?.groupValues?.get(1)?.toBoolean()
         fun str(key: String): String? = Regex("$key\\s*=\\s*([A-Za-z0-9_]+)").find(raw)?.groupValues?.get(1)
         // Android 17 redacts nrState=**** in toString(); derive it from what is still visible.
-        val endc = bool("isEnDcAvailable"); val nrAvail = bool("isNrAvailable"); val restricted = bool("isDcNrRestricted")
-        val nrState = if (n.nrStateSource == "root") n.nrState
-            else deriveNrState(n.dataNetworkType, n.overrideNetworkType, endc, nrAvail, restricted)
+        val endc = bool("isEnDcAvailable")
+        val nrAvail = bool("isNrAvailable")
+        val restricted = bool("isDcNrRestricted")
+        val nrState = if (n.nrStateSource == "root") {
+            n.nrState
+        } else {
+            deriveNrState(n.dataNetworkType, n.overrideNetworkType, endc, nrAvail, restricted)
+        }
         val range = str("mNrFrequencyRange")?.let { r ->
-            when (r) { "0" -> "UNKNOWN"; "1" -> "LOW"; "2" -> "MID"; "3" -> "HIGH"; "4" -> "MMWAVE"; else -> r }
+            when (r) {
+                "0" -> "UNKNOWN"
+                "1" -> "LOW"
+                "2" -> "MID"
+                "3" -> "HIGH"
+                "4" -> "MMWAVE"
+                else -> r
+            }
         } ?: "—"
         return n.copy(
             serviceState = when (ss.state) {
@@ -196,8 +221,11 @@ class TelephonyRepository(
             // LteVopsSupportInfo prints "mVopsSupport = 2" (1 = not supported, 2 = supported).
             vopsSupported = Regex("mVopsSupport\\s*=\\s*(\\d)").find(raw)?.groupValues?.get(1)?.let { it == "2" } ?: bool("isVopsSupported"),
             usingCarrierAggregation = bool("mIsUsingCarrierAggregation") ?: bool("isUsingCarrierAggregation"),
-            operatorName = try { ss.operatorAlphaLong?.takeIf { it.isNotBlank() } ?: n.operatorName }
-                catch (_: SecurityException) { n.operatorName },
+            operatorName = try {
+                ss.operatorAlphaLong?.takeIf { it.isNotBlank() } ?: n.operatorName
+            } catch (_: SecurityException) {
+                n.operatorName
+            },
             rawServiceState = raw,
         )
     }
@@ -205,7 +233,8 @@ class TelephonyRepository(
     private fun deriveNrState(dataRat: String, override: String, endc: Boolean?, nrAvail: Boolean?, restricted: Boolean?) =
         NrConnection.state(dataRat, override, endc, nrAvail, restricted)
 
-    private inner class Listener : TelephonyCallback(),
+    private inner class Listener :
+        TelephonyCallback(),
         TelephonyCallback.CellInfoListener,
         TelephonyCallback.SignalStrengthsListener,
         TelephonyCallback.ServiceStateListener,
@@ -215,7 +244,9 @@ class TelephonyRepository(
         TelephonyCallback.CallStateListener {
 
         override fun onCellInfoChanged(cellInfo: MutableList<CellInfo>) = publishCells(cellInfo)
-        override fun onSignalStrengthsChanged(signalStrength: SignalStrength) { refreshCached() }
+        override fun onSignalStrengthsChanged(signalStrength: SignalStrength) {
+            refreshCached()
+        }
         override fun onServiceStateChanged(serviceState: ServiceState) {
             _network.update { applyServiceState(it, serviceState) }
         }
@@ -224,27 +255,41 @@ class TelephonyRepository(
                 val rat = networkTypeName(telephonyDisplayInfo.networkType)
                 val ov = overrideName(telephonyDisplayInfo.overrideNetworkType)
                 it.copy(
-                    dataNetworkType = rat, overrideNetworkType = ov,
+                    dataNetworkType = rat,
+                    overrideNetworkType = ov,
                     nrState = if (it.nrStateSource == "root") it.nrState else deriveNrState(rat, ov, it.isEnDcAvailable, it.isNrAvailable, it.isDcNrRestricted),
                 )
             }
         }
-        override fun onDataActivity(direction: Int) { _network.update { it.copy(dataActivity = dataActivityName(direction)) } }
+        override fun onDataActivity(direction: Int) {
+            _network.update { it.copy(dataActivity = dataActivityName(direction)) }
+        }
         override fun onDataConnectionStateChanged(state: Int, networkType: Int) {
             _network.update { it.copy(dataState = dataStateName(state), dataNetworkType = networkTypeName(networkType)) }
         }
         override fun onCallStateChanged(state: Int) {
-            _network.update { it.copy(callState = when (state) { 1 -> "RINGING"; 2 -> "OFFHOOK"; else -> "IDLE" }) }
+            _network.update {
+                it.copy(
+                    callState = when (state) {
+                        1 -> "RINGING"
+                        2 -> "OFFHOOK"
+                        else -> "IDLE"
+                    },
+                )
+            }
         }
     }
 
-    /** Only registered when we hold READ_PRIVILEGED_PHONE_STATE (priv-app build). */
     /**
+     * Only registered when we hold READ_PRIVILEGED_PHONE_STATE (priv-app build).
+     *
      * CellInfoListener rides along on purpose: TelephonyRegistry only evaluates location access for
      * records that include a location-gated event, and without it PhysicalChannelConfig arrives with
      * the PCI sanitized to PHYSICAL_CELL_ID_UNKNOWN.
      */
-    private inner class PrivListener : TelephonyCallback(), TelephonyCallback.PhysicalChannelConfigListener,
+    private inner class PrivListener :
+        TelephonyCallback(),
+        TelephonyCallback.PhysicalChannelConfigListener,
         TelephonyCallback.CellInfoListener {
         override fun onCellInfoChanged(cellInfo: MutableList<CellInfo>) { /* handled by Listener */ }
         override fun onPhysicalChannelConfigChanged(configs: MutableList<PhysicalChannelConfig>) {
@@ -268,7 +313,9 @@ class TelephonyRepository(
     }
 
     @SuppressLint("MissingPermission")
-    private fun refreshCached() { runCatching { tm.allCellInfo }.getOrNull()?.let { publishCells(it) } }
+    private fun refreshCached() {
+        runCatching { tm.allCellInfo }.getOrNull()?.let { publishCells(it) }
+    }
 
     companion object {
         private const val TAG = "CellScope/Tel"
@@ -310,11 +357,17 @@ class TelephonyRepository(
         }
         fun ratFromNetworkType(t: Int): Rat = when (t) {
             TelephonyManager.NETWORK_TYPE_NR -> Rat.NR
+
             TelephonyManager.NETWORK_TYPE_LTE -> Rat.LTE
+
             TelephonyManager.NETWORK_TYPE_UMTS, TelephonyManager.NETWORK_TYPE_HSPA, TelephonyManager.NETWORK_TYPE_HSPAP,
-            TelephonyManager.NETWORK_TYPE_HSDPA, TelephonyManager.NETWORK_TYPE_HSUPA -> Rat.WCDMA
+            TelephonyManager.NETWORK_TYPE_HSDPA, TelephonyManager.NETWORK_TYPE_HSUPA,
+            -> Rat.WCDMA
+
             TelephonyManager.NETWORK_TYPE_GSM, TelephonyManager.NETWORK_TYPE_EDGE, TelephonyManager.NETWORK_TYPE_GPRS -> Rat.GSM
+
             TelephonyManager.NETWORK_TYPE_TD_SCDMA -> Rat.TDSCDMA
+
             else -> Rat.UNKNOWN
         }
     }

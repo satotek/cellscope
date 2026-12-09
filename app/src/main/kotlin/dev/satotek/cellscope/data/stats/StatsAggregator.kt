@@ -25,7 +25,7 @@ data class StatsAgg(
     val rsrp: List<DistBin>,
     val sinr: List<DistBin>,
     val caLte: LongArray, // 1CC, 2CC, 3CC, 4CC+
-    val caNr: LongArray,  // none, 1CC, 2CC+
+    val caNr: LongArray, // none, 1CC, 2CC+
     val caTotal: Long,
     val rx: TripleStat,
     val tx: TripleStat,
@@ -68,8 +68,8 @@ object StatsAggregator {
         val visEvents = events.filter { it.t in range }
 
         val bandMs = LinkedHashMap<String, Pair<Rat, Long>>()
-        val rsrp = LongArray(rsrpBins)
-        val sinr = LongArray(sinrBins)
+        val rsrp = LongArray(RSRP_BINS)
+        val sinr = LongArray(SINR_BINS)
         val caLte = LongArray(4)
         val caNr = LongArray(3)
         var caTotalMs = 0L
@@ -85,9 +85,15 @@ object StatsAggregator {
         val nrRsrpVals = ArrayList<Pair<Double, Long>>()
         val nrRsrqVals = ArrayList<Pair<Double, Long>>()
         val nrSinrVals = ArrayList<Pair<Double, Long>>()
-        var rsrpPoor = 0L; var rsrpFair = 0L; var rsrpGood = 0L
-        var rsrqPoor = 0L; var rsrqFair = 0L; var rsrqGood = 0L
-        var sinrPoor = 0L; var sinrFair = 0L; var sinrGood = 0L
+        var rsrpPoor = 0L
+        var rsrpFair = 0L
+        var rsrpGood = 0L
+        var rsrqPoor = 0L
+        var rsrqFair = 0L
+        var rsrqGood = 0L
+        var sinrPoor = 0L
+        var sinrFair = 0L
+        var sinrGood = 0L
         val nbMs = LinkedHashMap<String, Long>()
         val nbRsrpSum = HashMap<String, Double>()
         val nbRsrpMs = HashMap<String, Long>()
@@ -168,8 +174,8 @@ object StatsAggregator {
             bandTotal = bandTotal,
             kindCounts = visEvents.groupingBy { it.kind }.eachCount(),
             recent = visEvents.asReversed().take(10),
-            rsrp = List(rsrpBins) { i -> DistBin(binMid(i, -140, -44, 10), rsrp[i]) },
-            sinr = List(sinrBins) { i -> DistBin(binMid(i, -10, 30, 5), sinr[i]) },
+            rsrp = List(RSRP_BINS) { i -> DistBin(binMid(i, -140, -44, 10), rsrp[i]) },
+            sinr = List(SINR_BINS) { i -> DistBin(binMid(i, -10, 30, 5), sinr[i]) },
             caLte = caLte,
             caNr = caNr,
             caTotal = caTotalMs,
@@ -232,8 +238,8 @@ object StatsAggregator {
     }
 }
 
-private const val rsrpBins = 10 // (-140..-44] / 10 dB
-private const val sinrBins = 8  // [-10..30] / 5 dB
+private const val RSRP_BINS = 10 // (-140..-44] / 10 dB
+private const val SINR_BINS = 8 // [-10..30] / 5 dB
 
 private fun binIndex(v: Int, min: Int, max: Int, step: Int): Int {
     val c = v.coerceIn(min, max)

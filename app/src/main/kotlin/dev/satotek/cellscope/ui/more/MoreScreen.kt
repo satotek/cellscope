@@ -83,16 +83,16 @@ import dev.satotek.cellscope.data.root.PrivAppInstaller
 import dev.satotek.cellscope.data.storage.SessionRecord
 import dev.satotek.cellscope.data.update.InstallState
 import dev.satotek.cellscope.data.update.UpdateState
+import dev.satotek.cellscope.ui.cells.VisitedCellsScreen
+import dev.satotek.cellscope.ui.comm.SpeedTestPane
 import dev.satotek.cellscope.ui.components.Panel
 import dev.satotek.cellscope.ui.raw.RawScreen
 import dev.satotek.cellscope.ui.replay.ReplayScreen
-import dev.satotek.cellscope.ui.comm.SpeedTestPane
-import dev.satotek.cellscope.ui.stats.StatsScreen
-import dev.satotek.cellscope.ui.cells.VisitedCellsScreen
 import dev.satotek.cellscope.ui.settings.SettingsScreen
+import dev.satotek.cellscope.ui.stats.StatsScreen
 import dev.satotek.cellscope.ui.theme.Palette
-import kotlin.coroutines.cancellation.CancellationException
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlin.coroutines.cancellation.CancellationException
 
 @Composable
 fun MoreScreen(vm: MainViewModel, state: Snapshot, onExit: () -> Unit = {}) {
@@ -121,7 +121,12 @@ fun MoreScreen(
     val sessions by (vm?.sessions ?: noSessions).collectAsStateWithLifecycle()
     // Replay is a level below its log list, so it takes part in the direction like any other page.
     val page = MorePage(sub, if (sub == "logs") replaySessionId else null)
-    val goBack: () -> Unit = { page.parent?.let { sub = it.sub; replaySessionId = it.replaySessionId } }
+    val goBack: () -> Unit = {
+        page.parent?.let {
+            sub = it.sub
+            replaySessionId = it.replaySessionId
+        }
+    }
 
     // Seekable so the back gesture can drive the transition to the parent page by hand: the page
     // shrinks under the finger with the real parent behind it, and letting go finishes the same
@@ -149,63 +154,80 @@ fun MoreScreen(
             if (backGesture) predictiveBack() else sharedAxisX(forward = targetState.depth > initialState.depth)
         },
     ) { shown ->
-    Box(Modifier.fillMaxSize().background(Palette.bg)) {
-    val s = shown.sub
-    when {
-        s == null -> MoreHome(update, onOpen = { sub = it }, onExit = onExit)
-        s.startsWith("set:") -> {
-            val sec = s.removePrefix("set:")
-            val row = (settingsRows + toolsRows).firstOrNull { it.id == s }
-            if (row != null) SubScreen(stringResource(row.title), onBack = goBack) { setup(sec) }
-            else MoreHome(update, onOpen = { sub = it }, onExit = onExit)
-        }
-        else -> when (s) {
-        "visits" -> SubScreen(stringResource(R.string.more_visits), onBack = goBack) { if (vm != null) VisitedCellsScreen(vm) }
-        "stats" -> SubScreen(stringResource(R.string.tab_stats), onBack = goBack) {
-            if (vm != null) {
-                val history by vm.history.collectAsStateWithLifecycle()
-                StatsScreen(history)
-            } else {
-                StatsScreen(previewHistory)
-            }
-        }
-        "speed" -> SubScreen(stringResource(R.string.speed_test), onBack = goBack) { if (vm != null) SpeedTestPane(vm, state) }
-        "raw" -> SubScreen(stringResource(R.string.more_raw), onBack = goBack) { RawScreen(state, showTitle = false) }
-        "logs" -> {
-            val sessionId = shown.replaySessionId
-            if (sessionId == null) {
-                SubScreen(stringResource(R.string.more_logs), onBack = goBack) {
-                    LogsPane(
-                        vm = vm,
-                        onOpenSession = { replaySessionId = it.id },
-                    )
-                }
-            } else {
-                val title = sessions.firstOrNull { it.id == sessionId }?.name ?: "#$sessionId"
-                SubScreen(title, onBack = goBack) {
-                    if (vm != null) {
-                        val panels by vm.stackedPanels.collectAsStateWithLifecycle()
-                        ReplayScreen(sessionId, title, panels, vm::setStackedPanels) { id ->
-                            LogReader.fromRecords(vm.loadSessionSamples(id).second)
-                        }
+        Box(Modifier.fillMaxSize().background(Palette.bg)) {
+            val s = shown.sub
+            when {
+                s == null -> MoreHome(update, onOpen = { sub = it }, onExit = onExit)
+
+                s.startsWith("set:") -> {
+                    val sec = s.removePrefix("set:")
+                    val row = (settingsRows + toolsRows).firstOrNull { it.id == s }
+                    if (row != null) {
+                        SubScreen(stringResource(row.title), onBack = goBack) { setup(sec) }
+                    } else {
+                        MoreHome(update, onOpen = { sub = it }, onExit = onExit)
                     }
                 }
+
+                else -> when (s) {
+                    "visits" -> SubScreen(stringResource(R.string.more_visits), onBack = goBack) { if (vm != null) VisitedCellsScreen(vm) }
+
+                    "stats" -> SubScreen(stringResource(R.string.tab_stats), onBack = goBack) {
+                        if (vm != null) {
+                            val history by vm.history.collectAsStateWithLifecycle()
+                            StatsScreen(history)
+                        } else {
+                            StatsScreen(previewHistory)
+                        }
+                    }
+
+                    "speed" -> SubScreen(stringResource(R.string.speed_test), onBack = goBack) { if (vm != null) SpeedTestPane(vm, state) }
+
+                    "raw" -> SubScreen(stringResource(R.string.more_raw), onBack = goBack) { RawScreen(state, showTitle = false) }
+
+                    "logs" -> {
+                        val sessionId = shown.replaySessionId
+                        if (sessionId == null) {
+                            SubScreen(stringResource(R.string.more_logs), onBack = goBack) {
+                                LogsPane(
+                                    vm = vm,
+                                    onOpenSession = { replaySessionId = it.id },
+                                )
+                            }
+                        } else {
+                            val title = sessions.firstOrNull { it.id == sessionId }?.name ?: "#$sessionId"
+                            SubScreen(title, onBack = goBack) {
+                                if (vm != null) {
+                                    val panels by vm.stackedPanels.collectAsStateWithLifecycle()
+                                    ReplayScreen(sessionId, title, panels, vm::setStackedPanels) { id ->
+                                        LogReader.fromRecords(vm.loadSessionSamples(id).second)
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    "backup" -> SubScreen(stringResource(R.string.more_backup), onBack = goBack) { BackupPane(vm) }
+
+                    "snapshots" -> SubScreen(stringResource(R.string.more_snapshots), onBack = goBack) { SnapshotsPane(vm) }
+
+                    "about" -> SubScreen(stringResource(R.string.more_about), onBack = goBack) {
+                        AboutPane(
+                            state, privApp, onOpen = { sub = it }, update = update, updateAuto = updateAuto,
+                            onCheckUpdate = { vm?.checkForUpdates() }, onUpdateAuto = { vm?.setUpdateAuto(it) },
+                            install = install, canInstall = vm?.canInstallUpdates == true,
+                            onInstall = { vm?.installUpdate() }, onDismissInstall = { vm?.dismissInstall() },
+                        )
+                    }
+
+                    "license" -> SubScreen(stringResource(R.string.about_license), onBack = goBack) { AssetTextPane("LICENSE") }
+
+                    "oss" -> SubScreen(stringResource(R.string.about_oss), onBack = goBack) { OssPane() }
+
+                    else -> MoreHome(update, onOpen = { sub = it }, onExit = onExit)
+                }
             }
         }
-        "backup" -> SubScreen(stringResource(R.string.more_backup), onBack = goBack) { BackupPane(vm) }
-        "snapshots" -> SubScreen(stringResource(R.string.more_snapshots), onBack = goBack) { SnapshotsPane(vm) }
-        "about" -> SubScreen(stringResource(R.string.more_about), onBack = goBack) {
-            AboutPane(state, privApp, onOpen = { sub = it }, update = update, updateAuto = updateAuto,
-                onCheckUpdate = { vm?.checkForUpdates() }, onUpdateAuto = { vm?.setUpdateAuto(it) },
-                install = install, canInstall = vm?.canInstallUpdates == true,
-                onInstall = { vm?.installUpdate() }, onDismissInstall = { vm?.dismissInstall() })
-        }
-        "license" -> SubScreen(stringResource(R.string.about_license), onBack = goBack) { AssetTextPane("LICENSE") }
-        "oss" -> SubScreen(stringResource(R.string.about_oss), onBack = goBack) { OssPane() }
-        else -> MoreHome(update, onOpen = { sub = it }, onExit = onExit)
-        }
-    }
-    }
     }
 }
 
@@ -227,10 +249,6 @@ private data class MorePage(val sub: String?, val replaySessionId: Long?) {
 }
 
 /**
- * Material's shared axis on X for a parent/child step: the child comes in from the side it will be
- * dismissed to, so opening and going back read as one axis rather than two unrelated cuts.
- */
-/**
  * The system's predictive back look: the page shrinks under the finger with the parent already in
  * place behind it. The parent is drawn underneath (AnimatedContent puts the incoming page on top by
  * default) and each page has an opaque ground, so the two never show through each other. Linear,
@@ -248,6 +266,10 @@ private fun <S> AnimatedContentTransitionScope<S>.predictiveBack(): ContentTrans
     )
 }
 
+/**
+ * Material's shared axis on X for a parent/child step: the child comes in from the side it will be
+ * dismissed to, so opening and going back read as one axis rather than two unrelated cuts.
+ */
 private fun <S> AnimatedContentTransitionScope<S>.sharedAxisX(forward: Boolean): ContentTransform {
     val sign = if (forward) 1 else -1
     val move = tween<IntOffset>(300, easing = FastOutSlowInEasing)
@@ -263,6 +285,7 @@ private val dataRows = listOf(
     MoreRow("logs", R.string.more_logs, Icons.Outlined.Description),
     MoreRow("snapshots", R.string.more_snapshots, Icons.Outlined.PhotoLibrary),
 )
+
 /** Entries prefixed with "set:" route to SettingsScreen with the suffix as its section. */
 private val settingsRows = listOf(
     MoreRow("set:measure", R.string.group_measure, Icons.Outlined.Tune),
@@ -285,16 +308,18 @@ private fun MoreHome(update: UpdateState, onOpen: (String) -> Unit, onExit: () -
     var confirmExit by remember { mutableStateOf(false) }
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         item { Text(stringResource(R.string.tab_more), style = MaterialTheme.typography.headlineMedium, color = Palette.text) }
-        if (update is UpdateState.Available) item {
-            Panel(padding = 0.dp) {
-                ListItem(
-                    supportingContent = { Text(stringResource(R.string.update_details)) },
-                    leadingContent = { Icon(Icons.Outlined.SystemUpdate, null, tint = Palette.accent) },
-                    trailingContent = { Icon(Icons.AutoMirrored.Outlined.KeyboardArrowRight, null, tint = Palette.textDim) },
-                    modifier = Modifier.clickable { onOpen("about") },
-                    colors = ListItemDefaults.colors(containerColor = Color.Transparent),
-                ) {
-                    Text(stringResource(R.string.update_available, update.latest.version), color = Palette.accent)
+        if (update is UpdateState.Available) {
+            item {
+                Panel(padding = 0.dp) {
+                    ListItem(
+                        supportingContent = { Text(stringResource(R.string.update_details)) },
+                        leadingContent = { Icon(Icons.Outlined.SystemUpdate, null, tint = Palette.accent) },
+                        trailingContent = { Icon(Icons.AutoMirrored.Outlined.KeyboardArrowRight, null, tint = Palette.textDim) },
+                        modifier = Modifier.clickable { onOpen("about") },
+                        colors = ListItemDefaults.colors(containerColor = Color.Transparent),
+                    ) {
+                        Text(stringResource(R.string.update_available, update.latest.version), color = Palette.accent)
+                    }
                 }
             }
         }
@@ -320,7 +345,12 @@ private fun MoreHome(update: UpdateState, onOpen: (String) -> Unit, onExit: () -
             onDismissRequest = { confirmExit = false },
             title = { Text(stringResource(R.string.exit_app)) },
             text = { Text(stringResource(R.string.exit_body)) },
-            confirmButton = { Button(onClick = { confirmExit = false; onExit() }, shapes = ButtonDefaults.shapes()) { Text(stringResource(R.string.exit_app)) } },
+            confirmButton = {
+                Button(onClick = {
+                    confirmExit = false
+                    onExit()
+                }, shapes = ButtonDefaults.shapes()) { Text(stringResource(R.string.exit_app)) }
+            },
             dismissButton = { TextButton(onClick = { confirmExit = false }) { Text(stringResource(R.string.cancel)) } },
         )
     }
