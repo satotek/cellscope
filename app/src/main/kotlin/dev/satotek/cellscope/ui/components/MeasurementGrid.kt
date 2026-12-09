@@ -38,11 +38,12 @@ fun MeasurementGrid(values: List<MeasurementValue>, preferredColumns: Int = 4) {
     BoxWithConstraints(Modifier.fillMaxWidth()) {
         // Column count depends on available space, never on a changing measurement value.
         val minimumWidth = 72f * scale
-        val columns = when {
+        val fits = when {
             maxWidth.value >= preferredColumns * minimumWidth + (preferredColumns - 1) * 12 -> preferredColumns
             maxWidth.value >= 2 * minimumWidth + 12 -> 2
             else -> 1
         }
+        val columns = balancedColumns(values.size, fits)
         Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
             values.chunked(columns).forEach { row ->
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -72,4 +73,14 @@ fun MeasurementGrid(values: List<MeasurementValue>, preferredColumns: Int = 4) {
             }
         }
     }
+}
+
+/**
+ * One fewer column when that fills the last row better: five values in four columns left RSSI
+ * alone on a second row, while three columns read as 3 + 2.
+ */
+internal fun balancedColumns(count: Int, fits: Int): Int {
+    if (fits <= 2 || count <= fits) return fits
+    fun gaps(c: Int) = (c - count % c) % c
+    return if (gaps(fits - 1) < gaps(fits)) fits - 1 else fits
 }
