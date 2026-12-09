@@ -1,6 +1,7 @@
 package dev.satotek.cellscope.data.settings
 
 import android.content.Context
+import android.content.SharedPreferences
 import dev.satotek.cellscope.data.map.TrackMetric
 import dev.satotek.cellscope.data.model.SignalThresholds
 import dev.satotek.cellscope.data.storage.RetentionPolicy
@@ -8,176 +9,318 @@ import dev.satotek.cellscope.data.telephony.RatLock
 import dev.satotek.cellscope.monitor.StatusBarMetric
 import dev.satotek.cellscope.monitor.StatusBarStyle
 import dev.satotek.cellscope.overlay.HudSize
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
 
-/** Retains the existing keys so upgrades and backup restoration share the same format. */
-class SettingsStore(context: Context) {
-    private val prefs = context.applicationContext.getSharedPreferences("settings", Context.MODE_PRIVATE)
+/**
+ * One setting backed by [PrefStore], with its current value observable. The store's change
+ * listener refreshes the flow after an external rewrite (a restored backup), so observers do not
+ * depend on every write going through this object.
+ */
+class Pref<T> internal constructor(
+    val key: String,
+    private val read: () -> T,
+    private val write: (T) -> Unit,
+) {
+    private val mutable = MutableStateFlow(read())
+    val flow: StateFlow<T> = mutable
 
-    var pollIntervalMs: Long
-        get() = prefs.getLong("poll_ms", 1000L)
-        set(value) { prefs.edit().putLong("poll_ms", value).apply() }
+    var value: T
+        get() = mutable.value
+        set(value) {
+            write(value)
+            mutable.value = read()
+        }
 
-    var pingHost: String
-        get() = prefs.getString("ping_host", "1.1.1.1") ?: "1.1.1.1"
-        set(value) { prefs.edit().putString("ping_host", value).apply() }
+    internal fun refresh() {
+        mutable.value = read()
+    }
+}
 
-    var pingEnabled: Boolean
-        get() = prefs.getBoolean("ping_on", true)
-        set(value) { prefs.edit().putBoolean("ping_on", value).apply() }
+/** The subset of SharedPreferences the settings need; a fake keeps the store testable on the JVM. */
+internal interface PrefStore {
+    fun contains(key: String): Boolean
+    fun getString(key: String, default: String?): String?
+    fun getBoolean(key: String, default: Boolean): Boolean
+    fun getInt(key: String, default: Int): Int
+    fun getLong(key: String, default: Long): Long
+    fun edit(block: PrefEditor.() -> Unit)
+    fun registerOnChange(listener: (String) -> Unit)
+    fun unregisterOnChange(listener: (String) -> Unit)
+}
 
-    var speedServer: String
-        get() = prefs.getString("speed_server", "") ?: ""
-        set(value) { prefs.edit().putString("speed_server", value).apply() }
+internal interface PrefEditor {
+    fun putString(key: String, value: String)
+    fun putBoolean(key: String, value: Boolean)
+    fun putInt(key: String, value: Int)
+    fun putLong(key: String, value: Long)
+    fun remove(key: String)
+}
+
+private class AndroidPrefStore(private val prefs: SharedPreferences) : PrefStore {
+    // SharedPreferences holds listeners weakly, so keep the adapters here as long as this store lives.
+    private val adapters = HashMap<(String) -> Unit, SharedPreferences.OnSharedPreferenceChangeListener>()
+
+    override fun contains(key: String): Boolean = prefs.contains(key)
+    override fun getString(key: String, default: String?): String? = prefs.getString(key, default)
+    override fun getBoolean(key: String, default: Boolean): Boolean = prefs.getBoolean(key, default)
+    override fun getInt(key: String, default: Int): Int = prefs.getInt(key, default)
+    override fun getLong(key: String, default: Long): Long = prefs.getLong(key, default)
+
+    override fun edit(block: PrefEditor.() -> Unit) {
+        val editor = prefs.edit()
+        object : PrefEditor {
+            override fun putString(key: String, value: String) { editor.putString(key, value) }
+            override fun putBoolean(key: String, value: Boolean) { editor.putBoolean(key, value) }
+            override fun putInt(key: String, value: Int) { editor.putInt(key, value) }
+            override fun putLong(key: String, value: Long) { editor.putLong(key, value) }
+            override fun remove(key: String) { editor.remove(key) }
+        }.block()
+        editor.apply()
+    }
+
+    override fun registerOnChange(listener: (String) -> Unit) {
+        val adapter = SharedPreferences.OnSharedPreferenceChangeListener { _, key -> listener(key.orEmpty()) }
+        adapters[listener] = adapter
+        prefs.registerOnSharedPreferenceChangeListener(adapter)
+    }
+
+    override fun unregisterOnChange(listener: (String) -> Unit) {
+        adapters.remove(listener)?.let { prefs.unregisterOnSharedPreferenceChangeListener(it) }
+    }
+}
+
+/**
+ * Retains the existing keys so upgrades and backup restoration share the same format. Every
+ * setting is a [Pref] so its observers see writes made outside this class as well.
+ */
+class SettingsStore internal constructor(
+    private val prefs: PrefStore,
+    legacyStackedPanels: String? = null,
+) {
+    constructor(context: Context) : this(
+        prefs = AndroidPrefStore(
+            context.applicationContext.getSharedPreferences(PREFS_FILE, Context.MODE_PRIVATE),
+        ),
+        legacyStackedPanels = context.applicationContext
+            .getSharedPreferences(LEGACY_PANEL_PREFS, Context.MODE_PRIVATE)
+            .getString(KEY_STACKED_PANELS, null),
+    )
+
+    private val observed = mutableListOf<Pref<*>>()
+    private val listener: (String) -> Unit = { refresh() }
+
+    init {
+        // The panel choice used to live in its own prefs file, which the backup never carried.
+        if (!prefs.contains(KEY_STACKED_PANELS) && legacyStackedPanels != null) {
+            prefs.edit { putString(KEY_STACKED_PANELS, legacyStackedPanels) }
+        }
+        prefs.registerOnChange(listener)
+    }
+
+    val pollIntervalMs = longPref("poll_ms", 1000L) { it.coerceIn(500L, 10_000L) }
+
+    val pingHost = stringPref("ping_host", "1.1.1.1")
+
+    val pingEnabled = boolPref("ping_on", true)
+
+    val speedServer = stringPref("speed_server", "")
 
     /** "system" | "light" | "dark". The old fourth mode "black" is dark with [pureBlack], which defaults on. */
-    var themeMode: String
-        get() = when (val mode = prefs.getString("theme", "system") ?: "system") { "black" -> "dark"; else -> mode }
-        set(value) { prefs.edit().putString("theme", value).apply() }
+    val themeMode = observe(Pref(
+        key = "theme",
+        read = {
+            when (val mode = prefs.getString("theme", "system") ?: "system") { "black" -> "dark"; else -> mode }
+        },
+        write = { value -> prefs.edit { putString("theme", value) } },
+    ))
 
-    var pureBlack: Boolean
-        get() = prefs.getBoolean("pure_black", true)
-        set(value) { prefs.edit().putBoolean("pure_black", value).apply() }
+    val pureBlack = boolPref("pure_black", true)
 
     /** ARGB of the colour the scheme is generated from; 0 takes it from the wallpaper instead. */
-    var accentSeed: Int
-        get() = prefs.getInt("accent_seed", 0)
-        set(value) { prefs.edit().putInt("accent_seed", value).apply() }
+    val accentSeed = intPref("accent_seed", 0)
 
     // Off by default: while the PiP window shows, Android treats the app as on screen and hides
     // its status-bar chip, which made the chip look broken on Home.
-    var pipAuto: Boolean
-        get() = prefs.getBoolean("pip_auto", false)
-        set(value) { prefs.edit().putBoolean("pip_auto", value).apply() }
+    val pipAuto = boolPref("pip_auto", false)
 
-    var overlayEnabled: Boolean
-        get() = prefs.getBoolean("overlay", false)
-        set(value) { prefs.edit().putBoolean("overlay", value).apply() }
+    val overlayEnabled = boolPref("overlay", false)
 
-    var keepScreenOn: Boolean
-        get() = prefs.getBoolean("keep_screen_on", false)
-        set(value) { prefs.edit().putBoolean("keep_screen_on", value).apply() }
+    val keepScreenOn = boolPref("keep_screen_on", false)
 
     /** Whether GPS updates are requested; location permission is still required by Android for cell info. */
-    var gpsEnabled: Boolean
-        get() = prefs.getBoolean("gps_enabled", true)
-        set(value) { prefs.edit().putBoolean("gps_enabled", value).apply() }
+    val gpsEnabled = boolPref("gps_enabled", true)
 
-    var snapshotIncludeLocation: Boolean
-        get() = prefs.getBoolean("snapshot_include_location", true)
-        set(value) { prefs.edit().putBoolean("snapshot_include_location", value).apply() }
+    val snapshotIncludeLocation = boolPref("snapshot_include_location", true)
 
-    var snapshotSaveGallery: Boolean
-        get() = prefs.getBoolean("snapshot_save_gallery", true)
-        set(value) { prefs.edit().putBoolean("snapshot_save_gallery", value).apply() }
+    val snapshotSaveGallery = boolPref("snapshot_save_gallery", true)
 
     /** Off by default: the card is meant to be shared, and most readers only want the headline. */
-    var snapshotIncludeDetails: Boolean
-        get() = prefs.getBoolean("snapshot_include_details", false)
-        set(value) { prefs.edit().putBoolean("snapshot_include_details", value).apply() }
+    val snapshotIncludeDetails = boolPref("snapshot_include_details", false)
 
-    var snapshotIncludeDevice: Boolean
-        get() = prefs.getBoolean("snapshot_include_device", true)
-        set(value) { prefs.edit().putBoolean("snapshot_include_device", value).apply() }
+    val snapshotIncludeDevice = boolPref("snapshot_include_device", true)
 
-    var gnbBits: Int
-        get() = prefs.getInt("gnb_bits", 24)
-        set(value) { prefs.edit().putInt("gnb_bits", value).apply() }
+    val gnbBits = intPref("gnb_bits", 24) { it.coerceIn(22, 32) }
 
-    var updateAuto: Boolean
-        get() = prefs.getBoolean("update_auto", true)
-        set(value) { prefs.edit().putBoolean("update_auto", value).apply() }
+    val updateAuto = boolPref("update_auto", true)
 
     /** Absent until the user toggles root mode, so first launch still auto-enables when su is available. */
-    var rootEnabled: Boolean?
-        get() = if (prefs.contains("root_enabled")) prefs.getBoolean("root_enabled", true) else null
-        set(value) {
-            prefs.edit().apply {
+    val rootEnabled = observe(Pref<Boolean?>(
+        key = "root_enabled",
+        read = { if (prefs.contains("root_enabled")) prefs.getBoolean("root_enabled", true) else null },
+        write = { value ->
+            prefs.edit {
                 if (value == null) remove("root_enabled") else putBoolean("root_enabled", value)
-            }.apply()
-        }
-    var signalThresholds: SignalThresholds
-        get() = SignalThresholds.fromKey(prefs.getString("signal_thresholds", SignalThresholds.STANDARD.key))
-        set(value) { prefs.edit().putString("signal_thresholds", value.key).apply() }
+            }
+        },
+    ))
 
-    var hudSize: HudSize
-        get() = HudSize.fromKey(prefs.getString("hud_size", HudSize.STANDARD.key))
-        set(value) { prefs.edit().putString("hud_size", value.key).apply() }
+    val signalThresholds = observe(Pref(
+        key = "signal_thresholds",
+        read = { SignalThresholds.fromKey(prefs.getString("signal_thresholds", SignalThresholds.STANDARD.key)) },
+        write = { value -> prefs.edit { putString("signal_thresholds", value.key) } },
+    ))
 
-    var hudOpacity: Int
-        get() = prefs.getInt("hud_opacity", 100).coerceIn(60, 100)
-        set(value) { prefs.edit().putInt("hud_opacity", value.coerceIn(60, 100)).apply() }
+    val hudSize = observe(Pref(
+        key = "hud_size",
+        read = { HudSize.fromKey(prefs.getString("hud_size", HudSize.STANDARD.key)) },
+        write = { value -> prefs.edit { putString("hud_size", value.key) } },
+    ))
+
+    val hudOpacity = intPref("hud_opacity", 100) { it.coerceIn(60, 100) }
 
     /** Saved overlay origin in dp; null uses the default top-left offset. */
-    var hudPosDp: Pair<Int, Int>?
-        get() = if (prefs.contains("hud_x_dp") && prefs.contains("hud_y_dp")) {
-            prefs.getInt("hud_x_dp", 24) to prefs.getInt("hud_y_dp", 120)
-        } else null
-        set(value) {
-            prefs.edit().apply {
-                if (value == null) remove("hud_x_dp").remove("hud_y_dp")
-                else putInt("hud_x_dp", value.first).putInt("hud_y_dp", value.second)
-            }.apply()
-        }
+    val hudPosDp = observe(Pref<Pair<Int, Int>?>(
+        key = "hud_x_dp",
+        read = {
+            if (prefs.contains("hud_x_dp") && prefs.contains("hud_y_dp")) {
+                prefs.getInt("hud_x_dp", 24) to prefs.getInt("hud_y_dp", 120)
+            } else null
+        },
+        write = { value ->
+            prefs.edit {
+                if (value == null) {
+                    remove("hud_x_dp")
+                    remove("hud_y_dp")
+                } else {
+                    putInt("hud_x_dp", value.first)
+                    putInt("hud_y_dp", value.second)
+                }
+            }
+        },
+    ))
 
-    var ratTileCycle: List<RatLock.Mode>
-        get() {
-            val raw = prefs.getString("rat_tile_cycle", null) ?: return RatLock.DEFAULT_CYCLE
-            val parsed = raw.split(',').mapNotNull { name -> RatLock.Mode.entries.firstOrNull { it.name == name } }
-            return RatLock.normalizeCycle(parsed)
-        }
-        set(value) {
+    val ratTileCycle = observe(Pref(
+        key = "rat_tile_cycle",
+        read = {
+            val raw = prefs.getString("rat_tile_cycle", null)
+            if (raw == null) RatLock.DEFAULT_CYCLE else {
+                val parsed = raw.split(',').mapNotNull { name -> RatLock.Mode.entries.firstOrNull { it.name == name } }
+                RatLock.normalizeCycle(parsed)
+            }
+        },
+        write = { value ->
             val clean = RatLock.normalizeCycle(value)
-            prefs.edit().putString("rat_tile_cycle", clean.joinToString(",") { it.name }).apply()
-        }
+            prefs.edit { putString("rat_tile_cycle", clean.joinToString(",") { it.name }) }
+        },
+    ))
 
-    var backgroundMonitoring: Boolean
-        get() = prefs.getBoolean("bg_monitoring", false)
-        set(value) { prefs.edit().putBoolean("bg_monitoring", value).apply() }
+    val backgroundMonitoring = boolPref("bg_monitoring", false)
 
-    var statusBarMetric: StatusBarMetric
-        get() = StatusBarMetric.fromKey(prefs.getString("status_bar_metric", StatusBarMetric.RAT_RSRP.key))
-        set(value) { prefs.edit().putString("status_bar_metric", value.key).apply() }
+    val statusBarMetric = observe(Pref(
+        key = "status_bar_metric",
+        read = { StatusBarMetric.fromKey(prefs.getString("status_bar_metric", StatusBarMetric.RAT_RSRP.key)) },
+        write = { value -> prefs.edit { putString("status_bar_metric", value.key) } },
+    ))
 
-    var statusBarStyle: StatusBarStyle
-        get() = StatusBarStyle.fromKey(prefs.getString("status_bar_style", StatusBarStyle.CHIP.key))
-        set(value) { prefs.edit().putString("status_bar_style", value.key).apply() }
+    val statusBarStyle = observe(Pref(
+        key = "status_bar_style",
+        read = { StatusBarStyle.fromKey(prefs.getString("status_bar_style", StatusBarStyle.CHIP.key)) },
+        write = { value -> prefs.edit { putString("status_bar_style", value.key) } },
+    ))
 
-    var mapTrackMetric: TrackMetric
-        get() = TrackMetric.fromKey(prefs.getString("map_track_metric", TrackMetric.RSRP.key))
-        set(value) { prefs.edit().putString("map_track_metric", value.key).apply() }
+    val mapTrackMetric = observe(Pref(
+        key = "map_track_metric",
+        read = { TrackMetric.fromKey(prefs.getString("map_track_metric", TrackMetric.RSRP.key)) },
+        write = { value -> prefs.edit { putString("map_track_metric", value.key) } },
+    ))
 
-    var mapShowSites: Boolean
-        get() = prefs.getBoolean("map_show_sites", false)
-        set(value) { prefs.edit().putBoolean("map_show_sites", value).apply() }
+    val mapShowSites = boolPref("map_show_sites", false)
 
-    var mapShowEvents: Boolean
-        get() = prefs.getBoolean("map_show_events", true)
-        set(value) { prefs.edit().putBoolean("map_show_events", value).apply() }
-    var retentionDays: Int
-        get() = RetentionPolicy.normalizeRetentionDays(prefs.getInt("storage_retention_days", RetentionPolicy.DEFAULT_RETENTION_DAYS))
-        set(value) { prefs.edit().putInt("storage_retention_days", RetentionPolicy.normalizeRetentionDays(value)).apply() }
+    val mapShowEvents = boolPref("map_show_events", true)
 
-    var sizeCapMb: Int
-        get() = RetentionPolicy.normalizeSizeCapMb(prefs.getInt("storage_size_cap_mb", RetentionPolicy.DEFAULT_SIZE_CAP_MB))
-        set(value) { prefs.edit().putInt("storage_size_cap_mb", RetentionPolicy.normalizeSizeCapMb(value)).apply() }
+    val retentionDays = intPref(
+        "storage_retention_days",
+        RetentionPolicy.DEFAULT_RETENTION_DAYS,
+    ) { RetentionPolicy.normalizeRetentionDays(it) }
 
-    var alwaysRecord: Boolean
-        get() = prefs.getBoolean("storage_always_record", true)
-        set(value) { prefs.edit().putBoolean("storage_always_record", value).apply() }
+    val sizeCapMb = intPref(
+        "storage_size_cap_mb",
+        RetentionPolicy.DEFAULT_SIZE_CAP_MB,
+    ) { RetentionPolicy.normalizeSizeCapMb(it) }
 
-    var recordingFrame: Boolean
-        get() = prefs.getBoolean("recording_frame", true)
-        set(value) { prefs.edit().putBoolean("recording_frame", value).apply() }
+    val alwaysRecord = boolPref("storage_always_record", true)
+
+    val recordingFrame = boolPref("recording_frame", true)
+
+    /** Chart metrics of the full-screen stack, in display order. */
+    val stackedPanels = observe(Pref(
+        key = KEY_STACKED_PANELS,
+        read = {
+            val raw = prefs.getString(KEY_STACKED_PANELS, null)
+            if (raw == null) DEFAULT_STACKED_PANELS else {
+                raw.split(',').map { it.trim() }.filter { it.isNotEmpty() }.ifEmpty { DEFAULT_STACKED_PANELS }
+            }
+        },
+        write = { value ->
+            prefs.edit { putString(KEY_STACKED_PANELS, value.joinToString(",")) }
+        },
+    ))
+
+    /** Re-reads every setting; the change listener calls this after an external rewrite of the prefs. */
+    internal fun refresh() {
+        observed.forEach { it.refresh() }
+    }
 
     /** Reads the legacy SharedPreferences speed-test JSON array for one-time DB migration. */
     fun readLegacySpeedResultsRaw(): String? = prefs.getString(LEGACY_SPEED_RESULTS_KEY, null)
 
     /** Removes the legacy speed-test JSON array only after verified migration into SQLite. */
     fun clearLegacySpeedResults() {
-        prefs.edit().remove(LEGACY_SPEED_RESULTS_KEY).apply()
+        prefs.edit { remove(LEGACY_SPEED_RESULTS_KEY) }
     }
+
+    private fun <T> observe(pref: Pref<T>): Pref<T> = pref.also { observed += it }
+
+    private fun stringPref(key: String, default: String): Pref<String> = observe(Pref(
+        key = key,
+        read = { prefs.getString(key, default) ?: default },
+        write = { value -> prefs.edit { putString(key, value) } },
+    ))
+
+    private fun boolPref(key: String, default: Boolean): Pref<Boolean> = observe(Pref(
+        key = key,
+        read = { prefs.getBoolean(key, default) },
+        write = { value -> prefs.edit { putBoolean(key, value) } },
+    ))
+
+    private fun intPref(key: String, default: Int, normalize: (Int) -> Int = { it }): Pref<Int> = observe(Pref(
+        key = key,
+        read = { normalize(prefs.getInt(key, default)) },
+        write = { value -> prefs.edit { putInt(key, normalize(value)) } },
+    ))
+
+    private fun longPref(key: String, default: Long, normalize: (Long) -> Long = { it }): Pref<Long> = observe(Pref(
+        key = key,
+        read = { normalize(prefs.getLong(key, default)) },
+        write = { value -> prefs.edit { putLong(key, normalize(value)) } },
+    ))
 
     companion object {
         const val LEGACY_SPEED_RESULTS_KEY = "speed_results"
+        private const val PREFS_FILE = "settings"
+        private const val LEGACY_PANEL_PREFS = "inspector"
+        private const val KEY_STACKED_PANELS = "stack_panels"
+        private val DEFAULT_STACKED_PANELS = listOf("RSRP", "SINR", "SPEED", "RTT")
     }
 }

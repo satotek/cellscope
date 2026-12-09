@@ -34,9 +34,12 @@ import dev.satotek.cellscope.ui.theme.Appearance
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.drop
-import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
@@ -72,8 +75,7 @@ class MainViewModel(private val dependencies: AppDependencies) : ViewModel() {
     // ---- update check --------------------------------------------------------------------------
     private val updates = dependencies.updates
     val update: StateFlow<dev.satotek.cellscope.data.update.UpdateState> = updates.state
-    private val _updateAuto = MutableStateFlow(settings.updateAuto)
-    val updateAuto: StateFlow<Boolean> = _updateAuto
+    val updateAuto: StateFlow<Boolean> = settings.updateAuto.flow
     fun checkForUpdates() = viewModelScope.launch { updates.check() }
 
     private val installer = dependencies.updateInstaller
@@ -92,18 +94,14 @@ class MainViewModel(private val dependencies: AppDependencies) : ViewModel() {
     fun dismissInstall() = installer.dismiss()
     fun installConfirmationShown() = installer.confirmationShown()
     fun setUpdateAuto(on: Boolean) {
-        _updateAuto.value = on; settings.updateAuto = on
-        if (on && updates.isDue()) checkForUpdates()
+        settings.updateAuto.value = on
     }
 
-    private val _pollIntervalMs = MutableStateFlow(settings.pollIntervalMs)
-    val pollIntervalMs: StateFlow<Long> = _pollIntervalMs
+    val pollIntervalMs: StateFlow<Long> = settings.pollIntervalMs.flow
     val recording get() = _recordingFlow.value
 
-    private val _pingHost = MutableStateFlow(settings.pingHost)
-    val pingHost: StateFlow<String> = _pingHost
-    private val _pingEnabled = MutableStateFlow(settings.pingEnabled)
-    val pingEnabled: StateFlow<Boolean> = _pingEnabled
+    val pingHost: StateFlow<String> = settings.pingHost.flow
+    val pingEnabled: StateFlow<Boolean> = settings.pingEnabled.flow
 
     // ---- priv-app self-install ------------------------------------------------------------
     private val _privApp = MutableStateFlow<PrivAppInstaller.State?>(null)
@@ -128,17 +126,14 @@ class MainViewModel(private val dependencies: AppDependencies) : ViewModel() {
     val ratLockRaw: StateFlow<Long?> = _ratLockRaw
     private val _ratLockError = MutableStateFlow<String?>(null)
     val ratLockError: StateFlow<String?> = _ratLockError
-    private val _ratTileCycle = MutableStateFlow(settings.ratTileCycle)
-    val ratTileCycle: StateFlow<List<RatLock.Mode>> = _ratTileCycle
+    val ratTileCycle: StateFlow<List<RatLock.Mode>> = settings.ratTileCycle.flow
 
     fun setRatTileCycle(modes: List<RatLock.Mode>) {
-        val clean = RatLock.normalizeCycle(modes)
-        _ratTileCycle.value = clean
-        settings.ratTileCycle = clean
+        settings.ratTileCycle.value = RatLock.normalizeCycle(modes)
     }
 
     fun toggleRatTileMode(mode: RatLock.Mode) {
-        val cur = _ratTileCycle.value
+        val cur = settings.ratTileCycle.value
         val next = if (mode in cur) {
             if (cur.size <= 2) return
             cur - mode
@@ -198,18 +193,17 @@ class MainViewModel(private val dependencies: AppDependencies) : ViewModel() {
         refreshConnectivity(); _reconnecting.value = false
     }
 
-    fun setPingHost(h: String) { _pingHost.value = h.trim(); settings.pingHost = h.trim() }
-    fun setPingEnabled(on: Boolean) { _pingEnabled.value = on; settings.pingEnabled = on; engine.onPingEnabledChanged(on) }
+    fun setPingHost(h: String) { settings.pingHost.value = h.trim() }
+    fun setPingEnabled(on: Boolean) { settings.pingEnabled.value = on }
 
-    private val _speedServer = MutableStateFlow(settings.speedServer)
-    val speedServer: StateFlow<String> = _speedServer
-    fun setSpeedServer(s: String) { _speedServer.value = s.trim(); settings.speedServer = s.trim() }
+    val speedServer: StateFlow<String> = settings.speedServer.flow
+    fun setSpeedServer(s: String) { settings.speedServer.value = s.trim() }
 
     private val speed = SpeedTestController(
         scope = viewModelScope,
         store = dependencies.speedStore,
         snapshot = { state.value },
-        server = { _speedServer.value },
+        server = { settings.speedServer.value },
         elapsedRealtimeNanos = android.os.SystemClock::elapsedRealtimeNanos,
         onStoreChanged = { refreshStorageUsage() },
         measure = dependencies.device::measureSpeed,
@@ -222,120 +216,73 @@ class MainViewModel(private val dependencies: AppDependencies) : ViewModel() {
     suspend fun writeSpeedCsv(dir: File): File = withContext(Dispatchers.IO) { speed.writeSpeedCsv(dir) }
 
     /** Read by every CellScopeTheme host (activity, overlay). */
-    private val _appearance = MutableStateFlow(Appearance(settings.themeMode, settings.pureBlack, settings.accentSeed, settings.signalThresholds))
-    val appearance: StateFlow<Appearance> = _appearance
-    fun setThemeMode(mode: String) { _appearance.update { it.copy(mode = mode) }; settings.themeMode = mode; dependencies.applyThemeMode(mode) }
-    fun setPureBlack(on: Boolean) { _appearance.update { it.copy(pureBlack = on) }; settings.pureBlack = on }
-    fun setAccentSeed(argb: Int) { _appearance.update { it.copy(seed = argb) }; settings.accentSeed = argb }
-    fun setSignalThresholds(thresholds: SignalThresholds) { _appearance.update { it.copy(thresholds = thresholds) }; settings.signalThresholds = thresholds }
+    val appearance: StateFlow<Appearance> = combine(
+        settings.themeMode.flow,
+        settings.pureBlack.flow,
+        settings.accentSeed.flow,
+        settings.signalThresholds.flow,
+    ) { mode, pureBlack, seed, thresholds -> Appearance(mode, pureBlack, seed, thresholds) }
+        .stateIn(
+            viewModelScope,
+            SharingStarted.Eagerly,
+            Appearance(settings.themeMode.value, settings.pureBlack.value, settings.accentSeed.value, settings.signalThresholds.value),
+        )
+
+    fun setThemeMode(mode: String) { settings.themeMode.value = mode }
+    fun setPureBlack(on: Boolean) { settings.pureBlack.value = on }
+    fun setAccentSeed(argb: Int) { settings.accentSeed.value = argb }
+    fun setSignalThresholds(thresholds: SignalThresholds) { settings.signalThresholds.value = thresholds }
 
     /** Home gesture enters PiP. Default on; the header icon still works when this is off. */
-    private val _pipAuto = MutableStateFlow(settings.pipAuto)
-    val pipAuto: StateFlow<Boolean> = _pipAuto
-    fun setPipAuto(on: Boolean) { _pipAuto.value = on; settings.pipAuto = on }
+    val pipAuto: StateFlow<Boolean> = settings.pipAuto.flow
+    fun setPipAuto(on: Boolean) { settings.pipAuto.value = on }
 
-    private val _keepScreenOn = MutableStateFlow(settings.keepScreenOn)
-    val keepScreenOn: StateFlow<Boolean> = _keepScreenOn
-    fun setKeepScreenOn(on: Boolean) { _keepScreenOn.value = on; settings.keepScreenOn = on }
+    val keepScreenOn: StateFlow<Boolean> = settings.keepScreenOn.flow
+    fun setKeepScreenOn(on: Boolean) { settings.keepScreenOn.value = on }
 
-    private val _overlayEnabled = MutableStateFlow(settings.overlayEnabled)
-    val overlayEnabled: StateFlow<Boolean> = _overlayEnabled
-    fun setOverlayEnabled(on: Boolean) {
-        _overlayEnabled.value = on
-        settings.overlayEnabled = on
-        reconcileForegroundService()
-    }
+    val overlayEnabled: StateFlow<Boolean> = settings.overlayEnabled.flow
+    fun setOverlayEnabled(on: Boolean) { settings.overlayEnabled.value = on }
     /** After returning from permission settings or opening the app: sync the overlay pref and FGS. */
     fun reconcileOverlay() {
-        val want = settings.overlayEnabled
+        val want = settings.overlayEnabled.value
         val can = dependencies.device.canDrawOverlays()
-        if (want && can) {
-            _overlayEnabled.value = true
-        } else if (want && !can) {
-            _overlayEnabled.value = false
-            settings.overlayEnabled = false
-        }
+        if (want && !can) settings.overlayEnabled.value = false
         reconcileForegroundService()
     }
 
-    private val _backgroundMonitoring = MutableStateFlow(settings.backgroundMonitoring)
-    val backgroundMonitoring: StateFlow<Boolean> = _backgroundMonitoring
-    fun setBackgroundMonitoring(on: Boolean) {
-        _backgroundMonitoring.value = on
-        settings.backgroundMonitoring = on
-        reconcileForegroundService()
-    }
+    val backgroundMonitoring: StateFlow<Boolean> = settings.backgroundMonitoring.flow
+    fun setBackgroundMonitoring(on: Boolean) { settings.backgroundMonitoring.value = on }
 
-    private val _statusBarMetric = MutableStateFlow(settings.statusBarMetric)
-    val statusBarMetric: StateFlow<StatusBarMetric> = _statusBarMetric
-    fun setStatusBarMetric(metric: StatusBarMetric) {
-        _statusBarMetric.value = metric
-        settings.statusBarMetric = metric
-    }
+    val statusBarMetric: StateFlow<StatusBarMetric> = settings.statusBarMetric.flow
+    fun setStatusBarMetric(metric: StatusBarMetric) { settings.statusBarMetric.value = metric }
 
-    private val _statusBarStyle = MutableStateFlow(settings.statusBarStyle)
-    val statusBarStyle: StateFlow<StatusBarStyle> = _statusBarStyle
-    fun setStatusBarStyle(style: StatusBarStyle) {
-        _statusBarStyle.value = style
-        settings.statusBarStyle = style
-    }
+    val statusBarStyle: StateFlow<StatusBarStyle> = settings.statusBarStyle.flow
+    fun setStatusBarStyle(style: StatusBarStyle) { settings.statusBarStyle.value = style }
 
-    private val _mapTrackMetric = MutableStateFlow(settings.mapTrackMetric)
-    val mapTrackMetric: StateFlow<TrackMetric> = _mapTrackMetric
-    fun setMapTrackMetric(metric: TrackMetric) {
-        _mapTrackMetric.value = metric
-        settings.mapTrackMetric = metric
-    }
+    val mapTrackMetric: StateFlow<TrackMetric> = settings.mapTrackMetric.flow
+    fun setMapTrackMetric(metric: TrackMetric) { settings.mapTrackMetric.value = metric }
 
-    private val _mapShowSites = MutableStateFlow(settings.mapShowSites)
-    val mapShowSites: StateFlow<Boolean> = _mapShowSites
-    fun setMapShowSites(on: Boolean) {
-        _mapShowSites.value = on
-        settings.mapShowSites = on
-    }
+    val mapShowSites: StateFlow<Boolean> = settings.mapShowSites.flow
+    fun setMapShowSites(on: Boolean) { settings.mapShowSites.value = on }
 
-    private val _mapShowEvents = MutableStateFlow(settings.mapShowEvents)
-    val mapShowEvents: StateFlow<Boolean> = _mapShowEvents
-    fun setMapShowEvents(on: Boolean) {
-        _mapShowEvents.value = on
-        settings.mapShowEvents = on
-    }
-    private val _retentionDays = MutableStateFlow(settings.retentionDays)
-    val retentionDays: StateFlow<Int> = _retentionDays
-    fun setRetentionDays(days: Int) {
-        val normalized = RetentionPolicy.normalizeRetentionDays(days)
-        _retentionDays.value = normalized
-        settings.retentionDays = normalized
-        applyRetentionPolicy()
-    }
+    val mapShowEvents: StateFlow<Boolean> = settings.mapShowEvents.flow
+    fun setMapShowEvents(on: Boolean) { settings.mapShowEvents.value = on }
 
-    private val _sizeCapMb = MutableStateFlow(settings.sizeCapMb)
-    val sizeCapMb: StateFlow<Int> = _sizeCapMb
-    fun setSizeCapMb(mb: Int) {
-        val normalized = RetentionPolicy.normalizeSizeCapMb(mb)
-        _sizeCapMb.value = normalized
-        settings.sizeCapMb = normalized
-        applyRetentionPolicy()
-    }
+    val retentionDays: StateFlow<Int> = settings.retentionDays.flow
+    fun setRetentionDays(days: Int) { settings.retentionDays.value = days }
 
-    private val _alwaysRecord = MutableStateFlow(settings.alwaysRecord)
-    val alwaysRecord: StateFlow<Boolean> = _alwaysRecord
-    fun setAlwaysRecord(on: Boolean) {
-        _alwaysRecord.value = on
-        settings.alwaysRecord = on
-        storage.setAlwaysRecord(on)
-    }
+    val sizeCapMb: StateFlow<Int> = settings.sizeCapMb.flow
+    fun setSizeCapMb(mb: Int) { settings.sizeCapMb.value = mb }
 
-    private val _recordingFrame = MutableStateFlow(settings.recordingFrame)
-    val recordingFrame: StateFlow<Boolean> = _recordingFrame
-    fun setRecordingFrame(on: Boolean) {
-        _recordingFrame.value = on
-        settings.recordingFrame = on
-    }
+    val alwaysRecord: StateFlow<Boolean> = settings.alwaysRecord.flow
+    fun setAlwaysRecord(on: Boolean) { settings.alwaysRecord.value = on }
+
+    val recordingFrame: StateFlow<Boolean> = settings.recordingFrame.flow
+    fun setRecordingFrame(on: Boolean) { settings.recordingFrame.value = on }
 
     private fun applyRetentionPolicy() {
-        val retentionMs = RetentionPolicy.retentionMsForDays(_retentionDays.value)
-        val capBytes = RetentionPolicy.sizeCapBytesForMb(_sizeCapMb.value)
+        val retentionMs = RetentionPolicy.retentionMsForDays(settings.retentionDays.value)
+        val capBytes = RetentionPolicy.sizeCapBytesForMb(settings.sizeCapMb.value)
         viewModelScope.launch { storage.updateRetentionPolicy(retentionMs, capBytes) }
     }
 
@@ -347,8 +294,8 @@ class MainViewModel(private val dependencies: AppDependencies) : ViewModel() {
      * Activity.onResume() so Android 14+ while-in-use restrictions for location FGS are met.
      */
     fun reconcileForegroundService() {
-        val overlayActive = _overlayEnabled.value && dependencies.device.canDrawOverlays()
-        val monitoringActive = (_recordingFlow.value || _backgroundMonitoring.value) && engine.hasPermissions()
+        val overlayActive = settings.overlayEnabled.value && dependencies.device.canDrawOverlays()
+        val monitoringActive = (_recordingFlow.value || settings.backgroundMonitoring.value) && engine.hasPermissions()
         dependencies.device.syncMonitorService(overlayActive || monitoringActive)
     }
 
@@ -360,37 +307,27 @@ class MainViewModel(private val dependencies: AppDependencies) : ViewModel() {
     val hudPage: StateFlow<HudPage> = _hudPage
     fun cycleHud() { _hudPage.value = _hudPage.value.next() }
 
-    private val _hudSize = MutableStateFlow(settings.hudSize)
-    val hudSize: StateFlow<HudSize> = _hudSize
-    fun setHudSize(size: HudSize) { _hudSize.value = size; settings.hudSize = size }
+    val hudSize: StateFlow<HudSize> = settings.hudSize.flow
+    fun setHudSize(size: HudSize) { settings.hudSize.value = size }
 
-    private val _hudOpacity = MutableStateFlow(settings.hudOpacity)
-    val hudOpacity: StateFlow<Int> = _hudOpacity
-    fun setHudOpacity(percent: Int) {
-        val clamped = percent.coerceIn(60, 100)
-        _hudOpacity.value = clamped; settings.hudOpacity = clamped
-    }
+    val hudOpacity: StateFlow<Int> = settings.hudOpacity.flow
+    fun setHudOpacity(percent: Int) { settings.hudOpacity.value = percent }
 
-    private val _hudPosDp = MutableStateFlow(settings.hudPosDp)
-    val hudPosDp: StateFlow<Pair<Int, Int>?> = _hudPosDp
-    fun setHudPosDp(pos: Pair<Int, Int>?) { _hudPosDp.value = pos; settings.hudPosDp = pos }
+    val hudPosDp: StateFlow<Pair<Int, Int>?> = settings.hudPosDp.flow
+    fun setHudPosDp(pos: Pair<Int, Int>?) { settings.hudPosDp.value = pos }
 
     // ---- snapshot card ----------------------------------------------------------------------
-    private val _snapshotIncludeLocation = MutableStateFlow(settings.snapshotIncludeLocation)
-    val snapshotIncludeLocation: StateFlow<Boolean> = _snapshotIncludeLocation
-    fun setSnapshotIncludeLocation(on: Boolean) { _snapshotIncludeLocation.value = on; settings.snapshotIncludeLocation = on }
+    val snapshotIncludeLocation: StateFlow<Boolean> = settings.snapshotIncludeLocation.flow
+    fun setSnapshotIncludeLocation(on: Boolean) { settings.snapshotIncludeLocation.value = on }
 
-    private val _snapshotSaveGallery = MutableStateFlow(settings.snapshotSaveGallery)
-    val snapshotSaveGallery: StateFlow<Boolean> = _snapshotSaveGallery
-    fun setSnapshotSaveGallery(on: Boolean) { _snapshotSaveGallery.value = on; settings.snapshotSaveGallery = on }
+    val snapshotSaveGallery: StateFlow<Boolean> = settings.snapshotSaveGallery.flow
+    fun setSnapshotSaveGallery(on: Boolean) { settings.snapshotSaveGallery.value = on }
 
-    private val _snapshotIncludeDetails = MutableStateFlow(settings.snapshotIncludeDetails)
-    val snapshotIncludeDetails: StateFlow<Boolean> = _snapshotIncludeDetails
-    fun setSnapshotIncludeDetails(on: Boolean) { _snapshotIncludeDetails.value = on; settings.snapshotIncludeDetails = on }
+    val snapshotIncludeDetails: StateFlow<Boolean> = settings.snapshotIncludeDetails.flow
+    fun setSnapshotIncludeDetails(on: Boolean) { settings.snapshotIncludeDetails.value = on }
 
-    private val _snapshotIncludeDevice = MutableStateFlow(settings.snapshotIncludeDevice)
-    val snapshotIncludeDevice: StateFlow<Boolean> = _snapshotIncludeDevice
-    fun setSnapshotIncludeDevice(on: Boolean) { _snapshotIncludeDevice.value = on; settings.snapshotIncludeDevice = on }
+    val snapshotIncludeDevice: StateFlow<Boolean> = settings.snapshotIncludeDevice.flow
+    fun setSnapshotIncludeDevice(on: Boolean) { settings.snapshotIncludeDevice.value = on }
 
     private val _snapshotState = MutableStateFlow<SnapshotState>(SnapshotState.Idle)
     val snapshotState: StateFlow<SnapshotState> = _snapshotState
@@ -401,8 +338,8 @@ class MainViewModel(private val dependencies: AppDependencies) : ViewModel() {
         if (_snapshotState.value is SnapshotState.Capturing) return
         viewModelScope.launch {
             _snapshotState.value = SnapshotState.Capturing
-            val includeLocation = _snapshotIncludeLocation.value
-            val saveToGallery = _snapshotSaveGallery.value
+            val includeLocation = settings.snapshotIncludeLocation.value
+            val saveToGallery = settings.snapshotSaveGallery.value
             val snap = state.value.let {
                 if (includeLocation) it else it.copy(
                     location = null,
@@ -422,7 +359,7 @@ class MainViewModel(private val dependencies: AppDependencies) : ViewModel() {
             } else null
             _snapshotRender.value = SnapshotRenderRequest(
                 snap, map, takenAt, includeLocation, saveToGallery,
-                includeDetails = _snapshotIncludeDetails.value, includeDevice = _snapshotIncludeDevice.value,
+                includeDetails = settings.snapshotIncludeDetails.value, includeDevice = settings.snapshotIncludeDevice.value,
             )
         }
     }
@@ -473,52 +410,12 @@ class MainViewModel(private val dependencies: AppDependencies) : ViewModel() {
     }
 
     /** gNB identifier length used to split NCI into gNB / cell (operator-specific, 22..32). */
-    private val _gnbBits = MutableStateFlow(settings.gnbBits)
-    val gnbBits: StateFlow<Int> = _gnbBits
-    fun setGnbBits(bits: Int) {
-        val b = bits.coerceIn(22, 32)
-        _gnbBits.value = b; settings.gnbBits = b
-        engine.refreshTelephony()
-    }
+    val gnbBits: StateFlow<Int> = settings.gnbBits.flow
+    fun setGnbBits(bits: Int) { settings.gnbBits.value = bits }
 
-    /**
-     * A restored backup rewrites the prefs file underneath the StateFlows, which were seeded
-     * once in the constructor. Push every value back through the normal setters so their side
-     * effects run too (polling cadence, ping job, NCI split, overlay service).
-     */
+    /** A restore rewrites the prefs file; SettingsStore's listener refreshes its flows, so only non-settings state is reloaded here. */
     fun reloadPrefs() {
-        setPollInterval(settings.pollIntervalMs)
-        setPingHost(settings.pingHost)
-        setPingEnabled(settings.pingEnabled)
-        setSpeedServer(settings.speedServer)
-        setThemeMode(settings.themeMode)
-        setPureBlack(settings.pureBlack)
-        setAccentSeed(settings.accentSeed)
-        setSignalThresholds(settings.signalThresholds)
-        setPipAuto(settings.pipAuto)
-        setKeepScreenOn(settings.keepScreenOn)
-        setGpsEnabled(settings.gpsEnabled)
-        setSnapshotIncludeLocation(settings.snapshotIncludeLocation)
-        setSnapshotSaveGallery(settings.snapshotSaveGallery)
-        setSnapshotIncludeDetails(settings.snapshotIncludeDetails)
-        setSnapshotIncludeDevice(settings.snapshotIncludeDevice)
-        setHudSize(settings.hudSize)
-        setHudOpacity(settings.hudOpacity)
-        setHudPosDp(settings.hudPosDp)
-        setRatTileCycle(settings.ratTileCycle)
-        setBackgroundMonitoring(settings.backgroundMonitoring)
-        setStatusBarMetric(settings.statusBarMetric)
-        setStatusBarStyle(settings.statusBarStyle)
-        setMapTrackMetric(settings.mapTrackMetric)
-        setMapShowSites(settings.mapShowSites)
-        setMapShowEvents(settings.mapShowEvents)
-        setRetentionDays(settings.retentionDays)
-        setSizeCapMb(settings.sizeCapMb)
-        setAlwaysRecord(settings.alwaysRecord)
-        setRecordingFrame(settings.recordingFrame)
-        setGnbBits(settings.gnbBits)
-        setUpdateAuto(settings.updateAuto)
-        if (state.value.root.available == true) engine.applyRootEnabled(settings.rootEnabled != false)
+        settings.refresh()
         viewModelScope.launch {
             speed.reloadAsync()
             visitedStore.reload()
@@ -537,7 +434,56 @@ class MainViewModel(private val dependencies: AppDependencies) : ViewModel() {
             storage.refreshStorageUsage()
         }
         viewModelScope.launch { engine.selectedSub.drop(1).collect { refreshRatLock() } }
-        if (_updateAuto.value && updates.isDue()) checkForUpdates()
+        observeSettings()
+        if (settings.updateAuto.value && updates.isDue()) checkForUpdates()
+    }
+
+    /**
+     * Side effects that used to live in the setters now follow the stored value, so a restored
+     * backup runs them too. Dropping the initial emission keeps startup from repeating what the
+     * engines and AppDependencies already read when they were constructed.
+     */
+    private fun observeSettings() {
+        viewModelScope.launch {
+            settings.pollIntervalMs.flow.drop(1).distinctUntilChanged().collect { engine.onPollIntervalChanged() }
+        }
+        viewModelScope.launch {
+            settings.pingEnabled.flow.drop(1).distinctUntilChanged().collect { engine.onPingEnabledChanged(it) }
+        }
+        viewModelScope.launch {
+            settings.gpsEnabled.flow.drop(1).distinctUntilChanged().collect { engine.onGpsEnabledChanged(it) }
+        }
+        viewModelScope.launch {
+            settings.themeMode.flow.drop(1).distinctUntilChanged().collect { dependencies.applyThemeMode(it) }
+        }
+        viewModelScope.launch {
+            settings.alwaysRecord.flow.drop(1).distinctUntilChanged().collect { storage.setAlwaysRecord(it) }
+        }
+        viewModelScope.launch {
+            combine(settings.retentionDays.flow, settings.sizeCapMb.flow) { days, mb -> days to mb }
+                .drop(1)
+                .distinctUntilChanged()
+                .collect { applyRetentionPolicy() }
+        }
+        viewModelScope.launch {
+            settings.overlayEnabled.flow.drop(1).distinctUntilChanged().collect { reconcileForegroundService() }
+        }
+        viewModelScope.launch {
+            settings.backgroundMonitoring.flow.drop(1).distinctUntilChanged().collect { reconcileForegroundService() }
+        }
+        viewModelScope.launch {
+            settings.gnbBits.flow.drop(1).distinctUntilChanged().collect { engine.refreshTelephony() }
+        }
+        viewModelScope.launch {
+            settings.updateAuto.flow.drop(1).distinctUntilChanged().collect { on ->
+                if (on && updates.isDue()) checkForUpdates()
+            }
+        }
+        viewModelScope.launch {
+            settings.rootEnabled.flow.drop(1).distinctUntilChanged().collect { enabled ->
+                if (state.value.root.available == true) engine.applyRootEnabled(enabled != false)
+            }
+        }
     }
 
     /** Not persisted. Ignored when [subId] is not in the active list. */
@@ -556,10 +502,7 @@ class MainViewModel(private val dependencies: AppDependencies) : ViewModel() {
     }
 
     fun setPollInterval(ms: Long) {
-        val clamped = ms.coerceIn(500L, 10_000L)
-        _pollIntervalMs.value = clamped
-        settings.pollIntervalMs = clamped
-        engine.onPollIntervalChanged()
+        settings.pollIntervalMs.value = ms
     }
 
     fun flushStorage() = engine.flushStorage()
@@ -570,17 +513,14 @@ class MainViewModel(private val dependencies: AppDependencies) : ViewModel() {
 
     fun probeRoot() = engine.probeRoot(onRootAvailable = { refreshPrivApp() })
 
-    fun setRootEnabled(on: Boolean) = engine.setRootEnabled(on)
+    fun setRootEnabled(on: Boolean) {
+        settings.rootEnabled.value = on
+    }
 
     // ---- recording / location ----------------------------------------------------------------
 
-    private val _gpsEnabled = MutableStateFlow(settings.gpsEnabled)
-    val gpsEnabled: StateFlow<Boolean> = _gpsEnabled
-    fun setGpsEnabled(on: Boolean) {
-        _gpsEnabled.value = on
-        settings.gpsEnabled = on
-        engine.onGpsEnabledChanged(on)
-    }
+    val gpsEnabled: StateFlow<Boolean> = settings.gpsEnabled.flow
+    fun setGpsEnabled(on: Boolean) { settings.gpsEnabled.value = on }
 
     private val _recordingFlow = MutableStateFlow(false)
     val recordingFlow: StateFlow<Boolean> = _recordingFlow
@@ -655,7 +595,7 @@ class MainViewModel(private val dependencies: AppDependencies) : ViewModel() {
     suspend fun previewFrom(startAt: Long): RangePreview {
         val now = System.currentTimeMillis()
         val sub = selectedSub.value
-        val samples = if (_alwaysRecord.value) {
+        val samples = if (settings.alwaysRecord.value) {
             storage.loadRangeSamples(startAt, now, sub)
         } else {
             history.samples(sub).filter { it.t >= startAt }
@@ -747,9 +687,8 @@ class MainViewModel(private val dependencies: AppDependencies) : ViewModel() {
             _recordingFlow.value = false
             _recordingStartedAtMs.value = null
         }
-        if (_overlayEnabled.value) {
-            _overlayEnabled.value = false
-            settings.overlayEnabled = false
+        if (settings.overlayEnabled.value) {
+            settings.overlayEnabled.value = false
         }
         engine.shutdown()
         dependencies.device.syncMonitorService(false)

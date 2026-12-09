@@ -40,9 +40,9 @@ class AppDependencies(context: Context) {
     val speedStore = DbSpeedResultStore(database)
     val storage = MeasurementRepository(
         db = database,
-        retentionMs = RetentionPolicy.retentionMsForDays(settings.retentionDays),
-        maxSizeBytes = RetentionPolicy.sizeCapBytesForMb(settings.sizeCapMb),
-        alwaysRecord = settings.alwaysRecord,
+        retentionMs = RetentionPolicy.retentionMsForDays(settings.retentionDays.value),
+        maxSizeBytes = RetentionPolicy.sizeCapBytesForMb(settings.sizeCapMb.value),
+        alwaysRecord = settings.alwaysRecord.value,
         snapshotImagesBytes = { SnapshotWriter.imagesSizeBytes(app) },
     )
     val migrator = LegacyLogMigrator(
@@ -59,7 +59,7 @@ class AppDependencies(context: Context) {
         stateStore = PrefsMigrationStateStore(app, StructuredDataMigrator.STATE_PREFS_NAME),
     )
     val history = HistoryStore()
-    val cellMapper = CellMapper { settings.gnbBits }
+    val cellMapper = CellMapper { settings.gnbBits.value }
     val visits = VisitedCellsStore(database)
     fun telephony(subId: Int) = TelephonyRepository(app, subId, cellMapper)
 
@@ -78,17 +78,17 @@ class AppDependencies(context: Context) {
             history = history,
             defaultDataSubId = device::defaultDataSubId,
             defaultDataSlot = device::defaultDataSlot,
-            pollIntervalMs = { settings.pollIntervalMs },
-            pingHost = { settings.pingHost },
-            pingEnabled = { settings.pingEnabled },
-            gpsEnabled = { settings.gpsEnabled },
-            rootEnabled = { settings.rootEnabled },
-            setRootEnabledPref = { settings.rootEnabled = it },
+            pollIntervalMs = { settings.pollIntervalMs.value },
+            pingHost = { settings.pingHost.value },
+            pingEnabled = { settings.pingEnabled.value },
+            gpsEnabled = { settings.gpsEnabled.value },
+            rootEnabled = { settings.rootEnabled.value },
+            setRootEnabledPref = { settings.rootEnabled.value = it },
             visits = visits,
         )
     }
 
-    init { applyThemeMode(settings.themeMode) }
+    init { applyThemeMode(settings.themeMode.value) }
 
     /**
      * Tells the system which night mode this app wants. Compose alone cannot reach the splash screen
