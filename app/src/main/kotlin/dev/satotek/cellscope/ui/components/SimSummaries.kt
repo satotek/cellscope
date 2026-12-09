@@ -1,6 +1,5 @@
 package dev.satotek.cellscope.ui.components
 
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -14,6 +13,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -38,16 +38,26 @@ import dev.satotek.cellscope.ui.theme.Palette
  */
 @Composable
 fun SimSummaries(s: Snapshot, onSelect: (Int) -> Unit) {
-    Row(Modifier.fillMaxWidth().selectableGroup(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        s.sims.forEach { sim ->
+    // A connected group, like an M3 Expressive button group: tight inner corners join the SIMs
+    // into one control, and the selected one is filled rather than outlined.
+    Row(Modifier.fillMaxWidth().selectableGroup(), horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+        s.sims.forEachIndexed { i, sim ->
+            val outer = 20.dp
+            val inner = 6.dp
+            val first = i == 0
+            val last = i == s.sims.lastIndex
             val summary = s.simSummaries[sim.subId]
             val selected = s.sim?.subId == sim.subId
             val rsrp = summary?.rsrp
             Surface(
                 modifier = Modifier.weight(1f).selectable(selected, role = Role.Tab, onClick = { onSelect(sim.subId) }),
-                shape = MaterialTheme.shapes.medium,
-                color = if (selected) Palette.surfaceHi else Palette.surface,
-                border = if (selected) BorderStroke(2.dp, Palette.accent) else BorderStroke(1.dp, Palette.outline),
+                shape = RoundedCornerShape(
+                    topStart = if (first) outer else inner,
+                    bottomStart = if (first) outer else inner,
+                    topEnd = if (last) outer else inner,
+                    bottomEnd = if (last) outer else inner,
+                ),
+                color = if (selected) MaterialTheme.colorScheme.primaryContainer else Palette.surface,
             ) {
                 Column(Modifier.padding(horizontal = 12.dp, vertical = 8.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {

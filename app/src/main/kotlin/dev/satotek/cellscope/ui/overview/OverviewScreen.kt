@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -17,6 +18,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.FiberManualRecord
 import androidx.compose.material.icons.filled.MoreVert
@@ -50,6 +52,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import dev.satotek.cellscope.R
@@ -109,6 +112,7 @@ fun OverviewScreen(
         if (s.sims.size >= 2) item(key = "sim_summaries") { Box(Modifier.animateItem()) { SimSummaries(s, onSelectSub) } }
         item(key = "serving") { ServingHero(serving, s, history) }
         item(key = "network") { Box(Modifier.animateItem()) { NetworkChips(s) } }
+        if (history.events.isNotEmpty()) item(key = "ticker") { Box(Modifier.animateItem()) { EventTicker(history) } }
         val cc = s.root.physicalChannels
         // With nothing to list, the "CA" field under network details already says enough.
         // CA comes and goes with load and coverage; animating it keeps the cards below from jumping.
@@ -257,6 +261,8 @@ fun CarrierAggregationCard(cc: List<CarrierComponent>, priv: PrivilegeLevel) {
     val total = cc.sumOf { it.dlKhz ?: 0 }
     val (nLte, nNr) = ccSplit(cc)
     Panel(title = "${stringResource(R.string.ca_title)} · ${ccLong(nLte, nNr)} · ${fmtBw(total)}", accent = Palette.lte) {
+        CarrierStrip(cc)
+        Spacer(Modifier.height(10.dp))
         // Two lines per carrier: identity on the first, numbers underneath. On one line a long NR
         // ARFCN pushed the details into the band label.
         cc.sortedByDescending { it.isPrimary }.forEachIndexed { i, c ->
@@ -266,10 +272,22 @@ fun CarrierAggregationCard(cc: List<CarrierComponent>, priv: PrivilegeLevel) {
                     Spacer(Modifier.width(8.dp))
                     RatChip(c.rat, c.rat.name, filled = false)
                     Spacer(Modifier.width(8.dp))
-                    Text(c.bandLabel, fontFamily = Numeric, fontWeight = FontWeight.Bold, style = MaterialTheme.typography.bodyLarge, color = Palette.rat(c.rat))
-                    Spacer(Modifier.weight(1f))
+                    // The band gives way first on a narrow screen; the bandwidth is the figure people compare.
                     Text(
-                        "${fmtBw(c.dlKhz)}↓${c.ulKhz?.let { "  " + fmtBw(it) + "↑" } ?: ""}",
+                        c.bandLabel,
+                        fontFamily = Numeric,
+                        fontWeight = FontWeight.Bold,
+                        style = MaterialTheme.typography.bodyLarge,
+                        color = Palette.rat(c.rat),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f),
+                    )
+                    Text(
+                        // "100↓ 100↑ MHz" rather than repeating the unit, so n77 keeps room at 320dp.
+                        listOfNotNull(c.dlKhz?.let { "${fmtBw(it).removeSuffix(" MHz")}↓" }, c.ulKhz?.let { "${fmtBw(it).removeSuffix(" MHz")}↑" })
+                            .joinToString(" ", postfix = " MHz"),
+                        modifier = Modifier.padding(start = 8.dp),
                         fontFamily = Numeric,
                         style = MaterialTheme.typography.bodyMedium,
                         color = Palette.text,
@@ -289,6 +307,29 @@ fun CarrierAggregationCard(cc: List<CarrierComponent>, priv: PrivilegeLevel) {
     }
 }
 
+/**
+ * The carriers side by side in frequency order, each as wide as its bandwidth, so the aggregate
+ * reads at a glance. Spacing is by order, not to scale: LTE and NR sit gigahertz apart and a true
+ * axis would shrink every carrier to a sliver.
+ */
+@Composable
+private fun CarrierStrip(cc: List<CarrierComponent>) {
+    val carriers = cc.filter { (it.dlKhz ?: 0) > 0 }.sortedBy { it.dlFreqKhz ?: Int.MAX_VALUE }
+    if (carriers.isEmpty()) return
+    Row(Modifier.fillMaxWidth().height(28.dp), horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+        carriers.forEach { c ->
+            val color = Palette.rat(c.rat)
+            Box(
+                Modifier.weight(c.dlKhz!!.toFloat()).fillMaxHeight().clip(RoundedCornerShape(50))
+                    .background(color.copy(alpha = if (c.isPrimary) 0.55f else 0.22f)),
+                contentAlignment = Alignment.Center,
+            ) {
+                Text(c.bandLabel, fontFamily = Numeric, style = MaterialTheme.typography.labelSmall, color = if (c.isPrimary) Palette.bg else color, maxLines = 1, overflow = TextOverflow.Clip)
+            }
+        }
+    }
+}
+
 @Composable
 private fun SecondaryCard(cells: List<CellEntry>) {
     Panel(title = stringResource(R.string.dashboard_secondary), accent = Palette.lte) {
@@ -298,7 +339,7 @@ private fun SecondaryCard(cells: List<CellEntry>) {
 
 /** Band, PCI and strength only; frequencies and quality figures live on the Cells tab. */
 @Composable
-fun NeighbourRow(c: CellEntry) {
+fun NeighbourRow(c: CellEntry, delta: Int? = null) {
     Column(Modifier.fillMaxWidth().padding(vertical = 6.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             RatChip(c.rat, c.rat.name, filled = false)
@@ -309,8 +350,26 @@ fun NeighbourRow(c: CellEntry) {
             Spacer(Modifier.weight(1f))
             Text(fmt(c.rsrp), fontFamily = Numeric, fontWeight = FontWeight.SemiBold, style = MaterialTheme.typography.bodyLarge, color = Palette.rsrp(c.rsrp))
             Text(" dBm", style = MaterialTheme.typography.labelSmall, color = Palette.textDim)
+            delta?.let { DeltaPill(it) }
         }
         Spacer(Modifier.height(6.dp))
         LevelBar(c.rsrp, -140, -44, Palette.rsrp(c.rsrp), Modifier.fillMaxWidth())
     }
+}
+
+/**
+ * How far a neighbour is from the serving cell. A neighbour at or above serving is a handover
+ * candidate, so that case gets the accent instead of the dim grey.
+ */
+@Composable
+private fun DeltaPill(db: Int) {
+    val color = if (db >= 0) Palette.accent else Palette.textDim
+    Text(
+        if (db > 0) "+$db" else "$db",
+        modifier = Modifier.padding(start = 8.dp).clip(RoundedCornerShape(50)).background(color.copy(alpha = 0.14f))
+            .padding(horizontal = 8.dp, vertical = 1.dp),
+        fontFamily = Numeric,
+        style = MaterialTheme.typography.labelMedium,
+        color = color,
+    )
 }
