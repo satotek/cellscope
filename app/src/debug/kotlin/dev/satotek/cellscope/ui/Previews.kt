@@ -71,7 +71,8 @@ object PreviewData {
             nrRsrp = (-108 + 5 * sin(i / 12.0)).toInt(), nrRsrq = -13, nrSinr = (1 + 4 * sin(i / 7.0)).toInt(), nrPci = 220,
             rxBps = if (i in 100..130) 120_000_000L else 300_000L, txBps = 200_000L,
             ccCount = when { i < 80 -> 2; i < 220 -> 3; else -> 4 },
-            neighbours = listOf(NbSample(Rat.LTE, "B18", 6, 5925, (-92 + 3 * sin(i / 10.0)).toInt(), -13, 0), NbSample(Rat.NR, "n77", 685, 647328, (-111 + 4 * sin(i / 8.0)).toInt(), -15, -3)),
+            neighbours = listOfNotNull(NbSample(Rat.LTE, "B18", 6, 5925, (-92 + 3 * sin(i / 10.0)).toInt(), -13, 0), NbSample(Rat.NR, "n77", 685, 647328, (-111 + 4 * sin(i / 8.0)).toInt(), -15, -3),
+                NbSample(Rat.LTE, "B3", 301, 1300, -104, -15, -2).takeIf { i < 280 }),
             rttMs = if (i % 37 == 0) -1.0 else 30.0 + 10 * sin(i / 5.0),
         )
     }
