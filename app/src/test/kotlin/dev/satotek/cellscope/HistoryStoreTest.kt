@@ -1,6 +1,6 @@
 package dev.satotek.cellscope
 
-import dev.satotek.cellscope.data.HistoryStore
+import dev.satotek.cellscope.engine.HistoryStore
 import dev.satotek.cellscope.data.model.CellEventKind
 import dev.satotek.cellscope.data.model.HistoryWindow
 import dev.satotek.cellscope.data.model.Rat

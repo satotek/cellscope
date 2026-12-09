@@ -15,10 +15,10 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import dev.satotek.cellscope.data.telephony.SimInfo
 import dev.satotek.cellscope.data.telephony.SimSummary
-import dev.satotek.cellscope.ui.screens.CellsScreen
-import dev.satotek.cellscope.ui.screens.DEFAULT_STACKED_PANELS
-import dev.satotek.cellscope.ui.screens.OverviewScreen
-import dev.satotek.cellscope.ui.screens.SignalScreen
+import dev.satotek.cellscope.ui.cells.CellsScreen
+import dev.satotek.cellscope.ui.signal.DEFAULT_STACKED_PANELS
+import dev.satotek.cellscope.ui.overview.OverviewScreen
+import dev.satotek.cellscope.ui.signal.SignalScreen
 import dev.satotek.cellscope.ui.theme.CellScopeTheme
 import dev.satotek.cellscope.ui.theme.Palette
 

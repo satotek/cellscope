@@ -3,7 +3,7 @@ package dev.satotek.cellscope
 import android.app.UiModeManager
 import android.content.Context
 import dev.satotek.cellscope.data.DeviceRepository
-import dev.satotek.cellscope.data.HistoryStore
+import dev.satotek.cellscope.engine.HistoryStore
 import dev.satotek.cellscope.data.backup.BackupArchive
 import dev.satotek.cellscope.data.backup.MeasurementBackupMode
 import dev.satotek.cellscope.data.snapshot.SnapshotWriter
@@ -11,12 +11,12 @@ import dev.satotek.cellscope.data.speed.DbSpeedResultStore
 import dev.satotek.cellscope.data.storage.CellScopeDatabase
 import java.io.InputStream
 import java.io.OutputStream
-import dev.satotek.cellscope.data.storage.LegacyLogMigrator
+import dev.satotek.cellscope.data.storage.migration.LegacyLogMigrator
 import dev.satotek.cellscope.data.storage.MeasurementRepository
-import dev.satotek.cellscope.data.storage.PrefsMigrationStateStore
+import dev.satotek.cellscope.data.storage.migration.PrefsMigrationStateStore
 import dev.satotek.cellscope.data.storage.RetentionPolicy
-import dev.satotek.cellscope.data.storage.SettingsSpeedPrefsSource
-import dev.satotek.cellscope.data.storage.StructuredDataMigrator
+import dev.satotek.cellscope.data.storage.migration.SettingsSpeedPrefsSource
+import dev.satotek.cellscope.data.storage.migration.StructuredDataMigrator
 import java.io.File
 import dev.satotek.cellscope.data.telephony.CellMapper
 import dev.satotek.cellscope.data.telephony.SimRepository

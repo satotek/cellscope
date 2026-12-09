@@ -2,7 +2,7 @@ package dev.satotek.cellscope.engine
 
 import android.net.TrafficStats
 import android.os.SystemClock
-import dev.satotek.cellscope.data.HistoryStore
+import dev.satotek.cellscope.engine.HistoryStore
 import dev.satotek.cellscope.data.Pinger
 import dev.satotek.cellscope.data.location.LocationRepository
 import dev.satotek.cellscope.data.model.HistoryWindow

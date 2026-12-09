@@ -140,7 +140,7 @@ Home ヘッダーの 📷 で「今この場所でこう見えた」を 1 枚の
 ## ログ再生（Replay）
 
 記録は CSV（表計算用、serving のみ）と **JSONL**（1 行 = 1 `SignalSample`、近隣・NR SCC・スループット・RTT・位置込み）を並行して書く。
-More → ログ → タップで Replay: Signal タブと同じパネル（`SignalPanels.kt` に共通化）を全区間で表示、
+More → ログ → タップで Replay: Signal タブと同じパネル（`ui/signal/SignalPanels.kt` に共通化）を全区間で表示、
 **ピンチで時間軸ズーム・ドラッグでパン**（最小 10 秒）、タップで `SampleSheet`。CSV しか無い古いログは serving 系列だけで開く。
 Replay の `SampleSheet` は `pinned = true` で常に上端まで開く: なぞって時刻を選ぶとサンプルごとに近隣セル数が変わり、
 内容に合わせてシートが伸縮するとグラフが指の下で動いてしまうため。下スワイプでシートを閉じる操作はそのまま使える。
@@ -155,7 +155,7 @@ Replay の `SampleSheet` は `pinned = true` で常に上端まで開く: なぞ
   見出しに件数・合計サイズと「すべて削除」。タップで共有 / 再生、長押しでも削除できる。
   ログは **インポート**（SAF、複数選択可。`.csv` / `.jsonl` を `logs/` にコピー、同名は `-1` 連番）で他端末のログも再生できる
 - Raw / **アプリ情報**（バージョン・端末・権限、作者 / ソース / ライセンス / OSS ライセンス。`AppInfo` に URL 等をまとめてある。
-  ライセンス本文は `assets/LICENSE`（ルートの `LICENSE` はそのシンボリックリンク）。OSS 一覧は `ossNotices`（`AboutPane.kt`）— ルートの `THIRD_PARTY.md` と同期させること）
+  ライセンス本文は `assets/LICENSE`（ルートの `LICENSE` はそのシンボリックリンク）。OSS 一覧は `ossNotices`（`ui/more/AboutPane.kt`）— ルートの `THIRD_PARTY.md` と同期させること）
 - **終了**: `vm.shutdown()` → `finishAndRemoveTask()` → プロセス kill。ホームに戻るだけでは計測が続く（オーバーレイ HUD のため）
 
 サブ画面は `BackHandler` で戻る（Navigation ライブラリ無し）。`FileProvider` authority は `dev.satotek.cellscope.files`。

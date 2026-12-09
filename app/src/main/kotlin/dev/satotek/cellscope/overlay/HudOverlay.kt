@@ -28,7 +28,7 @@ import androidx.savedstate.SavedStateRegistryOwner
 import androidx.savedstate.setViewTreeSavedStateRegistryOwner
 import dev.satotek.cellscope.MainViewModel
 import dev.satotek.cellscope.R
-import dev.satotek.cellscope.ui.screens.PipHud
+import dev.satotek.cellscope.ui.hud.PipHud
 import dev.satotek.cellscope.ui.theme.CellScopeTheme
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.drop

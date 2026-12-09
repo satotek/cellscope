@@ -3,11 +3,11 @@ package dev.satotek.cellscope
 import dev.satotek.cellscope.data.model.NbSample
 import dev.satotek.cellscope.data.model.Rat
 import dev.satotek.cellscope.data.storage.EventRecord
-import dev.satotek.cellscope.data.storage.FileMigrationRecord
-import dev.satotek.cellscope.data.storage.LegacyLogMigrator
+import dev.satotek.cellscope.data.storage.migration.FileMigrationRecord
+import dev.satotek.cellscope.data.storage.migration.LegacyLogMigrator
 import dev.satotek.cellscope.data.storage.MeasurementDb
 import dev.satotek.cellscope.data.storage.MeasurementRepository
-import dev.satotek.cellscope.data.storage.MigrationStateStore
+import dev.satotek.cellscope.data.storage.migration.MigrationStateStore
 import dev.satotek.cellscope.data.storage.SampleRecord
 import dev.satotek.cellscope.data.storage.SessionExporter
 import dev.satotek.cellscope.data.storage.SessionKind

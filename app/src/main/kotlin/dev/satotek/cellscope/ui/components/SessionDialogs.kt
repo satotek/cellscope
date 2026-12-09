@@ -21,7 +21,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.StrokeCap
-import dev.satotek.cellscope.data.HistoryStore
+import dev.satotek.cellscope.engine.HistoryStore
 import dev.satotek.cellscope.data.storage.RangePreview
 import dev.satotek.cellscope.data.storage.SessionRecord
 import dev.satotek.cellscope.ui.theme.Mono

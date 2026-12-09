@@ -1,6 +1,6 @@
 package dev.satotek.cellscope.data.replay
 
-import dev.satotek.cellscope.data.HistoryStore
+import dev.satotek.cellscope.engine.HistoryStore
 import dev.satotek.cellscope.data.model.CellEvent
 import dev.satotek.cellscope.data.model.SignalSample
 import dev.satotek.cellscope.data.storage.MeasurementRepository

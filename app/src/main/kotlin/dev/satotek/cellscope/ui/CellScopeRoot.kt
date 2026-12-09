@@ -82,12 +82,12 @@ import dev.satotek.cellscope.ui.components.RecordingFrame
 import dev.satotek.cellscope.ui.components.SaveRecentDialog
 import dev.satotek.cellscope.ui.components.savedRangeMessage
 import dev.satotek.cellscope.ui.components.StartRecordingDialog
-import dev.satotek.cellscope.ui.screens.CellsScreen
-import dev.satotek.cellscope.ui.screens.more.MoreScreen
-import dev.satotek.cellscope.ui.screens.OverviewScreen
-import dev.satotek.cellscope.ui.screens.PipHud
-import dev.satotek.cellscope.ui.screens.SignalScreen
-import dev.satotek.cellscope.ui.screens.MapScreen
+import dev.satotek.cellscope.ui.cells.CellsScreen
+import dev.satotek.cellscope.ui.more.MoreScreen
+import dev.satotek.cellscope.ui.overview.OverviewScreen
+import dev.satotek.cellscope.ui.hud.PipHud
+import dev.satotek.cellscope.ui.signal.SignalScreen
+import dev.satotek.cellscope.ui.map.MapScreen
 import dev.satotek.cellscope.ui.snapshot.SnapshotCaptureHost
 import dev.satotek.cellscope.ui.theme.Palette
 

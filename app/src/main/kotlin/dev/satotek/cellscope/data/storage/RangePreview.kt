@@ -1,6 +1,6 @@
 package dev.satotek.cellscope.data.storage
 
-import dev.satotek.cellscope.data.HistoryStore
+import dev.satotek.cellscope.engine.HistoryStore
 import dev.satotek.cellscope.data.model.SignalSample
 
 /**

@@ -1,13 +1,13 @@
 package dev.satotek.cellscope
 
 import dev.satotek.cellscope.data.speed.SpeedResult
-import dev.satotek.cellscope.data.storage.FileMigrationRecord
-import dev.satotek.cellscope.data.storage.LegacySpeedPrefsSource
+import dev.satotek.cellscope.data.storage.migration.FileMigrationRecord
+import dev.satotek.cellscope.data.storage.migration.LegacySpeedPrefsSource
 import dev.satotek.cellscope.data.storage.MeasurementDb
-import dev.satotek.cellscope.data.storage.MigrationStateStore
+import dev.satotek.cellscope.data.storage.migration.MigrationStateStore
 import dev.satotek.cellscope.data.storage.SnapshotRecord
 import dev.satotek.cellscope.data.storage.StructuredDataCodecs
-import dev.satotek.cellscope.data.storage.StructuredDataMigrator
+import dev.satotek.cellscope.data.storage.migration.StructuredDataMigrator
 import dev.satotek.cellscope.data.storage.VisitMergeResult
 import dev.satotek.cellscope.data.visits.TaSample
 import dev.satotek.cellscope.data.visits.VisitedCell
