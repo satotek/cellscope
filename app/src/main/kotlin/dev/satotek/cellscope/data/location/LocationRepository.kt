@@ -16,12 +16,18 @@ data class LocationReading(
     val hasBearing: Boolean = false,
 )
 
-class LocationRepository(context: Context) {
+/** The GPS feed the sampling engine starts and stops; lets tests supply fixes directly. */
+interface LocationSource {
+    fun start(onLocation: (LocationReading) -> Unit)
+    fun stop()
+}
+
+class LocationRepository(context: Context) : LocationSource {
     private val app = context.applicationContext
     private val manager = app.getSystemService(LocationManager::class.java)
     private var listener: LocationListener? = null
 
-    fun start(onLocation: (LocationReading) -> Unit) {
+    override fun start(onLocation: (LocationReading) -> Unit) {
         stop()
         if (app.checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) != PackageManager.PERMISSION_GRANTED) return
         fun deliver(location: Location) = onLocation(LocationReading(
@@ -45,7 +51,7 @@ class LocationRepository(context: Context) {
         }
     }
 
-    fun stop() {
+    override fun stop() {
         listener?.let { current -> val _ = runCatching { manager.removeUpdates(current) } }
         listener = null
     }

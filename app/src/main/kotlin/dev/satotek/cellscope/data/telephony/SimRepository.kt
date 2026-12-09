@@ -26,17 +26,25 @@ data class SimInfo(
     val isDefaultVoice: Boolean,
 )
 
-class SimRepository(private val context: Context) {
+/** The active-SIM feed the sampling engine follows; lets tests replace Android. */
+interface SimSource {
+    val sims: StateFlow<List<SimInfo>>
+    fun start()
+    fun stop()
+    fun refresh()
+}
+
+class SimRepository(private val context: Context) : SimSource {
     private val sm: SubscriptionManager? = context.getSystemService(SubscriptionManager::class.java)
     private val _sims = MutableStateFlow<List<SimInfo>>(emptyList())
-    val sims: StateFlow<List<SimInfo>> = _sims
+    override val sims: StateFlow<List<SimInfo>> = _sims
 
     private val listener = object : SubscriptionManager.OnSubscriptionsChangedListener() {
         override fun onSubscriptionsChanged() { refresh() }
     }
     private var listening = false
 
-    fun start() {
+    override fun start() {
         refresh()
         val sm = sm ?: return
         if (listening) return
@@ -44,7 +52,7 @@ class SimRepository(private val context: Context) {
         listening = true
     }
 
-    fun stop() {
+    override fun stop() {
         if (!listening) return
         sm?.removeOnSubscriptionsChangedListener(listener)
         listening = false
@@ -52,7 +60,7 @@ class SimRepository(private val context: Context) {
 
     /** Safe to call from the poll loop. A SecurityException keeps the previous list. */
     @SuppressLint("MissingPermission")
-    fun refresh() {
+    override fun refresh() {
         val sm = sm ?: return
         if (!hasPermission()) return
         val infos = try {

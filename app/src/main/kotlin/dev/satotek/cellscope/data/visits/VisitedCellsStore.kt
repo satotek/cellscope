@@ -11,6 +11,12 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 
+/** The live-visit feed the engine writes into; fakes keep the engine tests off SQLite. */
+interface VisitedCellsSink {
+    suspend fun reload()
+    suspend fun observe(s: Snapshot)
+}
+
 /**
  * SQLite-backed store of visited serving cells (`visited_cells`) and per-site location aggregates
  * (`visited_sites`). Live observations and note edits upsert only the changed row(s) rather than
@@ -21,7 +27,7 @@ class VisitedCellsStore(
     private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
     private val clock: () -> Long = System::currentTimeMillis,
     private val elapsedRealtimeNanos: () -> Long = SystemClock::elapsedRealtimeNanos,
-) {
+) : VisitedCellsSink {
     private val mutex = Mutex()
     private val _entries = MutableStateFlow<List<VisitedCell>>(emptyList())
     val entries: StateFlow<List<VisitedCell>> = _entries
@@ -33,7 +39,7 @@ class VisitedCellsStore(
     private var lastKey: String? = null
     private var lastSample: Pair<String, Long>? = null
 
-    suspend fun reload() = withContext(ioDispatcher) {
+    override suspend fun reload(): Unit = withContext(ioDispatcher) {
         mutex.withLock {
             loaded = false
             runCatching { loadLocked() }.onFailure { _failed.value = true }
@@ -49,7 +55,7 @@ class VisitedCellsStore(
     }
 
     /** Only the selected SIM's fresh, registered cell is recorded; neighbours are not visits. */
-    suspend fun observe(s: Snapshot) = withContext(ioDispatcher) {
+    override suspend fun observe(s: Snapshot): Unit = withContext(ioDispatcher) {
         mutex.withLock {
             runCatching {
                 loadLocked()

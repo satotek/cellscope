@@ -4,7 +4,7 @@ import android.net.TrafficStats
 import android.os.SystemClock
 import dev.satotek.cellscope.engine.HistoryStore
 import dev.satotek.cellscope.data.Pinger
-import dev.satotek.cellscope.data.location.LocationRepository
+import dev.satotek.cellscope.data.location.LocationSource
 import dev.satotek.cellscope.data.model.HistoryWindow
 import dev.satotek.cellscope.data.model.NbSample
 import dev.satotek.cellscope.data.model.NetworkState
@@ -20,10 +20,10 @@ import dev.satotek.cellscope.data.storage.MeasurementRepository
 import dev.satotek.cellscope.data.storage.SampleRecord
 import dev.satotek.cellscope.data.telephony.RatLock
 import dev.satotek.cellscope.data.telephony.SimInfo
-import dev.satotek.cellscope.data.telephony.SimRepository
-import dev.satotek.cellscope.data.telephony.SimSummaryMonitor
-import dev.satotek.cellscope.data.telephony.TelephonyRepository
-import dev.satotek.cellscope.data.visits.VisitedCellsStore
+import dev.satotek.cellscope.data.telephony.SimSource
+import dev.satotek.cellscope.data.telephony.SimSummarySource
+import dev.satotek.cellscope.data.telephony.TelephonySource
+import dev.satotek.cellscope.data.visits.VisitedCellsSink
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -46,10 +46,10 @@ private const val SIM_REFRESH_MS = 10_000L
  * root probing, GPS updates, and the live [Snapshot] flow independently of the ViewModel layer.
  */
 class SamplingEngine(
-    private val simsRepo: SimRepository,
-    private val summaryMonitor: SimSummaryMonitor,
-    private val telephonyFactory: (Int) -> TelephonyRepository,
-    private val locationSource: LocationRepository,
+    private val simsRepo: SimSource,
+    private val summaryMonitor: SimSummarySource,
+    private val telephonyFactory: (Int) -> TelephonySource,
+    private val locationSource: LocationSource,
     private val storage: MeasurementRepository,
     private val historyStore: HistoryStore,
     private val defaultDataSubId: () -> Int,
@@ -60,7 +60,7 @@ class SamplingEngine(
     private val gpsEnabled: () -> Boolean,
     private val rootEnabled: () -> Boolean?,
     private val setRootEnabledPref: (Boolean) -> Unit,
-    private val visits: VisitedCellsStore? = null,
+    private val visits: VisitedCellsSink? = null,
     private val scope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate),
     private val clock: () -> Long = System::currentTimeMillis,
     private val elapsedRealtime: () -> Long = SystemClock::elapsedRealtime,

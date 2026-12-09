@@ -30,13 +30,20 @@ data class SimSummary(
     val nrSinr: Int? = null,
 )
 
-class SimSummaryMonitor(private val context: Context) {
+/** Passive per-SIM signal summaries the sampling engine stores for standby SIMs. */
+interface SimSummarySource {
+    val summaries: StateFlow<Map<Int, SimSummary>>
+    fun sync(sims: List<SimInfo>)
+    fun stop()
+}
+
+class SimSummaryMonitor(private val context: Context) : SimSummarySource {
     private val _summaries = MutableStateFlow<Map<Int, SimSummary>>(emptyMap())
-    val summaries: StateFlow<Map<Int, SimSummary>> = _summaries
+    override val summaries: StateFlow<Map<Int, SimSummary>> = _summaries
     private val listeners = mutableMapOf<Int, Pair<TelephonyManager, Listener>>()
 
     @SuppressLint("MissingPermission")
-    fun sync(sims: List<SimInfo>) {
+    override fun sync(sims: List<SimInfo>) {
         val ids = sims.map { it.subId }.toSet()
         listeners.keys.filter { it !in ids }.forEach { id ->
             listeners.remove(id)?.let { (tm, callback) -> val _ = runCatching { tm.unregisterTelephonyCallback(callback) } }
@@ -58,7 +65,7 @@ class SimSummaryMonitor(private val context: Context) {
         }
     }
 
-    fun stop() {
+    override fun stop() {
         listeners.values.forEach { (tm, callback) -> val _ = runCatching { tm.unregisterTelephonyCallback(callback) } }
         listeners.clear()
         _summaries.value = emptyMap()

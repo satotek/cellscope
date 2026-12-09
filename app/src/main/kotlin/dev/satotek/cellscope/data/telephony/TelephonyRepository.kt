@@ -23,6 +23,22 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.update
 import java.util.concurrent.Executor
 
+/** The slice of [TelephonyRepository] the sampling engine reads; lets tests swap out Android. */
+interface TelephonySource {
+    val subId: Int
+    val cells: StateFlow<List<CellEntry>>
+    val network: StateFlow<NetworkState>
+    val physicalChannels: StateFlow<List<CarrierComponent>>
+    val physicalChannelCallbackActive: Boolean
+    fun hasPermissions(): Boolean
+    fun isPrivileged(): Boolean
+    fun allowedNetworkTypes(): Long?
+    fun setRatLock(mode: RatLock.Mode): String?
+    fun start()
+    fun stop()
+    fun refresh()
+}
+
 /**
  * Public-API data source. Everything here works with READ_PHONE_STATE +
  * ACCESS_FINE_LOCATION. Listeners that need READ_PRIVILEGED_PHONE_STATE
@@ -35,9 +51,9 @@ import java.util.concurrent.Executor
  */
 class TelephonyRepository(
     private val context: Context,
-    val subId: Int = SubscriptionManager.INVALID_SUBSCRIPTION_ID,
+    override val subId: Int = SubscriptionManager.INVALID_SUBSCRIPTION_ID,
     private val cellMapper: CellMapper = CellMapper(),
-) {
+) : TelephonySource {
 
     private val tm: TelephonyManager = run {
         val base = context.getSystemService(Context.TELEPHONY_SERVICE) as TelephonyManager
@@ -46,35 +62,35 @@ class TelephonyRepository(
     private val mainExecutor: Executor = context.mainExecutor
 
     private val _cells = MutableStateFlow<List<CellEntry>>(emptyList())
-    val cells: StateFlow<List<CellEntry>> = _cells
+    override val cells: StateFlow<List<CellEntry>> = _cells
 
     private val _network = MutableStateFlow(NetworkState())
-    val network: StateFlow<NetworkState> = _network
+    override val network: StateFlow<NetworkState> = _network
 
     /** Filled only when the app is privileged (priv-app build). */
     private val _physicalChannels = MutableStateFlow<List<CarrierComponent>>(emptyList())
-    val physicalChannels: StateFlow<List<CarrierComponent>> = _physicalChannels
+    override val physicalChannels: StateFlow<List<CarrierComponent>> = _physicalChannels
 
     private val _privileged = MutableStateFlow(false)
     val privileged: StateFlow<Boolean> = _privileged
 
     private var callback: TelephonyCallback? = null
     private var privCallback: TelephonyCallback? = null
-    var physicalChannelCallbackActive = false
+    override var physicalChannelCallbackActive = false
         private set
 
-    fun hasPermissions(): Boolean =
+    override fun hasPermissions(): Boolean =
         context.checkSelfPermission(Manifest.permission.READ_PHONE_STATE) == PackageManager.PERMISSION_GRANTED &&
         context.checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED
 
-    fun isPrivileged(): Boolean =
+    override fun isPrivileged(): Boolean =
         context.checkSelfPermission("android.permission.READ_PRIVILEGED_PHONE_STATE") == PackageManager.PERMISSION_GRANTED
 
-    fun allowedNetworkTypes(): Long? = if (isPrivileged()) RatLock.current(tm) else null
-    fun setRatLock(mode: RatLock.Mode): String? = if (isPrivileged()) RatLock.apply(tm, mode) else "priv-app required"
+    override fun allowedNetworkTypes(): Long? = if (isPrivileged()) RatLock.current(tm) else null
+    override fun setRatLock(mode: RatLock.Mode): String? = if (isPrivileged()) RatLock.apply(tm, mode) else "priv-app required"
 
     @SuppressLint("MissingPermission")
-    fun start() {
+    override fun start() {
         if (!hasPermissions()) return
         stop()
         _privileged.value = isPrivileged()
@@ -96,7 +112,7 @@ class TelephonyRepository(
         refresh()
     }
 
-    fun stop() {
+    override fun stop() {
         physicalChannelCallbackActive = false
         callback?.let { val _ = runCatching { tm.unregisterTelephonyCallback(it) } }
         privCallback?.let { val _ = runCatching { tm.unregisterTelephonyCallback(it) } }
@@ -105,7 +121,7 @@ class TelephonyRepository(
 
     /** Force the modem to re-scan; result arrives in onCellInfo. Also pulls the cached list right away. */
     @SuppressLint("MissingPermission")
-    fun refresh() {
+    override fun refresh() {
         if (!hasPermissions()) return
         runCatching {
             tm.requestCellInfoUpdate(mainExecutor, object : TelephonyManager.CellInfoCallback() {
