@@ -33,9 +33,9 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.annotation.StringRes
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ShowChart
+import androidx.compose.material.icons.automirrored.filled.ViewList
 import androidx.compose.material.icons.filled.CellTower
-import androidx.compose.material.icons.filled.ShowChart
-import androidx.compose.material.icons.filled.ViewList
 import androidx.compose.material.icons.outlined.Map
 import androidx.compose.material.icons.outlined.MoreHoriz
 import androidx.compose.material3.Button
@@ -44,7 +44,7 @@ import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.adaptive.currentWindowAdaptiveInfo
+import androidx.compose.material3.adaptive.currentWindowAdaptiveInfoV2
 import androidx.compose.material3.adaptive.navigationsuite.NavigationSuiteItem
 import androidx.compose.material3.adaptive.navigationsuite.NavigationSuiteScaffold
 import androidx.compose.material3.adaptive.navigationsuite.NavigationSuiteScaffoldDefaults
@@ -93,8 +93,8 @@ import dev.satotek.cellscope.ui.theme.Palette
 
 private enum class Tab(@param:StringRes val labelRes: Int, val icon: ImageVector) {
     OVERVIEW(R.string.tab_home, Icons.Filled.CellTower),
-    CELLS(R.string.tab_cells, Icons.Filled.ViewList),
-    SIGNAL(R.string.tab_signal, Icons.Filled.ShowChart),
+    CELLS(R.string.tab_cells, Icons.AutoMirrored.Filled.ViewList),
+    SIGNAL(R.string.tab_signal, Icons.AutoMirrored.Filled.ShowChart),
     MAP(R.string.tab_map, Icons.Outlined.Map),
     MORE(R.string.tab_more, Icons.Outlined.MoreHoriz),
 }
@@ -213,7 +213,7 @@ fun CellScopeRoot(
     val updateAvailable = update is dev.satotek.cellscope.data.update.UpdateState.Available
     // targetSdk 37 makes the app resizable and rotatable on large screens whatever it asks for, so
     // the bar becomes a rail when the window is wide enough instead of stretching along the bottom.
-    val adaptive = currentWindowAdaptiveInfo()
+    val adaptive = currentWindowAdaptiveInfoV2()
     // The default keeps a bottom bar on a phone held sideways, where it takes a fifth of what little
     // height there is. Width is the one thing that window has plenty of.
     val shortAndWide = adaptive.windowSizeClass.let {

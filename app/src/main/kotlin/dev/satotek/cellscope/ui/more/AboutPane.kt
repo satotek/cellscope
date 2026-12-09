@@ -292,14 +292,15 @@ private fun ReleaseNotes(lines: List<NoteLine>) {
 @Composable
 private fun LinkRow(title: String, value: String?, external: Boolean = false, onClick: () -> Unit) {
     ListItem(
-        headlineContent = { Text(title) },
         supportingContent = value?.let { { Text(it, fontFamily = Mono, style = MaterialTheme.typography.bodySmall, color = Palette.textDim) } },
         trailingContent = {
             Icon(if (external) Icons.AutoMirrored.Outlined.OpenInNew else Icons.AutoMirrored.Outlined.KeyboardArrowRight, null, tint = Palette.textDim)
         },
         modifier = Modifier.clickable(onClick = onClick),
         colors = ListItemDefaults.colors(containerColor = Color.Transparent),
-    )
+    ) {
+        Text(title)
+    }
 }
 
 /** Plain-text asset rendered as-is inside a card; the file is the legal record, so no markdown styling. */
@@ -334,36 +335,40 @@ internal fun OssPane() {
                 Text(stringResource(R.string.oss_map), style = MaterialTheme.typography.labelLarge, color = Palette.accent, modifier = Modifier.padding(start = 16.dp, bottom = 6.dp))
                 Panel(padding = 0.dp) {
                     ListItem(
-                        headlineContent = { Text("OpenFreeMap") },
                         supportingContent = { Text("openfreemap.org · MIT", fontFamily = Mono, style = MaterialTheme.typography.bodySmall, color = Palette.textDim) },
                         trailingContent = { Icon(Icons.AutoMirrored.Outlined.OpenInNew, null, tint = Palette.textDim) },
                         modifier = Modifier.clickable { open("https://openfreemap.org") },
                         colors = ListItemDefaults.colors(containerColor = Color.Transparent),
-                    )
+                    ) {
+                        Text("OpenFreeMap")
+                    }
                     HorizontalDivider(color = Palette.outline)
                     ListItem(
-                        headlineContent = { Text("OpenMapTiles") },
                         supportingContent = { Text("© OpenMapTiles · openmaptiles.org", fontFamily = Mono, style = MaterialTheme.typography.bodySmall, color = Palette.textDim) },
                         trailingContent = { Icon(Icons.AutoMirrored.Outlined.OpenInNew, null, tint = Palette.textDim) },
                         modifier = Modifier.clickable { open("https://www.openmaptiles.org/") },
                         colors = ListItemDefaults.colors(containerColor = Color.Transparent),
-                    )
+                    ) {
+                        Text("OpenMapTiles")
+                    }
                     HorizontalDivider(color = Palette.outline)
                     ListItem(
-                        headlineContent = { Text("OpenStreetMap") },
                         supportingContent = { Text("© OpenStreetMap contributors · ODbL 1.0", fontFamily = Mono, style = MaterialTheme.typography.bodySmall, color = Palette.textDim) },
                         trailingContent = { Icon(Icons.AutoMirrored.Outlined.OpenInNew, null, tint = Palette.textDim) },
                         modifier = Modifier.clickable { open("https://www.openstreetmap.org/copyright") },
                         colors = ListItemDefaults.colors(containerColor = Color.Transparent),
-                    )
+                    ) {
+                        Text("OpenStreetMap")
+                    }
                     HorizontalDivider(color = Palette.outline)
                     ListItem(
-                        headlineContent = { Text(stringResource(R.string.oss_tile_policy)) },
                         supportingContent = { Text("openfreemap.org/tos", fontFamily = Mono, style = MaterialTheme.typography.bodySmall, color = Palette.textDim) },
                         trailingContent = { Icon(Icons.AutoMirrored.Outlined.OpenInNew, null, tint = Palette.textDim) },
                         modifier = Modifier.clickable { open("https://openfreemap.org/tos/") },
                         colors = ListItemDefaults.colors(containerColor = Color.Transparent),
-                    )
+                    ) {
+                        Text(stringResource(R.string.oss_tile_policy))
+                    }
                 }
             }
         }
@@ -372,12 +377,13 @@ internal fun OssPane() {
                 Text(stringResource(R.string.speed_test), style = MaterialTheme.typography.labelLarge, color = Palette.accent, modifier = Modifier.padding(start = 16.dp, bottom = 6.dp))
                 Panel(padding = 0.dp) {
                     ListItem(
-                        headlineContent = { Text("Measurement Lab (NDT7)") },
                         supportingContent = { Text("measurementlab.net", fontFamily = Mono, style = MaterialTheme.typography.bodySmall, color = Palette.textDim) },
                         trailingContent = { Icon(Icons.AutoMirrored.Outlined.OpenInNew, null, tint = Palette.textDim) },
                         modifier = Modifier.clickable { open("https://www.measurementlab.net/") },
                         colors = ListItemDefaults.colors(containerColor = Color.Transparent),
-                    )
+                    ) {
+                        Text("Measurement Lab (NDT7)")
+                    }
                 }
             }
         }
@@ -387,7 +393,6 @@ internal fun OssPane() {
                 Panel(padding = 0.dp) {
                     ossNotices.forEachIndexed { i, n ->
                         ListItem(
-                            headlineContent = { Text(n.name) },
                             supportingContent = { Text(n.author, style = MaterialTheme.typography.bodySmall, color = Palette.textDim) },
                             trailingContent = {
                                 Row(verticalAlignment = Alignment.CenterVertically) {
@@ -398,7 +403,9 @@ internal fun OssPane() {
                             },
                             modifier = Modifier.clickable { open(n.url) },
                             colors = ListItemDefaults.colors(containerColor = Color.Transparent),
-                        )
+                        ) {
+                            Text(n.name)
+                        }
                         if (i != ossNotices.lastIndex) HorizontalDivider(color = Palette.outline)
                     }
                 }
@@ -407,12 +414,13 @@ internal fun OssPane() {
         item {
             Panel(padding = 0.dp) {
                 ListItem(
-                    headlineContent = { Text("Apache License 2.0") },
                     supportingContent = { Text("apache.org/licenses/LICENSE-2.0", fontFamily = Mono, style = MaterialTheme.typography.bodySmall, color = Palette.textDim) },
                     trailingContent = { Icon(Icons.AutoMirrored.Outlined.OpenInNew, null, tint = Palette.textDim) },
                     modifier = Modifier.clickable { open("https://www.apache.org/licenses/LICENSE-2.0") },
                     colors = ListItemDefaults.colors(containerColor = Color.Transparent),
-                )
+                ) {
+                    Text("Apache License 2.0")
+                }
             }
         }
     }

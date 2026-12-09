@@ -13,10 +13,9 @@ import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Text
+import androidx.compose.material3.rememberSliderState
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableFloatStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.res.stringResource
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -43,27 +42,30 @@ internal fun LazyListScope.measureSection(
         val pingOn by vm.pingEnabled.collectAsStateWithLifecycle()
         val gnbBits by vm.gnbBits.collectAsStateWithLifecycle()
         val gnbChoices = listOf(22, 24, 26, 28, 32)
-        var draftInterval by remember(interval) { mutableFloatStateOf(interval.toFloat()) }
+        val sliderState = rememberSliderState(
+            value = interval.toFloat(),
+            steps = 8,
+            trackRange = 500f..5000f,
+        )
+        LaunchedEffect(interval) { sliderState.value = interval.toFloat() }
         Column {
             SettingRow(
                 stringResource(R.string.poll_interval), Icons.Outlined.Timer,
                 trailing = {
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text("${draftInterval.roundToLong()} ms", fontFamily = Mono, style = MaterialTheme.typography.bodyLarge, color = Palette.text)
+                        Text("${sliderState.value.roundToLong()} ms", fontFamily = Mono, style = MaterialTheme.typography.bodyLarge, color = Palette.text)
                         InfoButton(stringResource(R.string.poll_interval), stringResource(R.string.poll_interval_p1), stringResource(R.string.poll_interval_p2))
                     }
                 },
             )
             UnderRow {
                 Slider(
-                    value = draftInterval,
-                    onValueChange = { draftInterval = it },
+                    state = sliderState,
+                    onValueChange = { sliderState.value = it },
                     onValueChangeFinished = {
-                        val next = draftInterval.roundToLong()
+                        val next = sliderState.value.roundToLong()
                         if (next != interval) vm.setPollInterval(next)
                     },
-                    valueRange = 500f..5000f,
-                    steps = 8,
                 )
             }
             SwitchRow(

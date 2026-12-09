@@ -152,11 +152,12 @@ internal fun BackupPane(vm: MainViewModel?) {
         }
         Panel(padding = 0.dp) {
             ListItem(
-                headlineContent = { Text(stringResource(R.string.backup_restore_settings)) },
                 trailingContent = { Checkbox(checked = restoreSettings, onCheckedChange = { restoreSettings = it }) },
                 modifier = Modifier.clickable { restoreSettings = !restoreSettings },
                 colors = ListItemDefaults.colors(containerColor = Color.Transparent),
-            )
+            ) {
+                Text(stringResource(R.string.backup_restore_settings))
+            }
         }
         OutlinedButton(
             onClick = { importLauncher.launch(arrayOf(BackupArchive.MIME, "application/octet-stream")) },

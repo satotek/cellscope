@@ -14,8 +14,9 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.SheetValue
 import androidx.compose.material3.Text
-import androidx.compose.material3.rememberModalBottomSheetState
+import androidx.compose.material3.rememberBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -32,7 +33,7 @@ fun InfoButton(title: String, vararg paragraphs: String) {
     var open by remember { mutableStateOf(false) }
     IconButton(onClick = { open = true }) { Icon(Icons.Outlined.Info, stringResource(R.string.info), tint = Palette.textDim) }
     if (open) {
-        ModalBottomSheet(onDismissRequest = { open = false }, sheetState = rememberModalBottomSheetState()) {
+        ModalBottomSheet(onDismissRequest = { open = false }, sheetState = rememberBottomSheetState(initialValue = SheetValue.Hidden)) {
             Column(Modifier.fillMaxWidth().padding(horizontal = 24.dp).padding(bottom = 32.dp)) {
                 Text(title, style = MaterialTheme.typography.titleLarge, color = Palette.text)
                 Spacer(Modifier.height(12.dp))

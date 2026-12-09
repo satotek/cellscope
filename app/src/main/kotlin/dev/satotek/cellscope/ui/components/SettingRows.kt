@@ -83,7 +83,6 @@ fun SwitchRow(
     ListItem(
         modifier = Modifier.toggleable(value = checked, enabled = enabled, role = Role.Switch, onValueChange = toggle),
         leadingContent = { Icon(icon, null) },
-        headlineContent = { Text(title) },
         supportingContent = subtitle?.let { { Text(it) } },
         trailingContent = {
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -92,7 +91,9 @@ fun SwitchRow(
             }
         },
         colors = if (enabled) rowColors else disabledRowColors,
-    )
+    ) {
+        Text(title)
+    }
 }
 
 /** A row that is a setting's label, with whatever control or action it carries on the right. */
@@ -108,11 +109,12 @@ fun SettingRow(
     ListItem(
         modifier = if (onClick != null) Modifier.clickable(enabled = enabled, onClick = onClick) else Modifier,
         leadingContent = { Icon(icon, null) },
-        headlineContent = { Text(title) },
         supportingContent = subtitle,
         trailingContent = trailing,
         colors = if (enabled) rowColors else disabledRowColors,
-    )
+    ) {
+        Text(title)
+    }
 }
 
 /** Content that belongs to the row above it (a slider, a field), indented to that row's text. */

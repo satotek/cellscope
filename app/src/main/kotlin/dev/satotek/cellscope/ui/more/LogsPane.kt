@@ -359,20 +359,6 @@ internal fun LogsPane(
                                     val duration = fmtDuration(s.durationMs())
                                     val countText = pluralStringResource(R.plurals.session_samples_count, s.sampleCount, s.sampleCount)
                                     ListItem(
-                                        headlineContent = {
-                                            Row(
-                                                verticalAlignment = Alignment.CenterVertically,
-                                                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                            ) {
-                                                Text(s.name, fontFamily = Mono, fontSize = 13.sp)
-                                                when {
-                                                    s.active -> Tag(stringResource(R.string.csv_recording), Palette.poor)
-                                                    s.kind == SessionKind.SAVED -> Tag(stringResource(R.string.session_kind_saved), Palette.accent)
-                                                    s.kind == SessionKind.AUTO -> Tag(stringResource(R.string.session_kind_auto), Palette.fair)
-                                                    else -> {}
-                                                }
-                                            }
-                                        },
                                         supportingContent = {
                                             Text(
                                                 "$range · $duration · $countText",
@@ -389,7 +375,20 @@ internal fun LogsPane(
                                         },
                                         modifier = clickable,
                                         colors = ListItemDefaults.colors(containerColor = rowColor(selected)),
-                                    )
+                                    ) {
+                                        Row(
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                        ) {
+                                            Text(s.name, fontFamily = Mono, fontSize = 13.sp)
+                                            when {
+                                                s.active -> Tag(stringResource(R.string.csv_recording), Palette.poor)
+                                                s.kind == SessionKind.SAVED -> Tag(stringResource(R.string.session_kind_saved), Palette.accent)
+                                                s.kind == SessionKind.AUTO -> Tag(stringResource(R.string.session_kind_auto), Palette.fair)
+                                                else -> {}
+                                            }
+                                        }
+                                    }
                                 }
                                 if (i != visibleSessions.lastIndex) HorizontalDivider(color = Palette.outline)
                             }

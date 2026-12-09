@@ -81,12 +81,6 @@ internal fun SpeedHistoryPane(vm: MainViewModel, results: List<SpeedResult>) {
                         key(r.t) {
                             SwipeToDelete(onDelete = { vm.deleteSpeedResult(r) }) {
                                 ListItem(
-                                    headlineContent = {
-                                        Text(
-                                            "${fmtT.format(Date(r.t))}  ▼ ${String.format(Locale.US, "%.1f", r.dlMbps)}  ▲ ${String.format(Locale.US, "%.1f", r.ulMbps)}",
-                                            fontFamily = Mono, fontSize = 13.sp,
-                                        )
-                                    },
                                     supportingContent = {
                                         Text(
                                             "RTT ${r.minRttMs?.let { String.format(Locale.US, "%.0f", it) } ?: "—"} ms · ${r.rat} ${r.band} PCI ${r.pci ?: "—"} · ${r.rsrp ?: "—"} dBm",
@@ -94,7 +88,12 @@ internal fun SpeedHistoryPane(vm: MainViewModel, results: List<SpeedResult>) {
                                         )
                                     },
                                     colors = ListItemDefaults.colors(containerColor = Palette.surface),
-                                )
+                                ) {
+                                    Text(
+                                        "${fmtT.format(Date(r.t))}  ▼ ${String.format(Locale.US, "%.1f", r.dlMbps)}  ▲ ${String.format(Locale.US, "%.1f", r.ulMbps)}",
+                                        fontFamily = Mono, fontSize = 13.sp,
+                                    )
+                                }
                             }
                             if (i != visible.lastIndex) HorizontalDivider(color = Palette.outline)
                         }

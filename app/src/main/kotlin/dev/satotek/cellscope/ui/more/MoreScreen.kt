@@ -34,6 +34,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowRight
 import androidx.compose.material.icons.automirrored.outlined.Logout
+import androidx.compose.material.icons.automirrored.outlined.ShowChart
 import androidx.compose.material.icons.outlined.AdminPanelSettings
 import androidx.compose.material.icons.outlined.Backup
 import androidx.compose.material.icons.outlined.CellTower
@@ -42,7 +43,6 @@ import androidx.compose.material.icons.outlined.History
 import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material.icons.outlined.Palette
 import androidx.compose.material.icons.outlined.PhotoLibrary
-import androidx.compose.material.icons.outlined.ShowChart
 import androidx.compose.material.icons.outlined.Speed
 import androidx.compose.material.icons.outlined.Storage
 import androidx.compose.material.icons.outlined.SystemUpdate
@@ -259,7 +259,7 @@ private data class MoreRow(val id: String, @param:StringRes val title: Int, val 
 
 private val dataRows = listOf(
     MoreRow("visits", R.string.more_visits, Icons.Outlined.History),
-    MoreRow("stats", R.string.tab_stats, Icons.Outlined.ShowChart),
+    MoreRow("stats", R.string.tab_stats, Icons.AutoMirrored.Outlined.ShowChart),
     MoreRow("logs", R.string.more_logs, Icons.Outlined.Description),
     MoreRow("snapshots", R.string.more_snapshots, Icons.Outlined.PhotoLibrary),
 )
@@ -288,13 +288,14 @@ private fun MoreHome(update: UpdateState, onOpen: (String) -> Unit, onExit: () -
         if (update is UpdateState.Available) item {
             Panel(padding = 0.dp) {
                 ListItem(
-                    headlineContent = { Text(stringResource(R.string.update_available, update.latest.version), color = Palette.accent) },
                     supportingContent = { Text(stringResource(R.string.update_details)) },
                     leadingContent = { Icon(Icons.Outlined.SystemUpdate, null, tint = Palette.accent) },
                     trailingContent = { Icon(Icons.AutoMirrored.Outlined.KeyboardArrowRight, null, tint = Palette.textDim) },
                     modifier = Modifier.clickable { onOpen("about") },
                     colors = ListItemDefaults.colors(containerColor = Color.Transparent),
-                )
+                ) {
+                    Text(stringResource(R.string.update_available, update.latest.version), color = Palette.accent)
+                }
             }
         }
         item { RowGroup(stringResource(R.string.more_data), dataRows, onOpen) }
@@ -305,11 +306,12 @@ private fun MoreHome(update: UpdateState, onOpen: (String) -> Unit, onExit: () -
             // Exit: the ViewModel is process-wide, so leaving via Home keeps polling; this actually stops it.
             Panel(padding = 0.dp) {
                 ListItem(
-                    headlineContent = { Text(stringResource(R.string.exit_app), color = Palette.poor) },
                     leadingContent = { Icon(Icons.AutoMirrored.Outlined.Logout, null, tint = Palette.poor) },
                     modifier = Modifier.clickable { confirmExit = true },
                     colors = ListItemDefaults.colors(containerColor = Color.Transparent),
-                )
+                ) {
+                    Text(stringResource(R.string.exit_app), color = Palette.poor)
+                }
             }
         }
     }
@@ -331,12 +333,13 @@ private fun RowGroup(title: String?, rows: List<MoreRow>, onOpen: (String) -> Un
         Panel(padding = 0.dp) {
             rows.forEachIndexed { i, r ->
                 ListItem(
-                    headlineContent = { Text(stringResource(r.title)) },
                     leadingContent = { Icon(r.icon, null, tint = Palette.textDim) },
                     trailingContent = { Icon(Icons.AutoMirrored.Outlined.KeyboardArrowRight, null, tint = Palette.textDim) },
                     modifier = Modifier.clickable { onOpen(r.id) },
                     colors = ListItemDefaults.colors(containerColor = Color.Transparent),
-                )
+                ) {
+                    Text(stringResource(r.title))
+                }
                 if (i != rows.lastIndex) HorizontalDivider(color = Palette.outline)
             }
         }

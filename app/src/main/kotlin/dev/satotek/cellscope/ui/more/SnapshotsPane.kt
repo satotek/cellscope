@@ -156,7 +156,6 @@ internal fun SnapshotsPane(vm: MainViewModel?) {
         val summaryText = rec?.servingSummary?.ifBlank { f.name } ?: f.name
         val thumb = remember(f) { if (f.isFile) decodeThumb(f) else null }
         ListItem(
-            headlineContent = { Text(timeText, fontFamily = Mono, fontSize = 13.sp) },
             supportingContent = {
                 Text(summaryText, fontFamily = Mono, style = MaterialTheme.typography.bodySmall, color = Palette.textDim)
             },
@@ -185,7 +184,9 @@ internal fun SnapshotsPane(vm: MainViewModel?) {
             },
             modifier = clickable,
             colors = ListItemDefaults.colors(containerColor = rowColor(selected)),
-        )
+        ) {
+            Text(timeText, fontFamily = Mono, fontSize = 13.sp)
+        }
     }
     previewAt?.let { start ->
         SnapshotPreview(
