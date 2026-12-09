@@ -35,6 +35,7 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -58,6 +59,7 @@ import dev.satotek.cellscope.data.model.Rat
 import dev.satotek.cellscope.data.model.SignalSample
 import dev.satotek.cellscope.data.model.Snapshot
 import dev.satotek.cellscope.data.visits.SiteSummaries
+import dev.satotek.cellscope.data.visits.SiteSummary
 import dev.satotek.cellscope.data.visits.VisitedCell
 import dev.satotek.cellscope.data.visits.VisitedSite
 import dev.satotek.cellscope.ui.LocalFabClearance
@@ -121,8 +123,10 @@ fun CellsScreen(
     visitedSites: List<VisitedSite> = emptyList(),
     gnbBits: Int = 24,
 ) {
-    var sheetKey by rememberSaveable { mutableStateOf<String?>(null) }
-    var mapFocus by rememberSaveable { mutableStateOf<String?>(null) }
+    // Held as state objects and read only inside CellSheetHost, so opening or closing the sheet
+    // does not recompose the whole list in the frame the sheet's window goes away.
+    val sheetKey = rememberSaveable { mutableStateOf<String?>(null) }
+    val mapFocus = rememberSaveable { mutableStateOf<String?>(null) }
     val sites = remember(visitedCells, visitedSites, gnbBits) { SiteSummaries.build(visitedCells, visitedSites, gnbBits) }
     var band by rememberSaveable { mutableStateOf<String?>(null) }
     var hideWeak by rememberSaveable { mutableStateOf(false) }
@@ -214,7 +218,7 @@ fun CellsScreen(
                 items(cells, key = ::cellKey) { c ->
                     Box(Modifier.animateItem(fadeInSpec = null, fadeOutSpec = null)) {
                         CellRow(c, role = index, delta = if (index == 2) c.rsrp?.let { v -> servingRsrp?.let { v - it } } else null,
-                            onOpen = { sheetKey = historyKey(c) })
+                            onOpen = { sheetKey.value = historyKey(c) })
                     }
                 }
             }
@@ -222,7 +226,7 @@ fun CellsScreen(
         if (lost.isNotEmpty() && lastT != null) {
             item(key = "lost-label") { SectionLabel("${stringResource(R.string.cells_lost)} · ${lost.size}") }
             items(lost, key = { "lost-${it.band}/${it.pci}" }) { l ->
-                LostRow(l, ageS = ((lastT - l.lastSeen) / 1000).toInt(), onOpen = { sheetKey = "${l.band}/${l.pci}" },
+                LostRow(l, ageS = ((lastT - l.lastSeen) / 1000).toInt(), onOpen = { sheetKey.value = "${l.band}/${l.pci}" },
                     modifier = Modifier.animateItem(fadeInSpec = null, fadeOutSpec = null))
             }
         }
@@ -231,7 +235,21 @@ fun CellsScreen(
             else Text(stringResource(R.string.cells_filter_empty), color = Palette.textDim)
         }
     }
-    sheetKey?.let { key ->
+    CellSheetHost(sheetKey, mapFocus, view, all, lost, visitedCells, sites, gnbBits)
+}
+
+@Composable
+private fun CellSheetHost(
+    sheetKey: MutableState<String?>,
+    mapFocus: MutableState<String?>,
+    view: Snapshot,
+    all: List<CellEntry>,
+    lost: List<LostCell>,
+    visitedCells: List<VisitedCell>,
+    sites: List<SiteSummary>,
+    gnbBits: Int,
+) {
+    sheetKey.value?.let { key ->
         val cell = all.firstOrNull { historyKey(it) == key }
         val rat = cell?.rat ?: lost.firstOrNull { "${it.band}/${it.pci}" == key }?.rat
             ?: if (key.startsWith("n")) Rat.NR else Rat.LTE
@@ -241,12 +259,12 @@ fun CellsScreen(
         val site = if (plmn != null && siteId != null) sites.firstOrNull { it.key == VisitedSite.keyOf(plmn, rat.name, siteId) } else null
         CellSheet(
             key = key, rat = rat, cell = cell, s = view, visit = visit, site = site,
-            onShowSite = site?.takeIf { it.estimate != null }?.let { found -> { sheetKey = null; mapFocus = found.key } },
-            onDismiss = { sheetKey = null },
+            onShowSite = site?.takeIf { it.estimate != null }?.let { found -> { sheetKey.value = null; mapFocus.value = found.key } },
+            onDismiss = { sheetKey.value = null },
         )
     }
-    mapFocus?.let { focus ->
-        SitesMapDialog(sites = sites.filter { it.estimate != null }, initialSiteKey = focus, onDismiss = { mapFocus = null })
+    mapFocus.value?.let { focus ->
+        SitesMapDialog(sites = sites.filter { it.estimate != null }, initialSiteKey = focus, onDismiss = { mapFocus.value = null })
     }
 }
 
