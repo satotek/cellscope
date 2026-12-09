@@ -81,11 +81,15 @@ class HudOverlay(
                 CellScopeTheme(appearance) { PipHud(s, history, page, closeInset = CLOSE_INSET_DP.dp) }
             }
         }
+        val touchHost = HudTouchContainer(context).apply {
+            addView(compose, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT))
+            setOnClickListener { vm.cycleHud() }
+        }
         val frame = FrameLayout(context)
         frame.setViewTreeLifecycleOwner(owner)
         frame.setViewTreeViewModelStoreOwner(owner)
         frame.setViewTreeSavedStateRegistryOwner(owner)
-        frame.addView(compose, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT))
+        frame.addView(touchHost, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT))
         val close = ImageButton(context).apply {
             setImageResource(R.drawable.ic_close)
             background = null
@@ -103,7 +107,7 @@ class HudOverlay(
         var dragged = false
         var dragging = false
         var lastSavedPos: Pair<Int, Int>? = pos
-        compose.setOnTouchListener { _, e ->
+        touchHost.setOnTouchListener { v, e ->
             val density = context.resources.displayMetrics.density
             when (e.actionMasked) {
                 MotionEvent.ACTION_DOWN -> {
@@ -136,7 +140,7 @@ class HudOverlay(
                         lastSavedPos = saved
                         vm.setHudPosDp(saved)
                     } else {
-                        vm.cycleHud()
+                        v.performClick()
                     }
                     true
                 }
@@ -233,6 +237,10 @@ class HudOverlay(
         private const val DEFAULT_X_DP = 24
         private const val DEFAULT_Y_DP = 120
     }
+}
+
+private class HudTouchContainer(context: Context) : FrameLayout(context) {
+    override fun performClick(): Boolean = super.performClick()
 }
 
 private class OverlayOwner : LifecycleOwner, ViewModelStoreOwner, SavedStateRegistryOwner {

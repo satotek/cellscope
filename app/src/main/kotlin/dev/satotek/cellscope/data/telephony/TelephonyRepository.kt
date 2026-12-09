@@ -271,8 +271,8 @@ class TelephonyRepository(
             _network.update {
                 it.copy(
                     callState = when (state) {
-                        1 -> "RINGING"
-                        2 -> "OFFHOOK"
+                        TelephonyManager.CALL_STATE_RINGING -> "RINGING"
+                        TelephonyManager.CALL_STATE_OFFHOOK -> "OFFHOOK"
                         else -> "IDLE"
                     },
                 )
@@ -292,6 +292,10 @@ class TelephonyRepository(
         TelephonyCallback.PhysicalChannelConfigListener,
         TelephonyCallback.CellInfoListener {
         override fun onCellInfoChanged(cellInfo: MutableList<CellInfo>) { /* handled by Listener */ }
+
+        // PhysicalChannelConfig.CONNECTION_* are deprecated in favour of CellInfo.CONNECTION_*,
+        // but the SDK's IntDef on getConnectionStatus() still lists the deprecated constants.
+        @SuppressLint("SwitchIntDef")
         override fun onPhysicalChannelConfigChanged(configs: MutableList<PhysicalChannelConfig>) {
             _physicalChannels.value = configs.map { c ->
                 CarrierComponent(

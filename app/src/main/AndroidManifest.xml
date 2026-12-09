@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
-<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
 
     <uses-permission android:name="android.permission.READ_PHONE_STATE" />
     <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />
@@ -18,14 +19,16 @@
     <uses-permission android:name="android.permission.POST_PROMOTED_NOTIFICATIONS" />
     <!-- Granted only when installed as /system/priv-app via the KSU module. -->
     <uses-permission android:name="android.permission.READ_PRIVILEGED_PHONE_STATE"
-        tools:ignore="ProtectedPermissions" xmlns:tools="http://schemas.android.com/tools" />
+        tools:ignore="ProtectedPermissions" />
     <uses-permission android:name="android.permission.MODIFY_PHONE_STATE"
-        tools:ignore="ProtectedPermissions" xmlns:tools="http://schemas.android.com/tools" />
+        tools:ignore="ProtectedPermissions" />
     <uses-permission android:name="android.permission.READ_PRECISE_PHONE_STATE"
-        tools:ignore="ProtectedPermissions" xmlns:tools="http://schemas.android.com/tools" />
+        tools:ignore="ProtectedPermissions" />
 
     <uses-feature android:name="android.hardware.telephony" android:required="false" />
 
+    <!-- Auto-PiP is controlled by a user setting rather than hardcoded true, and PiP switches to a
+         dedicated HUD composable instead of cropping a video view, so setSourceRectHint does not apply. -->
     <application
         android:name=".CellScopeApp"
         android:allowBackup="false"
@@ -35,7 +38,8 @@
         android:label="@string/app_name"
         android:supportsRtl="true"
         android:enableOnBackInvokedCallback="true"
-        android:theme="@style/Theme.CellScope">
+        android:theme="@style/Theme.CellScope"
+        tools:ignore="PictureInPictureIssue">
         <activity
             android:name=".MainActivity"
             android:exported="true"

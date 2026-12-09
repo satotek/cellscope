@@ -37,6 +37,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -143,7 +145,7 @@ fun SampleSheet(
             // counts, and a content-sized sheet would move the chart under the finger as it resized.
             // The live sheet stays sized to its content so the chart behind remains in view; 92% is
             // only the cap there for a long neighbour list, which then scrolls on its own.
-            val cap = (androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp * 0.92f).dp
+            val cap = with(LocalDensity.current) { LocalWindowInfo.current.containerSize.height.toDp() * 0.92f }
             val frame = if (pinned) Modifier.fillMaxHeight(0.92f) else Modifier.heightIn(max = cap)
             Column(Modifier.fillMaxWidth().then(frame).padding(horizontal = 16.dp).padding(bottom = 16.dp)) {
                 SampleGraph(

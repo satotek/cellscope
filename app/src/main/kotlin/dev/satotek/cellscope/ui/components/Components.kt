@@ -126,7 +126,7 @@ fun KeyValueRow(k: String, v: String, vColor: Color = Palette.text) {
 
 fun fmt(v: Int?, suffix: String = ""): String = v?.let { "$it$suffix" } ?: "—"
 fun fmt(v: Long?): String = v?.toString() ?: "—"
-fun fmtMhz(v: Double?): String = v?.let { String.format("%.1f", it) } ?: "—"
+fun fmtMhz(v: Double?): String = v?.let { String.format(Locale.US, "%.1f", it) } ?: "—"
 fun fmtBw(khz: Int?): String = khz?.let { if (it % 1000 == 0) "${it / 1000} MHz" else "${it / 1000.0} MHz" } ?: "—"
 
 @Composable
