@@ -1,6 +1,6 @@
 import com.android.build.api.artifact.SingleArtifact
-import java.util.Properties
 import org.gradle.testing.jacoco.plugins.JacocoTaskExtension
+import java.util.Properties
 
 plugins {
     alias(libs.plugins.android.application)
@@ -18,12 +18,14 @@ val appVersionCode = appVersion.split(".").map(String::toInt).let { (major, mino
 // file outside the repository. Without either, builds fall back to the per-machine debug key.
 val releaseSigning: Map<String, String>? = run {
     val env = System.getenv()
-    if (env["CELLSCOPE_KEYSTORE"] != null) return@run mapOf(
-        "storeFile" to env.getValue("CELLSCOPE_KEYSTORE"),
-        "storePassword" to env.getValue("CELLSCOPE_KEYSTORE_PASSWORD"),
-        "keyAlias" to env.getValue("CELLSCOPE_KEY_ALIAS"),
-        "keyPassword" to env.getValue("CELLSCOPE_KEY_PASSWORD"),
-    )
+    if (env["CELLSCOPE_KEYSTORE"] != null) {
+        return@run mapOf(
+            "storeFile" to env.getValue("CELLSCOPE_KEYSTORE"),
+            "storePassword" to env.getValue("CELLSCOPE_KEYSTORE_PASSWORD"),
+            "keyAlias" to env.getValue("CELLSCOPE_KEY_ALIAS"),
+            "keyPassword" to env.getValue("CELLSCOPE_KEY_PASSWORD"),
+        )
+    }
     val file = providers.gradleProperty("cellscope.signing").orNull?.let(::File)
         ?: File(System.getProperty("user.home"), ".config/cellscope/keystore.properties")
     if (!file.isFile) return@run null
