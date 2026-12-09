@@ -79,7 +79,6 @@ import dev.satotek.cellscope.ui.components.fmtBw
 import dev.satotek.cellscope.ui.components.fmtMhz
 import dev.satotek.cellscope.ui.components.nrStatusLabel
 import dev.satotek.cellscope.ui.components.tickingState
-import dev.satotek.cellscope.ui.more.SettingsButton
 import dev.satotek.cellscope.ui.theme.Numeric
 import dev.satotek.cellscope.ui.theme.Palette
 import kotlinx.coroutines.delay
@@ -105,12 +104,10 @@ fun OverviewScreen(
     onSaveRecent: () -> Unit = {},
     /** Fixed wall-clock time for deterministic previews/tests; null reads the system clock. */
     nowMillis: Long? = null,
-    updateAvailable: Boolean = false,
-    onOpenSettings: () -> Unit = {},
 ) {
     val serving = s.serving
     LazyColumn(Modifier.fillMaxSize(), contentPadding = androidx.compose.foundation.layout.PaddingValues(start = 16.dp, top = 16.dp, end = 16.dp, bottom = 16.dp + LocalFabClearance.current), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        item(key = "header") { Header(s, capturing, onEnterPip, onTakeSnapshot, recording, recordingSince, onToggleRecording, onSaveRecent, nowMillis, updateAvailable, onOpenSettings) }
+        item(key = "header") { Header(s, capturing, onEnterPip, onTakeSnapshot, recording, recordingSince, onToggleRecording, onSaveRecent, nowMillis) }
         if (s.sims.size >= 2) item(key = "sim_summaries") { Box(Modifier.animateItem()) { SimSummaries(s, onSelectSub) } }
         item(key = "serving") { ServingHero(serving, s, history, pattern) }
         item(key = "network") { Box(Modifier.animateItem()) { NetworkChips(s) } }
@@ -131,19 +128,7 @@ fun OverviewScreen(
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-private fun Header(
-    s: Snapshot,
-    capturing: Boolean,
-    onEnterPip: () -> Unit,
-    onTakeSnapshot: () -> Unit,
-    recording: Boolean,
-    recordingSince: Long?,
-    onToggleRecording: () -> Unit,
-    onSaveRecent: () -> Unit,
-    nowMillis: Long?,
-    updateAvailable: Boolean,
-    onOpenSettings: () -> Unit,
-) {
+private fun Header(s: Snapshot, capturing: Boolean, onEnterPip: () -> Unit, onTakeSnapshot: () -> Unit, recording: Boolean, recordingSince: Long?, onToggleRecording: () -> Unit, onSaveRecent: () -> Unit, nowMillis: Long?) {
     var menuOpen by remember { mutableStateOf(false) }
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
@@ -198,7 +183,6 @@ private fun Header(
                     )
                 }
             }
-            SettingsButton(updateAvailable, onOpenSettings)
         }
         UpdatedAgo(s.lastUpdate, nowMillis)
     }

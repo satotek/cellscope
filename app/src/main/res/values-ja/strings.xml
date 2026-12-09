@@ -171,7 +171,9 @@
     <string name="tab_cells">セル一覧</string>
     <string name="tab_signal">電波</string>
     <string name="tab_stats">統計</string>
+    <string name="tab_more">その他</string>
 
+    <string name="more_setup">設定</string>
     <string name="more_tools">ツール</string>
     <string name="more_raw">Raw</string>
     <string name="more_logs">ログ</string>
@@ -625,8 +627,6 @@
     <string name="duration_ms">%1$d分%2$02d秒</string>
     <string name="duration_s">%1$d秒</string>
     <string name="map_last_fix">最後の測位 · %1$s前</string>
-    <string name="tab_records">記録</string>
-    <string name="tab_settings">設定</string>
     <string name="home_trend_summary">5分平均 %1$d · 最小 %2$d</string>
     <string name="home_pattern">読み値の背景に模様を出す</string>
     <string name="home_pattern_summary">ホームの接続セルの背後に、セルから描いた薄い模様を表示します。円は電波品質、点は近隣セルです。</string>
