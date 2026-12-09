@@ -27,6 +27,7 @@ import dev.satotek.cellscope.data.location.LocationRepository
 import dev.satotek.cellscope.data.location.PlaceNameResolver
 import dev.satotek.cellscope.data.settings.SettingsStore
 import dev.satotek.cellscope.data.update.UpdateRepository
+import dev.satotek.cellscope.engine.SamplingEngine
 
 /** Owns shared data sources independently of Compose and activity recreation. */
 class AppDependencies(context: Context) {
@@ -66,6 +67,26 @@ class AppDependencies(context: Context) {
     val places = PlaceNameResolver(app)
     val updates = UpdateRepository(app)
     val updateInstaller = dev.satotek.cellscope.data.update.UpdateInstaller(app)
+
+    val engine: SamplingEngine by lazy {
+        SamplingEngine(
+            simsRepo = sims,
+            summaryMonitor = simSummaries,
+            telephonyFactory = ::telephony,
+            locationSource = location,
+            storage = storage,
+            history = history,
+            defaultDataSubId = device::defaultDataSubId,
+            defaultDataSlot = device::defaultDataSlot,
+            pollIntervalMs = { settings.pollIntervalMs },
+            pingHost = { settings.pingHost },
+            pingEnabled = { settings.pingEnabled },
+            gpsEnabled = { settings.gpsEnabled },
+            rootEnabled = { settings.rootEnabled },
+            setRootEnabledPref = { settings.rootEnabled = it },
+            visits = visits,
+        )
+    }
 
     init { applyThemeMode(settings.themeMode) }
 
