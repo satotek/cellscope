@@ -547,6 +547,8 @@
     <string name="notif_recording">Recording</string>
     <string name="notif_monitoring">Monitoring</string>
     <string name="notif_waiting">Waiting for signal</string>
+    <string name="notif_resume_title">Monitoring paused</string>
+    <string name="notif_resume_text">Tap to open CellScope and resume background monitoring.</string>
     <string name="quality_good">Good</string>
     <string name="quality_fair">Fair</string>
     <string name="quality_poor">Poor</string>

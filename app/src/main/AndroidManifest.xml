@@ -80,6 +80,13 @@
         <receiver
             android:name=".data.update.InstallResultReceiver"
             android:exported="false" />
+        <receiver
+            android:name=".monitor.PackageReplacedReceiver"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
+            </intent-filter>
+        </receiver>
         <provider
             android:name="androidx.core.content.FileProvider"
             android:authorities="${applicationId}.files"

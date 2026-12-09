@@ -283,6 +283,7 @@ class MonitorService : Service() {
                 stopSelf()
                 return false
             }
+            nm.cancel(RESUME_NOTIF_ID)
             lastPostedKey = key
         } else if (!dismissedInSession && key != lastPostedKey) {
             if (hasNotificationPermission()) {
@@ -525,6 +526,8 @@ class MonitorService : Service() {
         private const val REQ_STOP_MONITORING = 3
         private const val REQ_CLOSE_HUD = 4
         private const val REQ_DISMISSED = 5
+        private const val REQ_RESUME = 6
+        private const val RESUME_NOTIF_ID = 8
 
         /** Whether MonitorService is currently alive in this process. */
         @Volatile var running = false; private set
@@ -536,6 +539,30 @@ class MonitorService : Service() {
             val intent = Intent(ctx, MonitorService::class.java).setAction(ACTION_SYNC)
             runCatching { ctx.startForegroundService(intent) }
                 .onFailure { Log.w(TAG, "Unable to start MonitorService from current app state", it) }
+        }
+
+        /**
+         * Background monitoring cannot restart itself from the background: without background
+         * location access the location-type service is refused, and cell info needs location.
+         * A tap brings the app to the foreground, where the normal start succeeds.
+         */
+        fun postResumeNotification(ctx: Context) {
+            val nm = ctx.getSystemService(NotificationManager::class.java)
+            if (!NotificationManagerCompat.from(ctx).areNotificationsEnabled()) return
+            val open = PendingIntent.getActivity(
+                ctx,
+                REQ_RESUME,
+                Intent(ctx, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP),
+                PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+            )
+            val notif = NotificationCompat.Builder(ctx, ICON_CHANNEL_ID)
+                .setSmallIcon(R.drawable.ic_stat_hud)
+                .setContentTitle(ctx.getString(R.string.notif_resume_title))
+                .setContentText(ctx.getString(R.string.notif_resume_text))
+                .setContentIntent(open)
+                .setAutoCancel(true)
+                .build()
+            nm.notify(RESUME_NOTIF_ID, notif)
         }
 
         fun stop(ctx: Context) {

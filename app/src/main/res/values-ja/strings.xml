@@ -526,6 +526,8 @@
     <string name="notif_recording">記録中</string>
     <string name="notif_monitoring">計測中</string>
     <string name="notif_waiting">電波を取得中</string>
+    <string name="notif_resume_title">監視が止まっています</string>
+    <string name="notif_resume_text">タップして CellScope を開くと、バックグラウンド監視を再開します。</string>
     <string name="quality_good">良好</string>
     <string name="quality_fair">可</string>
     <string name="quality_poor">不良</string>
