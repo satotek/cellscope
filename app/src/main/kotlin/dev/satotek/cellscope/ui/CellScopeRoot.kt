@@ -305,7 +305,12 @@ fun CellScopeRoot(
                                             },
                                             onSaveRecent = { showSaveRecentDialog = true },
                                         )
-                                        Tab.CELLS -> CellsScreen(state)
+                                        Tab.CELLS -> {
+                                            val visitedCells by vm.visitedCells.collectAsStateWithLifecycle()
+                                            val visitedSites by vm.visitedSites.collectAsStateWithLifecycle()
+                                            val gnbBits by vm.gnbBits.collectAsStateWithLifecycle()
+                                            CellsScreen(state, visitedCells, visitedSites, gnbBits)
+                                        }
                                         Tab.SIGNAL -> SignalScreen(state)
                                         Tab.MAP -> MapScreen(vm, state)
                                         Tab.MORE -> MoreScreen(vm, state, onExit = onExit)

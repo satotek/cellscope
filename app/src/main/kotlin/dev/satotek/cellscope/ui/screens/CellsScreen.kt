@@ -57,6 +57,9 @@ import dev.satotek.cellscope.data.model.CellEntry
 import dev.satotek.cellscope.data.model.Rat
 import dev.satotek.cellscope.data.model.SignalSample
 import dev.satotek.cellscope.data.model.Snapshot
+import dev.satotek.cellscope.data.visits.SiteSummaries
+import dev.satotek.cellscope.data.visits.VisitedCell
+import dev.satotek.cellscope.data.visits.VisitedSite
 import dev.satotek.cellscope.ui.LocalFabClearance
 import dev.satotek.cellscope.ui.components.CellFreshness
 import dev.satotek.cellscope.ui.components.KeyValueRow
@@ -112,7 +115,15 @@ private fun lostCells(history: List<SignalSample>, present: Set<String>): List<L
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-fun CellsScreen(s: Snapshot) {
+fun CellsScreen(
+    s: Snapshot,
+    visitedCells: List<VisitedCell> = emptyList(),
+    visitedSites: List<VisitedSite> = emptyList(),
+    gnbBits: Int = 24,
+) {
+    var sheetKey by rememberSaveable { mutableStateOf<String?>(null) }
+    var mapFocus by rememberSaveable { mutableStateOf<String?>(null) }
+    val sites = remember(visitedCells, visitedSites, gnbBits) { SiteSummaries.build(visitedCells, visitedSites, gnbBits) }
     var band by rememberSaveable { mutableStateOf<String?>(null) }
     var hideWeak by rememberSaveable { mutableStateOf(false) }
     var byStrength by rememberSaveable { mutableStateOf(true) }
@@ -202,7 +213,8 @@ fun CellsScreen(s: Snapshot) {
                 // the list shimmer, while a cell moving up the ranking is worth seeing move.
                 items(cells, key = ::cellKey) { c ->
                     Box(Modifier.animateItem(fadeInSpec = null, fadeOutSpec = null)) {
-                        CellRow(c, role = index, delta = if (index == 2) c.rsrp?.let { v -> servingRsrp?.let { v - it } } else null)
+                        CellRow(c, role = index, delta = if (index == 2) c.rsrp?.let { v -> servingRsrp?.let { v - it } } else null,
+                            onOpen = { sheetKey = historyKey(c) })
                     }
                 }
             }
@@ -210,13 +222,31 @@ fun CellsScreen(s: Snapshot) {
         if (lost.isNotEmpty() && lastT != null) {
             item(key = "lost-label") { SectionLabel("${stringResource(R.string.cells_lost)} · ${lost.size}") }
             items(lost, key = { "lost-${it.band}/${it.pci}" }) { l ->
-                LostRow(l, ageS = ((lastT - l.lastSeen) / 1000).toInt(), modifier = Modifier.animateItem(fadeInSpec = null, fadeOutSpec = null))
+                LostRow(l, ageS = ((lastT - l.lastSeen) / 1000).toInt(), onOpen = { sheetKey = "${l.band}/${l.pci}" },
+                    modifier = Modifier.animateItem(fadeInSpec = null, fadeOutSpec = null))
             }
         }
         if (visible.isEmpty()) item(key = "empty") {
             if (all.isEmpty()) CellFreshness(null, standby, noService = view.network.noService)
             else Text(stringResource(R.string.cells_filter_empty), color = Palette.textDim)
         }
+    }
+    sheetKey?.let { key ->
+        val cell = all.firstOrNull { historyKey(it) == key }
+        val rat = cell?.rat ?: lost.firstOrNull { "${it.band}/${it.pci}" == key }?.rat
+            ?: if (key.startsWith("n")) Rat.NR else Rat.LTE
+        val plmn = cell?.let { c -> if (c.mcc != null && c.mnc != null) "${c.mcc}-${c.mnc}" else null }
+        val visit = if (cell?.cellId != null && plmn != null) visitedCells.firstOrNull { it.key == "$plmn:${cell.rat.name}:${cell.cellId}" } else null
+        val siteId = cell?.gnbOrEnb ?: visit?.resolvedSiteId(gnbBits)
+        val site = if (plmn != null && siteId != null) sites.firstOrNull { it.key == VisitedSite.keyOf(plmn, rat.name, siteId) } else null
+        CellSheet(
+            key = key, rat = rat, cell = cell, s = view, visit = visit, site = site,
+            onShowSite = site?.takeIf { it.estimate != null }?.let { found -> { sheetKey = null; mapFocus = found.key } },
+            onDismiss = { sheetKey = null },
+        )
+    }
+    mapFocus?.let { focus ->
+        SitesMapDialog(sites = sites.filter { it.estimate != null }, initialSiteKey = focus, onDismiss = { mapFocus = null })
     }
 }
 
@@ -229,19 +259,18 @@ private fun SectionLabel(text: String, trailing: String? = null, modifier: Modif
 }
 
 /**
- * One line per cell so a dozen neighbours fit on a screen and compare at a glance; the details
- * open in place. For neighbours the trailing figure is the gap to the serving cell, since that,
+ * One line per cell so a dozen neighbours fit on a screen and compare at a glance; a tap opens
+ * the cell's record in a sheet. For neighbours the trailing figure is the gap to the serving cell, since that,
  * not the absolute value, decides whether a handover is near.
  */
 @Composable
-private fun CellRow(c: CellEntry, role: Int, delta: Int?) {
-    var open by rememberSaveable(cellKey(c)) { mutableStateOf(false) }
-    val action = stringResource(if (open) R.string.cells_close_details else R.string.cells_open_details)
+private fun CellRow(c: CellEntry, role: Int, delta: Int?, onOpen: () -> Unit) {
+    val action = stringResource(R.string.cells_open_details)
     val candidate = delta != null && delta >= -CANDIDATE_DB
     Column(
         Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp))
             .background(if (role == 0) Palette.surfaceHi else Palette.surface)
-            .clickable(role = Role.Button, onClickLabel = action) { open = !open }
+            .clickable(role = Role.Button, onClickLabel = action, onClick = onOpen)
             .padding(start = 0.dp, end = 12.dp, top = 10.dp, bottom = 10.dp),
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -265,7 +294,6 @@ private fun CellRow(c: CellEntry, role: Int, delta: Int?) {
                 }
             }
         }
-        if (open) CellDetails(c, Modifier.padding(start = 16.dp, top = 10.dp))
     }
 }
 
@@ -277,7 +305,7 @@ private fun signedDb(v: Int) = when {
 
 /** Only what the modem reported, so a neighbour's details are not a column of dashes. */
 @Composable
-private fun CellDetails(c: CellEntry, modifier: Modifier = Modifier) {
+internal fun CellDetails(c: CellEntry, modifier: Modifier = Modifier) {
     val clipboard = LocalClipboard.current
     val scope = rememberCoroutineScope()
     val sinrLabel = if (c.rat == Rat.LTE) "RSSNR" else "SINR"
@@ -325,9 +353,10 @@ private fun CellDetails(c: CellEntry, modifier: Modifier = Modifier) {
 }
 
 @Composable
-private fun LostRow(l: LostCell, ageS: Int, modifier: Modifier = Modifier) {
+private fun LostRow(l: LostCell, ageS: Int, onOpen: () -> Unit, modifier: Modifier = Modifier) {
     Row(
         modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(Palette.surface.copy(alpha = 0.5f))
+            .clickable(role = Role.Button, onClick = onOpen)
             .padding(end = 12.dp, top = 8.dp, bottom = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
