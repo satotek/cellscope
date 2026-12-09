@@ -40,8 +40,8 @@ import dev.satotek.cellscope.ui.theme.Palette
  * there too, which is what makes a page of mixed controls read as one list.
  */
 
-/** Where a ListItem with a leading icon starts its text: 16 padding + 24 icon + 16 gap. */
-val SettingTextStart = 56.dp
+/** Where a ListItem with a leading icon starts its text: 16 padding + 24 icon + 12 gap (Material 3 1.5 ListItem). */
+val SettingTextStart = 52.dp
 
 private val rowColors @Composable get() = ListItemDefaults.colors(containerColor = Color.Transparent)
 private val disabledRowColors @Composable get() = ListItemDefaults.colors(
