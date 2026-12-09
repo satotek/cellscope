@@ -220,7 +220,7 @@ class LegacyLogMigrator(
                     kind = SessionKind.RECORD,
                 )
             }
-            result.fold(
+            val _ = result.fold(
                 onSuccess = { if (it.alreadyPresent) skipped++ else imported++ },
                 onFailure = { failed++ },
             )

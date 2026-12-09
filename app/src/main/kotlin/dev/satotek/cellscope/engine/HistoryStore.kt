@@ -219,7 +219,7 @@ class HistoryStore {
         }
 
         fun eventsFrom(samples: List<SignalSample>): List<CellEvent> = buildList {
-            samples.zipWithNext { a, b -> eventOrNull(a, b)?.let { add(it) } }
+            for (i in 1 until samples.size) eventOrNull(samples[i - 1], samples[i])?.let { add(it) }
         }
     }
 

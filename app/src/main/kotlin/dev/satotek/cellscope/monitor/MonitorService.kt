@@ -216,7 +216,7 @@ class MonitorService : Service() {
             },
         )
         // Clean up the legacy OverlayService channel so App Notification Settings has only one entry.
-        runCatching { nm.deleteNotificationChannel(LEGACY_HUD_CHANNEL_ID) }
+        val _ = runCatching { nm.deleteNotificationChannel(LEGACY_HUD_CHANNEL_ID) }
     }
 
     private fun currentInputs() = ServiceInputs(
@@ -372,7 +372,7 @@ class MonitorService : Service() {
             .build()
         val type = if (hasLocationPermission()) ServiceInfo.FOREGROUND_SERVICE_TYPE_LOCATION
             else ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE
-        runCatching { startForeground(NOTIF_ID, fallbackNotif, type) }
+        val _ = runCatching { startForeground(NOTIF_ID, fallbackNotif, type) }
         stopSelf()
     }
 
@@ -579,7 +579,7 @@ class MonitorService : Service() {
         fun refreshNotification(ctx: Context) {
             if (!running) return
             val intent = Intent(ctx, MonitorService::class.java).setAction(ACTION_REFRESH_NOTIFICATION)
-            runCatching { ctx.startService(intent) }
+            val _ = runCatching { ctx.startService(intent) }
         }
     }
 

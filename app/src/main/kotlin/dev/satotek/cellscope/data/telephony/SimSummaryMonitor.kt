@@ -39,7 +39,7 @@ class SimSummaryMonitor(private val context: Context) {
     fun sync(sims: List<SimInfo>) {
         val ids = sims.map { it.subId }.toSet()
         listeners.keys.filter { it !in ids }.forEach { id ->
-            listeners.remove(id)?.let { (tm, callback) -> runCatching { tm.unregisterTelephonyCallback(callback) } }
+            listeners.remove(id)?.let { (tm, callback) -> val _ = runCatching { tm.unregisterTelephonyCallback(callback) } }
         }
         _summaries.update { it.filterKeys { id -> id in ids } }
         sims.filter { it.subId !in listeners }.forEach { sim ->
@@ -52,14 +52,14 @@ class SimSummaryMonitor(private val context: Context) {
                 runCatching { tm.serviceState }.getOrNull()?.let(listener::onServiceStateChanged)
                 runCatching { tm.signalStrength }.getOrNull()?.let(listener::onSignalStrengthsChanged)
             }.onFailure {
-                runCatching { tm.unregisterTelephonyCallback(listener) }
+                val _ = runCatching { tm.unregisterTelephonyCallback(listener) }
                 listeners.remove(sim.subId)
             }
         }
     }
 
     fun stop() {
-        listeners.values.forEach { (tm, callback) -> runCatching { tm.unregisterTelephonyCallback(callback) } }
+        listeners.values.forEach { (tm, callback) -> val _ = runCatching { tm.unregisterTelephonyCallback(callback) } }
         listeners.clear()
         _summaries.value = emptyMap()
     }

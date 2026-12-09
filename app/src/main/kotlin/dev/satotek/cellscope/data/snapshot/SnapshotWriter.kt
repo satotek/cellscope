@@ -64,7 +64,9 @@ object SnapshotWriter {
         val stamp = SimpleDateFormat("yyyyMMdd-HHmmss", Locale.US).format(Date(takenAt))
         val png = uniquePngFile(dir(context), "cellscope-$stamp")
         png.outputStream().use { bitmap.compress(Bitmap.CompressFormat.PNG, 100, it) }
-        if (saveToGallery) runCatching { publishToGallery(context, png, takenAt) }
+        if (saveToGallery) {
+            val _ = runCatching { publishToGallery(context, png, takenAt) }
+        }
         val record = buildRecord(png, snapshot, takenAt, includeLocation, sessionId)
         return png to record
     }

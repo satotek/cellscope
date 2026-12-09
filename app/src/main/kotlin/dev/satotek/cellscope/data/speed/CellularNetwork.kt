@@ -55,7 +55,7 @@ class CellularBind(
     }
 
     fun close() {
-        callback?.let { runCatching { cm.unregisterNetworkCallback(it) } }
+        callback?.let { val _ = runCatching { cm.unregisterNetworkCallback(it) } }
     }
 }
 
@@ -80,7 +80,7 @@ object CellularNetwork {
                         if (cont.isActive) cont.resume(fallback)
                     }
                 }
-                cont.invokeOnCancellation { runCatching { cm.unregisterNetworkCallback(cb) } }
+                cont.invokeOnCancellation { val _ = runCatching { cm.unregisterNetworkCallback(cb) } }
                 try {
                     cm.requestNetwork(req, cb, main)
                     android.util.Log.i("Speed", "requestNetwork cellular posted")

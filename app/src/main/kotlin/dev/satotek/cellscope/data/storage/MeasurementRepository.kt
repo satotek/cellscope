@@ -76,7 +76,7 @@ class MeasurementRepository(
         if (started) return
         started = true
         scope.launch(ioDispatcher) {
-            runCatching {
+            val _ = runCatching {
                 dbMutex.withLock {
                     db.closeOrphanedSessions()
                     pruneLocked()

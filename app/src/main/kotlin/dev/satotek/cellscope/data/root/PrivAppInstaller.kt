@@ -66,7 +66,7 @@ object PrivAppInstaller {
         val pkg = context.packageName
         // Stage a copy in our own cache: root can read it from there regardless of /data/app SELinux labels.
         val staged = File(context.cacheDir, "$APP_DIR.apk")
-        runCatching { apk.copyTo(staged, overwrite = true) }.getOrElse { return "copy failed: ${it.message}" }
+        val _ = runCatching { apk.copyTo(staged, overwrite = true) }.getOrElse { return "copy failed: ${it.message}" }
         val script = """
             set -e
             M=$MODULE_DIR

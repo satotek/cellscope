@@ -98,8 +98,8 @@ class TelephonyRepository(
 
     fun stop() {
         physicalChannelCallbackActive = false
-        callback?.let { runCatching { tm.unregisterTelephonyCallback(it) } }
-        privCallback?.let { runCatching { tm.unregisterTelephonyCallback(it) } }
+        callback?.let { val _ = runCatching { tm.unregisterTelephonyCallback(it) } }
+        privCallback?.let { val _ = runCatching { tm.unregisterTelephonyCallback(it) } }
         callback = null; privCallback = null
     }
 

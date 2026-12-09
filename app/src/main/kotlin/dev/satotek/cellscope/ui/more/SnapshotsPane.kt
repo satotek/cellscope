@@ -132,7 +132,7 @@ internal fun SnapshotsPane(vm: MainViewModel?) {
         val rec = recordByAbsPath[f.absolutePath]
         if (rec != null) {
             scope.launch(Dispatchers.IO) {
-                runCatching { SnapshotWriter.shareJson(context, rec, resources.getString(R.string.share)) }
+                val _ = runCatching { SnapshotWriter.shareJson(context, rec, resources.getString(R.string.share)) }
             }
         }
     }

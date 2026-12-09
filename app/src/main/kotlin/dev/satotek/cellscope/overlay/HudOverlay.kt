@@ -114,7 +114,7 @@ class HudOverlay(
                         p.x = startX + dx.toInt()
                         p.y = startY + dy.toInt()
                         clampToScreen(window, p)
-                        runCatching { wm?.updateViewLayout(frame, p) }
+                        val _ = runCatching { wm?.updateViewLayout(frame, p) }
                     }
                     true
                 }
@@ -169,7 +169,7 @@ class HudOverlay(
     fun detach() {
         val v = root
         if (v != null) {
-            runCatching { wm?.removeView(v) }
+            val _ = runCatching { wm?.removeView(v) }
         }
         root = null; wm = null; params = null
         owner.detach()
@@ -192,7 +192,7 @@ class HudOverlay(
             p.y = (posOverride.second * d).roundToInt()
         }
         clampToScreen(window, p)
-        runCatching { window.updateViewLayout(frame, p) }
+        val _ = runCatching { window.updateViewLayout(frame, p) }
     }
 
     /** Keeps the overlay (and its close button) inside the safe screen area across sizes and rotations. */

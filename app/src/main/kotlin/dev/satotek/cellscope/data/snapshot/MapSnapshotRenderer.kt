@@ -71,7 +71,7 @@ object MapSnapshotRenderer {
                     return@suspendCancellableCoroutine
                 }
                 cont.invokeOnCancellation {
-                    runCatching { snapshotter.cancel() }
+                    val _ = runCatching { snapshotter.cancel() }
                 }
                 try {
                     snapshotter.start(
@@ -83,7 +83,7 @@ object MapSnapshotRenderer {
                         },
                     )
                 } catch (_: Exception) {
-                    runCatching { snapshotter.cancel() }
+                    val _ = runCatching { snapshotter.cancel() }
                     if (cont.isActive) cont.resume(null)
                 }
             }

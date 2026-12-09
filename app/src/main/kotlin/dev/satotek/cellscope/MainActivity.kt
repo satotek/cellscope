@@ -136,7 +136,7 @@ class MainActivity : ComponentActivity() {
     }
 
     override fun onDestroy() {
-        runCatching { unregisterReceiver(pipCycleReceiver) }
+        val _ = runCatching { unregisterReceiver(pipCycleReceiver) }
         super.onDestroy()
     }
 
@@ -182,7 +182,7 @@ class MainActivity : ComponentActivity() {
 
     private fun enterPip() {
         if (isInPictureInPictureMode) return
-        runCatching { enterPictureInPictureMode(pipParams(autoEnter = vm.pipAuto.value && !vm.overlayEnabled.value)) }
+        val _ = runCatching { enterPictureInPictureMode(pipParams(autoEnter = vm.pipAuto.value && !vm.overlayEnabled.value)) }
     }
 
     private fun requestPerms() { permLauncher.launch(perms) }

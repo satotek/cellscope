@@ -110,7 +110,7 @@ object Ndt7Client {
             trySend(SpeedProgress(SpeedPhase.ERROR, viaCellular = bound.viaCellular, errorKind = kind, errorDetail = detail))
         } finally {
             bound.close()
-            runCatching { client.dispatcher.executorService.shutdown() }
+            val _ = runCatching { client.dispatcher.executorService.shutdown() }
         }
         }
     }
@@ -259,7 +259,7 @@ object Ndt7Client {
             Log.i(TAG, "measure upload=$upload local=${localBytes.get()} server=${serverBytes.get()} wired=${wired()} minRtt=${minRtt.get()}")
             Measure(avg(e) ?: 0.0, minRtt.get())
         } finally {
-            runCatching { ws.close(1000, null) }
+            val _ = runCatching { ws.close(1000, null) }
         }
     }
 
@@ -292,7 +292,7 @@ object Ndt7Client {
     }
 
     private fun parseTcp(text: String, minRtt: AtomicReference<Double?>, serverBytes: AtomicLong) {
-        runCatching {
+        val _ = runCatching {
             val o = JSONObject(text)
             val tcp = o.optJSONObject("TCPInfo") ?: return
             if (tcp.has("MinRTT")) {

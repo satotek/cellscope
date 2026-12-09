@@ -721,8 +721,8 @@ class CellScopeDatabase(context: Context, name: String = DB_NAME) :
     override fun reclaimSpace() {
         val db = writableDatabase
         // VACUUM rewrites the main DB without free pages; truncating WAL then shrinks disk usage.
-        runCatching { db.execSQL("VACUUM") }
-        runCatching { db.rawQuery("PRAGMA wal_checkpoint(TRUNCATE)", null).close() }
+        val _ = runCatching { db.execSQL("VACUUM") }
+        val _ = runCatching { db.rawQuery("PRAGMA wal_checkpoint(TRUNCATE)", null).close() }
     }
 
     override fun forEachUnprotectedSampleBatch(

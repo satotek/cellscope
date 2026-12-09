@@ -46,7 +46,7 @@ class LocationRepository(context: Context) {
     }
 
     fun stop() {
-        listener?.let { current -> runCatching { manager.removeUpdates(current) } }
+        listener?.let { current -> val _ = runCatching { manager.removeUpdates(current) } }
         listener = null
     }
 }
