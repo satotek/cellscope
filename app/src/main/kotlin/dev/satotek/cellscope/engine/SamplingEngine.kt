@@ -95,6 +95,13 @@ class SamplingEngine(
     fun setUiVisible(visible: Boolean) {
         uiVisible.value = visible
     }
+
+    // Someone looking at the map wants their position now, so stillness does not pause GPS then.
+    @Volatile private var mapVisible = false
+
+    fun setMapVisible(visible: Boolean) {
+        mapVisible = visible
+    }
     private val repoJobs = ArrayList<Job>()
 
     private val _state = MutableStateFlow(Snapshot())
@@ -556,11 +563,11 @@ class SamplingEngine(
         val trigger = motionTrigger ?: return
         val cell = _state.value.serving?.cellId
         when {
-            gpsPaused -> if (!gpsPauseWhenStill() || stillness.isNewCell(cell)) startLocation(fresh = false)
+            gpsPaused -> if (mapVisible || !gpsPauseWhenStill() || stillness.isNewCell(cell)) startLocation(fresh = false)
 
             gpsRunning -> {
                 stillness.onServingCell(cell)
-                if (gpsPauseWhenStill() && trigger.available && stillness.isStill(elapsedRealtime())) {
+                if (!mapVisible && gpsPauseWhenStill() && trigger.available && stillness.isStill(elapsedRealtime())) {
                     locationSource.stop()
                     gpsRunning = false
                     gpsPaused = true

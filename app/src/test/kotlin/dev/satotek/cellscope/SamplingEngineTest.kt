@@ -219,6 +219,29 @@ class SamplingEngineTest {
     }
 
     @Test
+    fun anOpenMapKeepsGpsOnAndWakesItFromAPause() = runTest {
+        val motion = FakeMotionTrigger()
+        val h = Harness(this, listOf(sim(1, dds = true)), gpsEnabled = true, motion = motion)
+        try {
+            h.start()
+            h.stayPut()
+            assertFalse(h.locationSource.running)
+
+            h.engine.setMapVisible(true)
+            h.tick()
+            assertTrue("opening the map resumes GPS", h.locationSource.running)
+            h.stayPut()
+            assertTrue("and keeps it on while shown", h.locationSource.running)
+
+            h.engine.setMapVisible(false)
+            h.tick()
+            assertFalse("still past the window once the map is closed", h.locationSource.running)
+        } finally {
+            h.close()
+        }
+    }
+
+    @Test
     fun turningPausingOffResumesGps() = runTest {
         val h = Harness(this, listOf(sim(1, dds = true)), gpsEnabled = true, motion = FakeMotionTrigger())
         try {

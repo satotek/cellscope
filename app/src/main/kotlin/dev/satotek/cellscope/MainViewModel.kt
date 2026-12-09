@@ -343,6 +343,8 @@ class MainViewModel(private val dependencies: AppDependencies) : ViewModel() {
         settings.stackedPanels.value = panels
     }
 
+    fun setMapVisible(visible: Boolean) = engine.setMapVisible(visible)
+
     val signalHintSeen: StateFlow<Boolean> = settings.signalHintSeen.flow
     fun markSignalHintSeen() {
         settings.signalHintSeen.value = true
