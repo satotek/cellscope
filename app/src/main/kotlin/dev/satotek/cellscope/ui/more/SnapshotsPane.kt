@@ -69,7 +69,7 @@ import dev.satotek.cellscope.ui.components.Panel
 import dev.satotek.cellscope.ui.components.StructuredMigrationWarningPanel
 import dev.satotek.cellscope.ui.components.shareFiles
 import dev.satotek.cellscope.ui.snapshot.SnapshotPreview
-import dev.satotek.cellscope.ui.theme.Mono
+import dev.satotek.cellscope.ui.theme.Numeric
 import dev.satotek.cellscope.ui.theme.Palette
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -156,7 +156,7 @@ internal fun SnapshotsPane(vm: MainViewModel?) {
         val thumb = remember(f) { if (f.isFile) decodeThumb(f) else null }
         ListItem(
             supportingContent = {
-                Text(summaryText, fontFamily = Mono, style = MaterialTheme.typography.bodySmall, color = Palette.textDim)
+                Text(summaryText, fontFamily = Numeric, style = MaterialTheme.typography.bodySmall, color = Palette.textDim)
             },
             leadingContent = {
                 Box(contentAlignment = Alignment.Center) {
@@ -184,7 +184,7 @@ internal fun SnapshotsPane(vm: MainViewModel?) {
             modifier = clickable,
             colors = ListItemDefaults.colors(containerColor = rowColor(selected)),
         ) {
-            Text(timeText, fontFamily = Mono, fontSize = 13.sp)
+            Text(timeText, fontFamily = Numeric, fontSize = 13.sp)
         }
     }
     previewAt?.let { start ->
@@ -261,7 +261,7 @@ private fun FileListScaffold(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.SpaceBetween,
                     ) {
-                        Text("${files.size} · ${fmtSize(totalBytes)}", fontFamily = Mono, style = MaterialTheme.typography.bodySmall, color = Palette.textDim)
+                        Text("${files.size} · ${fmtSize(totalBytes)}", fontFamily = Numeric, style = MaterialTheme.typography.bodySmall, color = Palette.textDim)
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             headerAction()
                             if (files.isNotEmpty()) {
@@ -275,7 +275,7 @@ private fun FileListScaffold(
             }
             item { banner() }
             if (files.isEmpty()) {
-                item { Text("—", fontFamily = Mono, color = Palette.textDim) }
+                item { Text("—", fontFamily = Numeric, color = Palette.textDim) }
             } else {
                 item {
                     Panel(padding = 0.dp) {
@@ -303,7 +303,7 @@ private fun FileListScaffold(
         AlertDialog(
             onDismissRequest = { confirmAll = false },
             title = { Text(deleteAllTitle) },
-            text = { Text("${files.size} · ${fmtSize(totalBytes)}", fontFamily = Mono) },
+            text = { Text("${files.size} · ${fmtSize(totalBytes)}", fontFamily = Numeric) },
             confirmButton = {
                 Button(
                     onClick = {

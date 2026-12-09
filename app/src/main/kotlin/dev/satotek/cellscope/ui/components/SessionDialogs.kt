@@ -48,7 +48,7 @@ import dev.satotek.cellscope.data.storage.ExportFormat
 import dev.satotek.cellscope.data.storage.RangePreview
 import dev.satotek.cellscope.data.storage.SessionRecord
 import dev.satotek.cellscope.engine.HistoryStore
-import dev.satotek.cellscope.ui.theme.Mono
+import dev.satotek.cellscope.ui.theme.Numeric
 import dev.satotek.cellscope.ui.theme.Palette
 import java.text.NumberFormat
 import java.text.SimpleDateFormat
@@ -187,7 +187,7 @@ private fun RangeSummary(preview: RangePreview?) {
             }
         } ?: "…",
         style = MaterialTheme.typography.bodyMedium,
-        fontFamily = Mono,
+        fontFamily = Numeric,
         color = Palette.text,
     )
 }

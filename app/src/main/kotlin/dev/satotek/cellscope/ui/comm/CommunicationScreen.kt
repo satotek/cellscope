@@ -63,7 +63,7 @@ import dev.satotek.cellscope.ui.components.fmtMbps
 import dev.satotek.cellscope.ui.components.fmtMs
 import dev.satotek.cellscope.ui.components.standbyDdsLabel
 import dev.satotek.cellscope.ui.more.SpeedHistoryPane
-import dev.satotek.cellscope.ui.theme.Mono
+import dev.satotek.cellscope.ui.theme.Numeric
 import dev.satotek.cellscope.ui.theme.Palette
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -177,7 +177,7 @@ fun RttChartPanel(
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
                 Text(stringResource(R.string.ping_rtt), style = MaterialTheme.typography.labelSmall, color = Palette.textDim)
-                Text("min ${fmtMs(st.min)} · avg ${fmtMs(st.avg)} · max ${fmtMs(st.max)} · jitter ${fmtMs(st.jitter)} · loss ${String.format(Locale.US, "%.1f", st.lossPct)}%", fontFamily = Mono, fontSize = 11.sp, color = Palette.text)
+                Text("min ${fmtMs(st.min)} · avg ${fmtMs(st.avg)} · max ${fmtMs(st.max)} · jitter ${fmtMs(st.jitter)} · loss ${String.format(Locale.US, "%.1f", st.lossPct)}%", fontFamily = Numeric, fontSize = 11.sp, color = Palette.text)
             }
             val c = Palette.rtt(lastRtt)
             Text(
@@ -188,7 +188,7 @@ fun RttChartPanel(
                 } else {
                     lastRtt.toInt().toString()
                 },
-                fontFamily = Mono,
+                fontFamily = Numeric,
                 fontWeight = FontWeight.Bold,
                 style = MaterialTheme.typography.headlineMedium,
                 color = c,
@@ -294,7 +294,7 @@ private fun SpeedBlock(
         Text(
             shownMbps?.let { String.format(Locale.US, "%.1f", it) } ?: "—",
             style = MaterialTheme.typography.displayLarge,
-            fontFamily = Mono,
+            fontFamily = Numeric,
             color = Palette.text,
         )
         Text("Mbps · $phaseLabel", style = MaterialTheme.typography.bodySmall, color = Palette.textDim)
@@ -305,7 +305,7 @@ private fun SpeedBlock(
             val frac = (progress.elapsedMs / 10_000f).coerceIn(0f, 1f)
             LinearWavyProgressIndicator(progress = { frac }, modifier = Modifier.fillMaxWidth())
         }
-        progress.server?.let { Text(it, fontFamily = Mono, fontSize = 11.sp, color = Palette.textDim, modifier = Modifier.padding(top = 6.dp)) }
+        progress.server?.let { Text(it, fontFamily = Numeric, fontSize = 11.sp, color = Palette.textDim, modifier = Modifier.padding(top = 6.dp)) }
         Spacer(Modifier.height(8.dp))
         TextButton(onClick = onCancel, shapes = ButtonDefaults.shapes()) { Text(stringResource(R.string.cancel)) }
     } else {
@@ -315,14 +315,14 @@ private fun SpeedBlock(
             Text(stringResource(R.string.speed_test))
         }
         if (progress?.phase == SpeedPhase.ERROR) {
-            Text(progress.speedErrorText(), fontFamily = Mono, style = MaterialTheme.typography.bodySmall, color = Palette.poor, modifier = Modifier.padding(top = 6.dp))
+            Text(progress.speedErrorText(), fontFamily = Numeric, style = MaterialTheme.typography.bodySmall, color = Palette.poor, modifier = Modifier.padding(top = 6.dp))
         }
         val shown = progress?.result ?: last
         shown?.let { r ->
             val tm = SimpleDateFormat("HH:mm", Locale.US).format(Date(r.t))
             Text(
                 "▼ ${fmtSpeed(r.dlMbps)} Mbps · ▲ ${fmtSpeed(r.ulMbps)} Mbps · RTT ${r.minRttMs?.let { String.format(Locale.US, "%.0f", it) } ?: "—"} ms · $tm",
-                fontFamily = Mono,
+                fontFamily = Numeric,
                 style = MaterialTheme.typography.bodySmall,
                 color = Palette.text,
                 modifier = Modifier.padding(top = 8.dp),

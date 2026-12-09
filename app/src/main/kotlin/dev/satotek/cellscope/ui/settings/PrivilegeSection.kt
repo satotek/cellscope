@@ -38,7 +38,7 @@ import dev.satotek.cellscope.ui.components.SwitchRow
 import dev.satotek.cellscope.ui.components.Tag
 import dev.satotek.cellscope.ui.components.UnderRow
 import dev.satotek.cellscope.ui.components.labelRes
-import dev.satotek.cellscope.ui.theme.Mono
+import dev.satotek.cellscope.ui.theme.Numeric
 import dev.satotek.cellscope.ui.theme.Palette
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
@@ -109,7 +109,7 @@ internal fun LazyListScope.privilegeSection(
                             },
                             color = if (privApp == PrivAppInstaller.State.ACTIVE) Palette.nr else Palette.textDim,
                         )
-                        privAppError?.let { Text(it, color = Palette.poor, fontFamily = Mono, fontSize = 11.sp) }
+                        privAppError?.let { Text(it, color = Palette.poor, fontFamily = Numeric, fontSize = 11.sp) }
                     }
                 },
                 trailing = { InfoButton(stringResource(R.string.privapp_mode), stringResource(R.string.privapp_mode_p1), stringResource(R.string.privapp_mode_p2), stringResource(R.string.privapp_mode_p3)) },

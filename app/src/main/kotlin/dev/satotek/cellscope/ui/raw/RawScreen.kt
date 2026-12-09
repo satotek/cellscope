@@ -20,7 +20,7 @@ import dev.satotek.cellscope.R
 import dev.satotek.cellscope.data.model.Snapshot
 import dev.satotek.cellscope.ui.components.KeyValueRow
 import dev.satotek.cellscope.ui.components.Panel
-import dev.satotek.cellscope.ui.theme.Mono
+import dev.satotek.cellscope.ui.theme.Code
 import dev.satotek.cellscope.ui.theme.Palette
 
 /** Root-sourced raw views: RIL radio log, PhysicalChannelConfig line, modem props, ServiceState string. */
@@ -37,7 +37,7 @@ fun RawScreen(s: Snapshot, showTitle: Boolean = true) {
                         true -> if (r.enabled) "su · polling" else "su · off"
                         false -> "no su"
                     },
-                    fontFamily = Mono,
+                    fontFamily = Code,
                     color = Palette.textDim,
                     style = MaterialTheme.typography.bodySmall,
                 )
@@ -50,19 +50,19 @@ fun RawScreen(s: Snapshot, showTitle: Boolean = true) {
                     Text("—", color = Palette.textDim)
                 } else {
                     Column(Modifier.horizontalScroll(rememberScrollState())) {
-                        SelectionContainer { Column { r.radioLog.takeLast(60).forEach { Text(it, fontFamily = Mono, fontSize = 10.sp, color = Palette.text, softWrap = false) } } }
+                        SelectionContainer { Column { r.radioLog.takeLast(60).forEach { Text(it, fontFamily = Code, fontSize = 10.sp, color = Palette.text, softWrap = false) } } }
                     }
                 }
             }
         }
         item {
             Panel(title = "mPhysicalChannelConfigs") {
-                SelectionContainer { Text(r.physicalChannelsRaw.ifBlank { "—" }, fontFamily = Mono, fontSize = 10.sp, color = Palette.text) }
+                SelectionContainer { Text(r.physicalChannelsRaw.ifBlank { "—" }, fontFamily = Code, fontSize = 10.sp, color = Palette.text) }
             }
         }
         item {
             Panel(title = "ServiceState.toString()") {
-                SelectionContainer { Text(s.network.rawServiceState.ifBlank { "—" }, fontFamily = Mono, fontSize = 10.sp, color = Palette.text) }
+                SelectionContainer { Text(s.network.rawServiceState.ifBlank { "—" }, fontFamily = Code, fontSize = 10.sp, color = Palette.text) }
             }
         }
         item {

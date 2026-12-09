@@ -16,7 +16,7 @@ import dev.satotek.cellscope.R
 import dev.satotek.cellscope.data.model.SignalSample
 import dev.satotek.cellscope.ui.components.Series
 import dev.satotek.cellscope.ui.components.fmtMbps
-import dev.satotek.cellscope.ui.theme.Mono
+import dev.satotek.cellscope.ui.theme.Numeric
 import dev.satotek.cellscope.ui.theme.Palette
 
 /**
@@ -147,13 +147,13 @@ internal fun ChartMetric.plot(visible: List<SignalSample>, servingColor: Color, 
 internal fun MetricReadout(metric: ChartMetric, smp: SignalSample?, modifier: Modifier = Modifier) {
     Row(modifier, verticalAlignment = Alignment.Bottom) {
         @Composable fun big(text: String, color: Color, unit: String) {
-            Text(text, fontFamily = Mono, fontWeight = FontWeight.Bold, style = MaterialTheme.typography.headlineSmall, color = color)
+            Text(text, fontFamily = Numeric, fontWeight = FontWeight.Bold, style = MaterialTheme.typography.headlineSmall, color = color)
             Text(" $unit", style = MaterialTheme.typography.labelSmall, color = Palette.textDim)
         }
 
         @Composable fun small(label: String, text: String, color: Color) {
             Text("$label ", style = MaterialTheme.typography.labelSmall, color = Palette.textDim)
-            Text(text, fontFamily = Mono, style = MaterialTheme.typography.titleMedium, color = color)
+            Text(text, fontFamily = Numeric, style = MaterialTheme.typography.titleMedium, color = color)
             Spacer(Modifier.width(14.dp))
         }
         when (metric) {

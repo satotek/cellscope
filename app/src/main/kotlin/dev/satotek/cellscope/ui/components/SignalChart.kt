@@ -31,7 +31,7 @@ import androidx.compose.ui.unit.sp
 import dev.satotek.cellscope.data.model.CellEvent
 import dev.satotek.cellscope.data.model.CellEventKind
 import dev.satotek.cellscope.data.model.SignalSample
-import dev.satotek.cellscope.ui.theme.Mono
+import dev.satotek.cellscope.ui.theme.Numeric
 import dev.satotek.cellscope.ui.theme.Palette
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.coroutineScope
@@ -78,8 +78,8 @@ fun SignalChart(
     val grid = Palette.outline
     val dim = Palette.textDim
     val hoColor = Palette.wcdma
-    val axisStyle = TextStyle(fontFamily = Mono, fontSize = 9.sp, color = dim)
-    val pillStyle = TextStyle(fontFamily = Mono, fontSize = 10.sp, color = Palette.bg)
+    val axisStyle = TextStyle(fontFamily = Numeric, fontFeatureSettings = "tnum", fontSize = 9.sp, color = dim)
+    val pillStyle = TextStyle(fontFamily = Numeric, fontFeatureSettings = "tnum", fontSize = 10.sp, color = Palette.bg)
     val timeFmt = SimpleDateFormat("HH:mm", Locale.US)
     val timeFmtSec = SimpleDateFormat("HH:mm:ss", Locale.US)
 
@@ -205,7 +205,7 @@ fun SignalChart(
             val xx = x(e.t)
             val col = if (e.kind == CellEventKind.HANDOVER) dim else hoColor
             drawLine(col, Offset(xx, plot.top), Offset(xx, plot.bottom), 1.5f, pathEffect = PathEffect.dashPathEffect(floatArrayOf(6f, 4f)))
-            val txt = tm.measure(e.to.band, TextStyle(fontFamily = Mono, fontSize = 8.sp, color = col))
+            val txt = tm.measure(e.to.band, TextStyle(fontFamily = Numeric, fontFeatureSettings = "tnum", fontSize = 8.sp, color = col))
             drawText(txt, topLeft = Offset(xx + 2.dp.toPx(), plot.top))
         }
         // cursor

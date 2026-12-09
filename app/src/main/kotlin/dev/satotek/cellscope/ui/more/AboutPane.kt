@@ -65,7 +65,8 @@ import dev.satotek.cellscope.ui.components.Panel
 import dev.satotek.cellscope.ui.components.SwitchRow
 import dev.satotek.cellscope.ui.components.Tag
 import dev.satotek.cellscope.ui.components.labelRes
-import dev.satotek.cellscope.ui.theme.Mono
+import dev.satotek.cellscope.ui.theme.Code
+import dev.satotek.cellscope.ui.theme.Numeric
 import dev.satotek.cellscope.ui.theme.Palette
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -123,7 +124,7 @@ internal fun AboutPane(
                     Text("CellScope", style = MaterialTheme.typography.headlineSmall, color = Palette.text)
                     Text(
                         "$version ($code) · ${stringResource(if (debug) R.string.build_debug else R.string.build_release)}",
-                        fontFamily = Mono,
+                        fontFamily = Numeric,
                         fontSize = 13.sp,
                         color = Palette.textDim,
                     )
@@ -190,7 +191,7 @@ private fun UpdatePanel(
     }
     Panel(padding = 0.dp) {
         Column(Modifier.padding(start = 18.dp, end = 18.dp, top = 18.dp, bottom = 12.dp)) {
-            Text(stringResource(R.string.update_title).uppercase(), style = MaterialTheme.typography.labelSmall, color = Palette.textDim)
+            Text(stringResource(R.string.update_title), style = MaterialTheme.typography.labelSmall, color = Palette.textDim)
             Spacer(Modifier.height(10.dp))
             Text(
                 when (update) {
@@ -335,7 +336,7 @@ private fun ReleaseNotes(lines: List<NoteLine>) {
 @Composable
 private fun LinkRow(title: String, value: String?, external: Boolean = false, onClick: () -> Unit) {
     ListItem(
-        supportingContent = value?.let { { Text(it, fontFamily = Mono, style = MaterialTheme.typography.bodySmall, color = Palette.textDim) } },
+        supportingContent = value?.let { { Text(it, fontFamily = Numeric, style = MaterialTheme.typography.bodySmall, color = Palette.textDim) } },
         trailingContent = {
             Icon(if (external) Icons.AutoMirrored.Outlined.OpenInNew else Icons.AutoMirrored.Outlined.KeyboardArrowRight, null, tint = Palette.textDim)
         },
@@ -352,6 +353,6 @@ internal fun AssetTextPane(name: String) {
     val context = LocalContext.current
     val text = remember(name) { runCatching { context.assets.open(name).bufferedReader().readText() }.getOrElse { "—" } }
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp)) {
-        Panel { Text(text, fontFamily = Mono, style = MaterialTheme.typography.bodySmall, color = Palette.text) }
+        Panel { Text(text, fontFamily = Code, style = MaterialTheme.typography.bodySmall, color = Palette.text) }
     }
 }

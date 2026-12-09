@@ -36,7 +36,7 @@ import dev.satotek.cellscope.data.speed.SpeedResult
 import dev.satotek.cellscope.ui.components.FILE_AUTHORITY
 import dev.satotek.cellscope.ui.components.Panel
 import dev.satotek.cellscope.ui.components.StructuredMigrationWarningPanel
-import dev.satotek.cellscope.ui.theme.Mono
+import dev.satotek.cellscope.ui.theme.Numeric
 import dev.satotek.cellscope.ui.theme.Palette
 import kotlinx.coroutines.launch
 import java.io.File
@@ -60,7 +60,7 @@ internal fun SpeedHistoryPane(vm: MainViewModel, results: List<SpeedResult>) {
         }
         item {
             Row(Modifier.fillMaxWidth().padding(bottom = 8.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
-                Text("${visible.size}", fontFamily = Mono, style = MaterialTheme.typography.bodySmall, color = Palette.textDim)
+                Text("${visible.size}", fontFamily = Numeric, style = MaterialTheme.typography.bodySmall, color = Palette.textDim)
                 if (visible.isNotEmpty()) {
                     TextButton(onClick = {
                         scope.launch {
@@ -72,7 +72,7 @@ internal fun SpeedHistoryPane(vm: MainViewModel, results: List<SpeedResult>) {
             }
         }
         if (visible.isEmpty()) {
-            item { Text("—", fontFamily = Mono, color = Palette.textDim) }
+            item { Text("—", fontFamily = Numeric, color = Palette.textDim) }
         } else {
             item {
                 Panel(padding = 0.dp) {
@@ -83,7 +83,7 @@ internal fun SpeedHistoryPane(vm: MainViewModel, results: List<SpeedResult>) {
                                     supportingContent = {
                                         Text(
                                             "RTT ${r.minRttMs?.let { String.format(Locale.US, "%.0f", it) } ?: "—"} ms · ${r.rat} ${r.band} PCI ${r.pci ?: "—"} · ${r.rsrp ?: "—"} dBm",
-                                            fontFamily = Mono,
+                                            fontFamily = Numeric,
                                             style = MaterialTheme.typography.bodySmall,
                                             color = Palette.textDim,
                                         )
@@ -92,7 +92,7 @@ internal fun SpeedHistoryPane(vm: MainViewModel, results: List<SpeedResult>) {
                                 ) {
                                     Text(
                                         "${fmtT.format(Date(r.t))}  ▼ ${String.format(Locale.US, "%.1f", r.dlMbps)}  ▲ ${String.format(Locale.US, "%.1f", r.ulMbps)}",
-                                        fontFamily = Mono,
+                                        fontFamily = Numeric,
                                         fontSize = 13.sp,
                                     )
                                 }

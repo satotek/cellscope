@@ -46,7 +46,7 @@ import dev.satotek.cellscope.R
 import dev.satotek.cellscope.data.backup.BackupArchive
 import dev.satotek.cellscope.data.backup.MeasurementBackupMode
 import dev.satotek.cellscope.ui.components.Panel
-import dev.satotek.cellscope.ui.theme.Mono
+import dev.satotek.cellscope.ui.theme.Numeric
 import dev.satotek.cellscope.ui.theme.Palette
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -178,6 +178,6 @@ internal fun BackupPane(vm: MainViewModel?) {
             Text(stringResource(R.string.backup_import))
         }
         val note = if (busy) stringResource(R.string.backup_working) else message
-        if (note != null) Text(note, fontFamily = Mono, style = MaterialTheme.typography.bodySmall, color = Palette.textDim)
+        if (note != null) Text(note, fontFamily = Numeric, style = MaterialTheme.typography.bodySmall, color = Palette.textDim)
     }
 }

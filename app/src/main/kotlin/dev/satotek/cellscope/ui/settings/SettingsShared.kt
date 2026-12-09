@@ -22,7 +22,7 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.sp
 import dev.satotek.cellscope.R
-import dev.satotek.cellscope.ui.theme.Mono
+import dev.satotek.cellscope.ui.theme.Numeric
 import dev.satotek.cellscope.ui.theme.Palette
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
@@ -52,7 +52,7 @@ internal fun TextSettingDialog(
                 value = draft,
                 onValueChange = { draft = it },
                 singleLine = true,
-                placeholder = { Text(placeholder, fontFamily = Mono, fontSize = 13.sp, color = Palette.textDim) },
+                placeholder = { Text(placeholder, fontFamily = Numeric, fontSize = 13.sp, color = Palette.textDim) },
                 textStyle = MaterialTheme.typography.bodyMedium.copy(fontFamily = FontFamily.Monospace),
                 keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
                 keyboardActions = KeyboardActions(onDone = { submit() }),

@@ -38,7 +38,7 @@ import androidx.core.content.FileProvider
 import dev.satotek.cellscope.BuildConfig
 import dev.satotek.cellscope.R
 import dev.satotek.cellscope.ui.components.Panel
-import dev.satotek.cellscope.ui.theme.Mono
+import dev.satotek.cellscope.ui.theme.Numeric
 import dev.satotek.cellscope.ui.theme.Palette
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch

@@ -31,7 +31,7 @@ import androidx.compose.ui.unit.sp
 import dev.satotek.cellscope.data.model.CellEvent
 import dev.satotek.cellscope.data.model.CellEventKind
 import dev.satotek.cellscope.data.model.Rat
-import dev.satotek.cellscope.ui.theme.Mono
+import dev.satotek.cellscope.ui.theme.Numeric
 import dev.satotek.cellscope.ui.theme.Palette
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -51,7 +51,7 @@ fun Panel(modifier: Modifier = Modifier, title: String? = null, accent: Color? =
                 if (accent != null) Box(Modifier.size(8.dp).clip(CircleShape).background(accent))
                 if (accent != null) Spacer(Modifier.width(8.dp))
                 Text(
-                    title.uppercase(),
+                    title,
                     style = MaterialTheme.typography.labelSmall,
                     color = Palette.textDim,
                     modifier = Modifier.weight(1f),
@@ -74,7 +74,7 @@ fun Metric(label: String, value: String, modifier: Modifier = Modifier, unit: St
     Column(modifier) {
         Text(label, style = MaterialTheme.typography.labelSmall, color = Palette.textDim, maxLines = 1, overflow = TextOverflow.Ellipsis)
         Row(verticalAlignment = Alignment.Bottom) {
-            Text(value, fontFamily = Mono, fontWeight = FontWeight.SemiBold, fontSize = if (big) 26.sp else 17.sp, color = color, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(value, fontFamily = Numeric, fontWeight = FontWeight.SemiBold, fontSize = if (big) 26.sp else 17.sp, color = color, maxLines = 1, overflow = TextOverflow.Ellipsis)
             if (unit != null) {
                 Spacer(Modifier.width(3.dp))
                 Text(unit, style = MaterialTheme.typography.bodySmall, color = Palette.textDim, modifier = Modifier.padding(bottom = 2.dp))
@@ -91,7 +91,7 @@ fun RatChip(rat: Rat, text: String = rat.label, filled: Boolean = true) {
             .clip(MaterialTheme.shapes.small)
             .background(if (filled) c else c.copy(alpha = 0.14f))
             .padding(horizontal = 9.dp, vertical = 4.dp),
-    ) { Text(text, fontFamily = Mono, fontWeight = FontWeight.Bold, style = MaterialTheme.typography.bodySmall, color = if (filled) Palette.bg else c) }
+    ) { Text(text, fontFamily = Numeric, fontWeight = FontWeight.Bold, style = MaterialTheme.typography.bodySmall, color = if (filled) Palette.bg else c) }
 }
 
 @Composable
@@ -103,7 +103,7 @@ fun Tag(text: String, color: Color = Palette.textDim, onClick: (() -> Unit)? = n
             .then(if (onClick != null) Modifier.clickable(role = Role.Button, onClick = onClick) else Modifier)
             .padding(horizontal = 8.dp, vertical = 3.dp),
     ) {
-        Text(text, fontFamily = Mono, fontSize = 11.sp, color = color)
+        Text(text, fontFamily = Numeric, fontSize = 11.sp, color = color)
     }
 }
 
@@ -120,7 +120,7 @@ fun LevelBar(value: Int?, min: Int, max: Int, color: Color, modifier: Modifier =
 fun KeyValueRow(k: String, v: String, vColor: Color = Palette.text) {
     Row(Modifier.fillMaxWidth().padding(vertical = 3.dp), horizontalArrangement = Arrangement.SpaceBetween) {
         Text(k, style = MaterialTheme.typography.bodySmall, color = Palette.textDim)
-        Text(v, fontFamily = Mono, fontSize = 13.sp, color = vColor, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Text(v, fontFamily = Numeric, fontSize = 13.sp, color = vColor, maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
 }
 
@@ -134,7 +134,7 @@ fun fmtBw(khz: Int?): String = khz?.let { if (it % 1000 == 0) "${it / 1000} MHz"
 fun EventRow(e: CellEvent, count: Int = 1) {
     val fmtT = SimpleDateFormat("HH:mm:ss", Locale.US)
     Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-        Text(fmtT.format(Date(e.t)), fontFamily = Mono, style = MaterialTheme.typography.bodySmall, color = Palette.textDim)
+        Text(fmtT.format(Date(e.t)), fontFamily = Numeric, style = MaterialTheme.typography.bodySmall, color = Palette.textDim)
         Spacer(Modifier.width(8.dp))
         Tag(
             e.kind.code,
@@ -145,14 +145,14 @@ fun EventRow(e: CellEvent, count: Int = 1) {
             },
         )
         Spacer(Modifier.width(8.dp))
-        Text("${e.from.band} PCI ${fmt(e.from.pci)}", fontFamily = Mono, style = MaterialTheme.typography.bodySmall, color = Palette.rat(e.from.rat))
-        Text(if (count > 1) "  ⇄  " else "  →  ", fontFamily = Mono, style = MaterialTheme.typography.bodySmall, color = Palette.textDim)
-        Text("${e.to.band} PCI ${fmt(e.to.pci)}", fontFamily = Mono, style = MaterialTheme.typography.bodySmall, color = Palette.rat(e.to.rat), fontWeight = FontWeight.SemiBold)
+        Text("${e.from.band} PCI ${fmt(e.from.pci)}", fontFamily = Numeric, style = MaterialTheme.typography.bodySmall, color = Palette.rat(e.from.rat))
+        Text(if (count > 1) "  ⇄  " else "  →  ", fontFamily = Numeric, style = MaterialTheme.typography.bodySmall, color = Palette.textDim)
+        Text("${e.to.band} PCI ${fmt(e.to.pci)}", fontFamily = Numeric, style = MaterialTheme.typography.bodySmall, color = Palette.rat(e.to.rat), fontWeight = FontWeight.SemiBold)
         Spacer(Modifier.weight(1f))
         if (count > 1) {
             Tag("×$count", Palette.poor)
         } else {
-            Text("${fmt(e.from.rsrp)}→${fmt(e.to.rsrp)}", fontFamily = Mono, fontSize = 11.sp, color = Palette.textDim)
+            Text("${fmt(e.from.rsrp)}→${fmt(e.to.rsrp)}", fontFamily = Numeric, fontSize = 11.sp, color = Palette.textDim)
         }
     }
 }

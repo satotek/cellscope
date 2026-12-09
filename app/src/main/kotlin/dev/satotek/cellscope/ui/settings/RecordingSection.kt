@@ -61,7 +61,7 @@ import dev.satotek.cellscope.ui.components.SettingRow
 import dev.satotek.cellscope.ui.components.StartRecordingDialog
 import dev.satotek.cellscope.ui.components.SwitchRow
 import dev.satotek.cellscope.ui.components.savedRangeMessage
-import dev.satotek.cellscope.ui.theme.Mono
+import dev.satotek.cellscope.ui.theme.Numeric
 import dev.satotek.cellscope.ui.theme.Palette
 import kotlinx.coroutines.launch
 import java.text.SimpleDateFormat
@@ -303,8 +303,8 @@ internal fun LazyListScope.recordSection(
                 Icons.Outlined.Storage,
                 subtitle = {
                     Column {
-                        Text(usageText, fontFamily = Mono)
-                        Text(oldestText, fontFamily = Mono, style = MaterialTheme.typography.bodySmall, color = Palette.textDim)
+                        Text(usageText, fontFamily = Numeric)
+                        Text(oldestText, fontFamily = Numeric, style = MaterialTheme.typography.bodySmall, color = Palette.textDim)
                     }
                 },
             )
@@ -332,7 +332,7 @@ internal fun LazyListScope.recordSection(
                             )
                             Text(
                                 structuredMigration.failedFiles.joinToString("\n"),
-                                fontFamily = Mono,
+                                fontFamily = Numeric,
                                 style = MaterialTheme.typography.bodySmall,
                                 color = Palette.text,
                             )
@@ -369,7 +369,7 @@ internal fun LazyListScope.recordSection(
                 Icons.Outlined.DeleteSweep,
                 subtitle = {
                     val h by vm.history.collectAsStateWithLifecycle()
-                    Text("${h.samples.size} samples · ${h.events.size} events", fontFamily = Mono)
+                    Text("${h.samples.size} samples · ${h.events.size} events", fontFamily = Numeric)
                 },
                 trailing = { FilledTonalButton(onClick = { onConfirm("clear") }, shapes = ButtonDefaults.shapes(), contentPadding = ButtonDefaults.ExtraSmallContentPadding) { Text(stringResource(R.string.clear)) } },
             )

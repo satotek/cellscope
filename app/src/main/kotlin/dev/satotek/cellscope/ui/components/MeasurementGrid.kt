@@ -20,7 +20,7 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import dev.satotek.cellscope.ui.theme.Mono
+import dev.satotek.cellscope.ui.theme.Numeric
 import dev.satotek.cellscope.ui.theme.Palette
 
 data class MeasurementValue(
@@ -57,7 +57,8 @@ fun MeasurementGrid(values: List<MeasurementValue>, preferredColumns: Int = 4) {
                                 item.value,
                                 modifier = Modifier.heightIn(min = (if (item.prominent) 48f else 24f).times(scale).dp),
                                 style = TextStyle(
-                                    fontFamily = Mono,
+                                    fontFamily = Numeric,
+                                    fontFeatureSettings = "tnum",
                                     fontWeight = if (item.prominent) FontWeight.Bold else FontWeight.Medium,
                                     fontSize = size,
                                     color = color,

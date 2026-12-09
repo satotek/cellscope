@@ -63,8 +63,9 @@ import dev.satotek.cellscope.ui.components.fmtBw
 import dev.satotek.cellscope.ui.components.fmtMhz
 import dev.satotek.cellscope.ui.components.noServiceLabel
 import dev.satotek.cellscope.ui.components.nrStatusLabel
+import dev.satotek.cellscope.ui.theme.Code
 import dev.satotek.cellscope.ui.theme.LocalSignalThresholds
-import dev.satotek.cellscope.ui.theme.Mono
+import dev.satotek.cellscope.ui.theme.Numeric
 import dev.satotek.cellscope.ui.theme.Palette
 import java.util.Locale
 
@@ -96,12 +97,12 @@ internal fun ServingHero(c: CellEntry?, s: Snapshot, history: HistoryWindow = Hi
             Column(horizontalAlignment = Alignment.End) {
                 Text(
                     c.bandLabel,
-                    fontFamily = Mono,
+                    fontFamily = Numeric,
                     fontWeight = FontWeight.Bold,
                     style = MaterialTheme.typography.headlineMedium,
                     color = Palette.rat(rat),
                 )
-                Text("PCI ${fmt(c.pci)}", fontFamily = Mono, style = MaterialTheme.typography.bodySmall, color = Palette.textDim)
+                Text("PCI ${fmt(c.pci)}", fontFamily = Numeric, style = MaterialTheme.typography.bodySmall, color = Palette.textDim)
             }
         }
         Spacer(Modifier.height(12.dp))
@@ -124,7 +125,7 @@ private fun RsrpReadout(c: CellEntry) {
     Row(verticalAlignment = Alignment.Bottom) {
         Text(
             fmt(c.rsrp),
-            fontFamily = Mono,
+            fontFamily = Numeric,
             fontWeight = FontWeight.Bold,
             fontSize = 56.sp,
             lineHeight = 56.sp,
@@ -170,7 +171,7 @@ private fun SideFigure(label: String, value: Int, unit: String, color: Color) {
     Row(verticalAlignment = Alignment.Bottom) {
         Text(label, style = MaterialTheme.typography.labelSmall, color = Palette.textDim)
         Spacer(Modifier.width(6.dp))
-        Text(fmt(value), fontFamily = Mono, fontWeight = FontWeight.SemiBold, fontSize = 18.sp, color = color)
+        Text(fmt(value), fontFamily = Numeric, fontWeight = FontWeight.SemiBold, fontSize = 18.sp, color = color)
         Spacer(Modifier.width(2.dp))
         Text(unit, style = MaterialTheme.typography.labelSmall, color = Palette.textDim)
     }
@@ -285,7 +286,7 @@ private fun IdentitySection(c: CellEntry, rat: Rat) {
         Text(
             listOfNotNull(c.cellId?.let { "$cellIdLabel $it" }, c.tac?.let { "TAC $it" }).joinToString(" · "),
             modifier = Modifier.weight(1f),
-            fontFamily = Mono,
+            fontFamily = Code,
             style = MaterialTheme.typography.bodySmall,
             color = Palette.textDim,
             maxLines = 1,

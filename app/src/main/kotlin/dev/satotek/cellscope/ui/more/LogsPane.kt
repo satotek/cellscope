@@ -77,7 +77,7 @@ import dev.satotek.cellscope.ui.components.Tag
 import dev.satotek.cellscope.ui.components.durationText
 import dev.satotek.cellscope.ui.components.savedRangeMessage
 import dev.satotek.cellscope.ui.components.shareFiles
-import dev.satotek.cellscope.ui.theme.Mono
+import dev.satotek.cellscope.ui.theme.Numeric
 import dev.satotek.cellscope.ui.theme.Palette
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -268,7 +268,7 @@ internal fun LogsPane(
                         ) {
                             Text(
                                 pluralStringResource(R.plurals.session_count, visibleSessions.size, visibleSessions.size),
-                                fontFamily = Mono,
+                                fontFamily = Numeric,
                                 style = MaterialTheme.typography.bodySmall,
                                 color = Palette.textDim,
                             )
@@ -341,7 +341,7 @@ internal fun LogsPane(
                             )
                             Text(
                                 migration.failedFiles.joinToString("\n"),
-                                fontFamily = Mono,
+                                fontFamily = Numeric,
                                 style = MaterialTheme.typography.bodySmall,
                                 color = Palette.text,
                             )
@@ -379,7 +379,7 @@ internal fun LogsPane(
                                         supportingContent = {
                                             Text(
                                                 "$range · $duration · $countText",
-                                                fontFamily = Mono,
+                                                fontFamily = Numeric,
                                                 style = MaterialTheme.typography.bodySmall,
                                                 color = Palette.textDim,
                                             )
@@ -397,7 +397,7 @@ internal fun LogsPane(
                                             verticalAlignment = Alignment.CenterVertically,
                                             horizontalArrangement = Arrangement.spacedBy(8.dp),
                                         ) {
-                                            Text(s.name, fontFamily = Mono, fontSize = 13.sp)
+                                            Text(s.name, fontFamily = Numeric, fontSize = 13.sp)
                                             when {
                                                 s.active -> Tag(stringResource(R.string.csv_recording), Palette.poor)
                                                 s.kind == SessionKind.SAVED -> Tag(stringResource(R.string.session_kind_saved), Palette.accent)
@@ -421,7 +421,7 @@ internal fun LogsPane(
         AlertDialog(
             onDismissRequest = { confirmAll = false },
             title = { Text(stringResource(R.string.confirm_delete_log_title)) },
-            text = { Text(pluralStringResource(R.plurals.confirm_delete_all_logs_body, visibleSessions.size, visibleSessions.size), fontFamily = Mono) },
+            text = { Text(pluralStringResource(R.plurals.confirm_delete_all_logs_body, visibleSessions.size, visibleSessions.size), fontFamily = Numeric) },
             confirmButton = {
                 Button(
                     onClick = {

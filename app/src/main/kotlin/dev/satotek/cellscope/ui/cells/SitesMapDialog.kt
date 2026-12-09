@@ -66,7 +66,7 @@ import dev.satotek.cellscope.ui.components.Panel
 import dev.satotek.cellscope.ui.components.SelectedSitePanel
 import dev.satotek.cellscope.ui.components.SiteMapColours
 import dev.satotek.cellscope.ui.components.ratColorExpression
-import dev.satotek.cellscope.ui.theme.Mono
+import dev.satotek.cellscope.ui.theme.Numeric
 import dev.satotek.cellscope.ui.theme.Palette
 import org.maplibre.android.camera.CameraPosition
 import org.maplibre.android.camera.CameraUpdateFactory

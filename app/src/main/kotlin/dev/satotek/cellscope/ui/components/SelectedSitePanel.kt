@@ -19,7 +19,7 @@ import dev.satotek.cellscope.R
 import dev.satotek.cellscope.data.map.SiteMapGeoJson
 import dev.satotek.cellscope.data.visits.EstimationMethod
 import dev.satotek.cellscope.data.visits.SiteSummary
-import dev.satotek.cellscope.ui.theme.Mono
+import dev.satotek.cellscope.ui.theme.Numeric
 import dev.satotek.cellscope.ui.theme.Palette
 import java.util.Locale
 import kotlin.math.roundToInt
@@ -48,7 +48,7 @@ internal fun SelectedSitePanel(
             )
             Text(
                 s.bands.ifEmpty { listOf("—") }.joinToString(" / "),
-                fontFamily = Mono,
+                fontFamily = Numeric,
                 style = MaterialTheme.typography.bodySmall,
                 color = Palette.textDim,
             )

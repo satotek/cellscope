@@ -103,7 +103,7 @@ import dev.satotek.cellscope.ui.components.shareFiles
 import dev.satotek.cellscope.ui.components.tickingState
 import dev.satotek.cellscope.ui.signal.SampleSheet
 import dev.satotek.cellscope.ui.theme.LocalSignalThresholds
-import dev.satotek.cellscope.ui.theme.Mono
+import dev.satotek.cellscope.ui.theme.Numeric
 import dev.satotek.cellscope.ui.theme.Palette
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -832,7 +832,7 @@ private fun MapSessionPickerSheet(
                                     Spacer(Modifier.height(2.dp))
                                     Text(
                                         "${durationText(session.durationMs())} · ${pluralStringResource(R.plurals.session_samples_count, session.sampleCount, session.sampleCount)}",
-                                        fontFamily = Mono,
+                                        fontFamily = Numeric,
                                         style = MaterialTheme.typography.bodySmall,
                                         color = Palette.textDim,
                                     )
@@ -888,7 +888,7 @@ private fun HeaderCard(s: Snapshot, placeName: String?, servingSiteDistanceM: Do
                 s.location?.let { (lat, lon) ->
                     Text(
                         String.format(Locale.US, "%.6f°, %.6f°", lat, lon),
-                        fontFamily = Mono,
+                        fontFamily = Numeric,
                         style = MaterialTheme.typography.bodySmall,
                         color = Palette.textDim,
                     )
@@ -910,7 +910,7 @@ private fun HeaderCard(s: Snapshot, placeName: String?, servingSiteDistanceM: Do
                 rsrp != null -> {
                     Text(
                         rsrp.toString(),
-                        fontFamily = Mono,
+                        fontFamily = Numeric,
                         fontWeight = FontWeight.Bold,
                         style = MaterialTheme.typography.headlineMedium,
                         color = Palette.rsrp(rsrp),
@@ -945,7 +945,7 @@ private fun HeaderCard(s: Snapshot, placeName: String?, servingSiteDistanceM: Do
                 fix.forEach { (label, value) ->
                     Column(Modifier.weight(1f)) {
                         Text(label, style = MaterialTheme.typography.labelSmall, color = Palette.textDim)
-                        Text(value, fontFamily = Mono, style = MaterialTheme.typography.titleSmall, color = Palette.text)
+                        Text(value, fontFamily = Numeric, style = MaterialTheme.typography.titleSmall, color = Palette.text)
                     }
                 }
             }

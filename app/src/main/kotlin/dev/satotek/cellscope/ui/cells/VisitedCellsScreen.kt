@@ -58,7 +58,7 @@ import dev.satotek.cellscope.ui.components.KeyValueRow
 import dev.satotek.cellscope.ui.components.Panel
 import dev.satotek.cellscope.ui.components.StructuredMigrationWarningPanel
 import dev.satotek.cellscope.ui.components.shareFiles
-import dev.satotek.cellscope.ui.theme.Mono
+import dev.satotek.cellscope.ui.theme.Numeric
 import dev.satotek.cellscope.ui.theme.Palette
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -387,7 +387,7 @@ private fun SiteCard(s: SiteSummary, date: SimpleDateFormat, onShowMap: (() -> U
             }
             Column(horizontalAlignment = Alignment.End) {
                 Text(stringResource(R.string.visits_best_rsrp), style = MaterialTheme.typography.labelSmall, color = Palette.textDim)
-                Text(s.bestRsrp?.let { "$it dBm" } ?: "—", fontFamily = Mono, color = Palette.rsrp(s.bestRsrp))
+                Text(s.bestRsrp?.let { "$it dBm" } ?: "—", fontFamily = Numeric, color = Palette.rsrp(s.bestRsrp))
             }
         }
         Spacer(Modifier.height(8.dp))
@@ -448,7 +448,7 @@ private fun VisitCard(
             }
             Column(horizontalAlignment = Alignment.End) {
                 Text(stringResource(R.string.visits_best_rsrp), style = MaterialTheme.typography.labelSmall, color = Palette.textDim)
-                Text(e.bestRsrp?.let { "$it dBm" } ?: "—", fontFamily = Mono, color = Palette.rsrp(e.bestRsrp))
+                Text(e.bestRsrp?.let { "$it dBm" } ?: "—", fontFamily = Numeric, color = Palette.rsrp(e.bestRsrp))
             }
         }
         Spacer(Modifier.height(8.dp))

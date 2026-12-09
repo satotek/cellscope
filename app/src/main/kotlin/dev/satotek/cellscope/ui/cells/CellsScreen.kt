@@ -75,7 +75,7 @@ import dev.satotek.cellscope.ui.components.fmt
 import dev.satotek.cellscope.ui.components.fmtBw
 import dev.satotek.cellscope.ui.components.fmtMhz
 import dev.satotek.cellscope.ui.components.standbyDdsLabel
-import dev.satotek.cellscope.ui.theme.Mono
+import dev.satotek.cellscope.ui.theme.Numeric
 import dev.satotek.cellscope.ui.theme.Palette
 import kotlinx.coroutines.launch
 import java.text.SimpleDateFormat
@@ -359,7 +359,7 @@ private fun CellRow(c: CellEntry, role: Int, delta: Int?, onOpen: () -> Unit) {
             Text(
                 c.bandLabel,
                 Modifier.width(64.dp),
-                fontFamily = Mono,
+                fontFamily = Numeric,
                 fontWeight = FontWeight.Bold,
                 color = Palette.rat(c.rat),
                 maxLines = 1,
@@ -367,14 +367,14 @@ private fun CellRow(c: CellEntry, role: Int, delta: Int?, onOpen: () -> Unit) {
             Text(
                 "PCI ${fmt(c.pci)}",
                 Modifier.width(76.dp),
-                fontFamily = Mono,
+                fontFamily = Numeric,
                 style = MaterialTheme.typography.bodySmall,
                 color = Palette.textDim,
                 maxLines = 1,
             )
             LevelBar(c.rsrp, -140, -44, Palette.rsrp(c.rsrp), Modifier.weight(1f))
             Spacer(Modifier.width(10.dp))
-            Text(fmt(c.rsrp), fontFamily = Mono, fontWeight = FontWeight.SemiBold, color = Palette.rsrp(c.rsrp))
+            Text(fmt(c.rsrp), fontFamily = Numeric, fontWeight = FontWeight.SemiBold, color = Palette.rsrp(c.rsrp))
             Box(Modifier.width(60.dp), contentAlignment = Alignment.CenterEnd) {
                 when {
                     c.isPrimary -> Tag("PCC", Palette.nr)
@@ -385,7 +385,7 @@ private fun CellRow(c: CellEntry, role: Int, delta: Int?, onOpen: () -> Unit) {
 
                     delta != null -> Text(
                         signedDb(delta),
-                        fontFamily = Mono,
+                        fontFamily = Numeric,
                         style = MaterialTheme.typography.bodySmall,
                         fontWeight = if (candidate) FontWeight.Bold else FontWeight.Normal,
                         color = if (candidate) Palette.accent else Palette.textDim,
@@ -479,9 +479,9 @@ private fun LostRow(l: LostCell, ageS: Int, onOpen: () -> Unit, modifier: Modifi
     ) {
         Box(Modifier.width(4.dp).height(20.dp).background(Palette.rat(l.rat).copy(alpha = 0.4f)))
         Spacer(Modifier.width(12.dp))
-        Text(l.band, Modifier.width(64.dp), fontFamily = Mono, color = Palette.textDim, maxLines = 1)
-        Text("PCI ${fmt(l.pci)}", Modifier.weight(1f), fontFamily = Mono, style = MaterialTheme.typography.bodySmall, color = Palette.textDim)
-        Text(l.rsrp?.let { "${fmt(it)} dBm" } ?: "—", fontFamily = Mono, style = MaterialTheme.typography.bodySmall, color = Palette.textDim)
+        Text(l.band, Modifier.width(64.dp), fontFamily = Numeric, color = Palette.textDim, maxLines = 1)
+        Text("PCI ${fmt(l.pci)}", Modifier.weight(1f), fontFamily = Numeric, style = MaterialTheme.typography.bodySmall, color = Palette.textDim)
+        Text(l.rsrp?.let { "${fmt(it)} dBm" } ?: "—", fontFamily = Numeric, style = MaterialTheme.typography.bodySmall, color = Palette.textDim)
         Box(Modifier.width(60.dp), contentAlignment = Alignment.CenterEnd) {
             Text(stringResource(R.string.cells_lost_ago, ageS), style = MaterialTheme.typography.bodySmall, color = Palette.textDim)
         }

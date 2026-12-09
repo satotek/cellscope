@@ -15,7 +15,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import dev.satotek.cellscope.R
-import dev.satotek.cellscope.ui.theme.Mono
+import dev.satotek.cellscope.ui.theme.Numeric
 import dev.satotek.cellscope.ui.theme.Palette
 
 @Composable
@@ -40,7 +40,7 @@ internal fun StructuredMigrationWarningPanel(failedFiles: List<String>) {
             )
             Text(
                 failedFiles.joinToString("\n"),
-                fontFamily = Mono,
+                fontFamily = Numeric,
                 style = MaterialTheme.typography.bodySmall,
                 color = Palette.text,
             )

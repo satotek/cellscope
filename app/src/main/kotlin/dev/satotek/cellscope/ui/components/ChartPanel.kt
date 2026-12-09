@@ -18,7 +18,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import dev.satotek.cellscope.R
-import dev.satotek.cellscope.ui.theme.Mono
+import dev.satotek.cellscope.ui.theme.Numeric
 import dev.satotek.cellscope.ui.theme.Palette
 
 @Composable
@@ -37,9 +37,9 @@ internal fun ChartPanel(
     Panel(modifier = modifier) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
-                Text(title.uppercase(), style = MaterialTheme.typography.labelSmall, color = Palette.textDim)
+                Text(title, style = MaterialTheme.typography.labelSmall, color = Palette.textDim)
                 if (subtitle != null) {
-                    Text(subtitle, fontFamily = Mono, style = MaterialTheme.typography.bodySmall, color = Palette.text)
+                    Text(subtitle, fontFamily = Numeric, style = MaterialTheme.typography.bodySmall, color = Palette.text)
                 } else {
                     Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                         Legend(servingColor, stringResource(R.string.signal_serving))
@@ -52,7 +52,7 @@ internal fun ChartPanel(
                     Metric("NR", fmt(nrNow), unit = unit, color = Palette.nr)
                     Spacer(Modifier.width(16.dp))
                 }
-                Text(fmt(now), fontFamily = Mono, fontWeight = FontWeight.Bold, style = MaterialTheme.typography.headlineSmall, color = color)
+                Text(fmt(now), fontFamily = Numeric, fontWeight = FontWeight.Bold, style = MaterialTheme.typography.headlineSmall, color = color)
                 Text(" $unit", style = MaterialTheme.typography.bodySmall, color = Palette.textDim, modifier = Modifier.padding(top = 10.dp))
             }
         }

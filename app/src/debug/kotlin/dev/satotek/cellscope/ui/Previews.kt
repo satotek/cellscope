@@ -40,7 +40,7 @@ import dev.satotek.cellscope.ui.signal.SignalScreen
 import dev.satotek.cellscope.ui.snapshot.SnapshotCard
 import dev.satotek.cellscope.ui.stats.StatsScreen
 import dev.satotek.cellscope.ui.theme.CellScopeTheme
-import dev.satotek.cellscope.ui.theme.Mono
+import dev.satotek.cellscope.ui.theme.Numeric
 import dev.satotek.cellscope.ui.theme.Palette
 import java.util.Locale
 import kotlin.math.sin

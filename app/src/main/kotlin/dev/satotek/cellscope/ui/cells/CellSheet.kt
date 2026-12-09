@@ -62,7 +62,7 @@ import dev.satotek.cellscope.data.visits.SiteSummary
 import dev.satotek.cellscope.data.visits.VisitedCell
 import dev.satotek.cellscope.ui.components.RatChip
 import dev.satotek.cellscope.ui.components.fmt
-import dev.satotek.cellscope.ui.theme.Mono
+import dev.satotek.cellscope.ui.theme.Numeric
 import dev.satotek.cellscope.ui.theme.Palette
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -182,12 +182,12 @@ internal fun CellSheetContent(
         Row(verticalAlignment = Alignment.CenterVertically) {
             RatChip(rat)
             Spacer(Modifier.width(10.dp))
-            Text(band, fontFamily = Mono, fontWeight = FontWeight.Bold, style = MaterialTheme.typography.headlineSmall, color = Palette.rat(rat))
+            Text(band, fontFamily = Numeric, fontWeight = FontWeight.Bold, style = MaterialTheme.typography.headlineSmall, color = Palette.rat(rat))
             Spacer(Modifier.width(10.dp))
-            Text("PCI ${pci ?: "—"}", fontFamily = Mono, color = Palette.textDim)
+            Text("PCI ${pci ?: "—"}", fontFamily = Numeric, color = Palette.textDim)
             Spacer(Modifier.weight(1f))
             if (cell != null) {
-                Text(fmt(cell.rsrp), fontFamily = Mono, fontWeight = FontWeight.Bold, fontSize = 28.sp, color = Palette.rsrp(cell.rsrp))
+                Text(fmt(cell.rsrp), fontFamily = Numeric, fontWeight = FontWeight.Bold, fontSize = 28.sp, color = Palette.rsrp(cell.rsrp))
                 Text(" dBm", style = MaterialTheme.typography.labelSmall, color = Palette.textDim)
             } else {
                 Text(stringResource(R.string.cell_sheet_gone), style = MaterialTheme.typography.labelLarge, color = Palette.textDim)
@@ -263,7 +263,7 @@ private fun StatGrid(items: List<Pair<String, String>>) {
                 row.forEach { (k, v) ->
                     Column(Modifier.weight(1f)) {
                         Text(k, style = MaterialTheme.typography.labelSmall, color = Palette.textDim)
-                        Text(v, fontFamily = Mono, style = MaterialTheme.typography.bodyLarge, color = Palette.text)
+                        Text(v, fontFamily = Numeric, style = MaterialTheme.typography.bodyLarge, color = Palette.text)
                     }
                 }
                 if (row.size == 1) Spacer(Modifier.weight(1f))
@@ -292,7 +292,7 @@ private fun CellTrend(h: CellHistory, fromT: Long, toT: Long, modifier: Modifier
     val servingColor = Palette.textDim
     val grid = Palette.outline
     val tm = rememberTextMeasurer()
-    val axisStyle = TextStyle(fontFamily = Mono, fontSize = 9.sp, color = Palette.textDim)
+    val axisStyle = TextStyle(fontFamily = Numeric, fontFeatureSettings = "tnum", fontSize = 9.sp, color = Palette.textDim)
     Canvas(modifier.clip(RoundedCornerShape(8.dp)).background(Palette.surface)) {
         val values = h.points.mapNotNull { it?.rsrp } + h.servingRsrp.mapNotNull { it.second }
         if (values.isEmpty()) return@Canvas

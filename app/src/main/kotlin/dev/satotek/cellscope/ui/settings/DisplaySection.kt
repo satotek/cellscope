@@ -75,7 +75,7 @@ import dev.satotek.cellscope.ui.components.SwitchRow
 import dev.satotek.cellscope.ui.components.UnderRow
 import dev.satotek.cellscope.ui.components.withSegmentHaptic
 import dev.satotek.cellscope.ui.theme.AccentPresets
-import dev.satotek.cellscope.ui.theme.Mono
+import dev.satotek.cellscope.ui.theme.Numeric
 import dev.satotek.cellscope.ui.theme.Palette
 import dev.satotek.cellscope.ui.theme.isDarkFor
 import dev.satotek.cellscope.ui.theme.seedColorScheme
@@ -175,7 +175,7 @@ internal fun LazyListScope.displaySection(vm: MainViewModel) {
                 fun fmtDb(v: Int) = if (v < 0) "−${-v}" else "$v"
                 Text(
                     "RSRP ${fmtDb(t.rsrpGood)} / ${fmtDb(t.rsrpFair)} dBm · RSRQ ${fmtDb(t.rsrqGood)} / ${fmtDb(t.rsrqFair)} dB · SINR ${fmtDb(t.sinrGood)} / ${fmtDb(t.sinrFair)} dB",
-                    fontFamily = Mono,
+                    fontFamily = Numeric,
                     style = MaterialTheme.typography.bodySmall,
                     color = Palette.textDim,
                 )

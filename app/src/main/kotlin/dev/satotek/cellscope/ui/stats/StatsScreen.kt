@@ -60,7 +60,7 @@ import dev.satotek.cellscope.ui.components.durationText
 import dev.satotek.cellscope.ui.components.fmtMbps
 import dev.satotek.cellscope.ui.components.fmtMs
 import dev.satotek.cellscope.ui.theme.LocalSignalThresholds
-import dev.satotek.cellscope.ui.theme.Mono
+import dev.satotek.cellscope.ui.theme.Numeric
 import dev.satotek.cellscope.ui.theme.Palette
 import java.util.Locale
 
@@ -138,7 +138,7 @@ private fun BandSharePanel(agg: StatsAgg) {
     val colors = agg.bands.map { Palette.rat(it.rat) }
     Panel(title = stringResource(R.string.stats_rat_band), accent = Palette.accent) {
         if (agg.bandTotal <= 0L) {
-            Text("—", fontFamily = Mono, color = Palette.textDim)
+            Text("—", fontFamily = Numeric, color = Palette.textDim)
             return@Panel
         }
         StackedBar(agg.bands.map { it.ms.toFloat() / agg.bandTotal }, colors)
@@ -147,11 +147,11 @@ private fun BandSharePanel(agg: StatsAgg) {
             Row(Modifier.fillMaxWidth().padding(vertical = 3.dp), verticalAlignment = Alignment.CenterVertically) {
                 Box(Modifier.size(10.dp).clip(CircleShape).background(colors[i]))
                 Spacer(Modifier.width(10.dp))
-                Text(b.label, fontFamily = Mono, fontWeight = FontWeight.Bold, style = MaterialTheme.typography.bodyMedium, color = colors[i], modifier = Modifier.width(64.dp))
+                Text(b.label, fontFamily = Numeric, fontWeight = FontWeight.Bold, style = MaterialTheme.typography.bodyMedium, color = colors[i], modifier = Modifier.width(64.dp))
                 Text(b.rat.label, style = MaterialTheme.typography.bodySmall, color = Palette.textDim, modifier = Modifier.weight(1f))
-                Text(durationText(b.ms), fontFamily = Mono, style = MaterialTheme.typography.bodySmall, color = Palette.textDim)
+                Text(durationText(b.ms), fontFamily = Numeric, style = MaterialTheme.typography.bodySmall, color = Palette.textDim)
                 Spacer(Modifier.width(14.dp))
-                Text(pct(b.ms, agg.bandTotal), fontFamily = Mono, fontWeight = FontWeight.SemiBold, style = MaterialTheme.typography.bodyMedium, color = Palette.text, modifier = Modifier.width(44.dp), textAlign = TextAlign.End)
+                Text(pct(b.ms, agg.bandTotal), fontFamily = Numeric, fontWeight = FontWeight.SemiBold, style = MaterialTheme.typography.bodyMedium, color = Palette.text, modifier = Modifier.width(44.dp), textAlign = TextAlign.End)
             }
         }
     }
@@ -214,7 +214,7 @@ private fun DistributionPanel(
         },
     ) {
         if (total <= 0L) {
-            Text("—", fontFamily = Mono, color = Palette.textDim)
+            Text("—", fontFamily = Numeric, color = Palette.textDim)
             return@Panel
         }
         val maxMs = bins.maxOf { it.ms }.coerceAtLeast(1L)
@@ -241,13 +241,13 @@ private fun DistributionPanel(
         // axis: min and max at the edges, zone boundaries centred on their x position
         BoxWithConstraints(Modifier.fillMaxWidth().height(18.dp)) {
             val w = maxWidth
-            Text("$min", fontFamily = Mono, fontSize = 10.sp, color = Palette.textDim, modifier = Modifier.align(Alignment.CenterStart))
-            Text("$max", fontFamily = Mono, fontSize = 10.sp, color = Palette.textDim, modifier = Modifier.align(Alignment.CenterEnd))
+            Text("$min", fontFamily = Numeric, fontSize = 10.sp, color = Palette.textDim, modifier = Modifier.align(Alignment.CenterStart))
+            Text("$max", fontFamily = Numeric, fontSize = 10.sp, color = Palette.textDim, modifier = Modifier.align(Alignment.CenterEnd))
             listOf(poorBelow, goodFrom).forEach { v ->
                 val frac = (v - min).toFloat() / (max - min)
                 Text(
                     "$v",
-                    fontFamily = Mono,
+                    fontFamily = Numeric,
                     fontSize = 10.sp,
                     color = Palette.textDim,
                     modifier = Modifier.align(Alignment.CenterStart).offset(x = w * frac - 12.dp),
@@ -264,7 +264,7 @@ private fun DistributionPanel(
             Spacer(Modifier.width(16.dp))
             ShareLabel(stringResource(R.string.stats_good), goodMs, total, good)
             Spacer(Modifier.weight(1f))
-            Text(unit, fontFamily = Mono, fontSize = 11.sp, color = Palette.textDim)
+            Text(unit, fontFamily = Numeric, fontSize = 11.sp, color = Palette.textDim)
         }
     }
 }
@@ -276,7 +276,7 @@ private fun ShareLabel(label: String, ms: Long, total: Long, color: Color) {
         Spacer(Modifier.width(6.dp))
         Text(label, style = MaterialTheme.typography.bodySmall, color = Palette.textDim)
         Spacer(Modifier.width(4.dp))
-        Text(pct(ms, total), fontFamily = Mono, style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.SemiBold, color = color)
+        Text(pct(ms, total), fontFamily = Numeric, style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.SemiBold, color = color)
     }
 }
 
@@ -290,7 +290,7 @@ private fun CaPanel(agg: StatsAgg) {
     val nrLabels = listOf("—", stringResource(R.string.stats_cc1), stringResource(R.string.stats_cc2p))
     Panel(title = stringResource(R.string.stats_ca), accent = Palette.lte) {
         if (agg.caTotal <= 0L) {
-            Text("—", fontFamily = Mono, color = Palette.textDim)
+            Text("—", fontFamily = Numeric, color = Palette.textDim)
             return@Panel
         }
         CaRow("LTE", agg.caLte.toList(), lteLabels, caColors, agg.caTotal)
@@ -304,7 +304,7 @@ private fun CaPanel(agg: StatsAgg) {
 @Composable
 private fun CaRow(rat: String, ms: List<Long>, labels: List<String>, colors: List<Color>, total: Long) {
     Row(verticalAlignment = Alignment.CenterVertically) {
-        Text(rat, fontFamily = Mono, fontWeight = FontWeight.Bold, fontSize = 13.sp, color = Palette.text, modifier = Modifier.width(40.dp))
+        Text(rat, fontFamily = Numeric, fontWeight = FontWeight.Bold, fontSize = 13.sp, color = Palette.text, modifier = Modifier.width(40.dp))
         Column(Modifier.weight(1f)) {
             StackedBar(ms.map { it.toFloat() / total }, colors)
             Spacer(Modifier.height(6.dp))
@@ -312,7 +312,7 @@ private fun CaRow(rat: String, ms: List<Long>, labels: List<String>, colors: Lis
                 labels.zip(ms).zip(colors).filter { it.first.second > 0 }.forEach { (lm, c) ->
                     Box(Modifier.size(8.dp).clip(CircleShape).background(c).align(Alignment.CenterVertically))
                     Spacer(Modifier.width(5.dp))
-                    Text("${lm.first} ${pct(lm.second, total)}", fontFamily = Mono, style = MaterialTheme.typography.bodySmall, color = Palette.text)
+                    Text("${lm.first} ${pct(lm.second, total)}", fontFamily = Numeric, style = MaterialTheme.typography.bodySmall, color = Palette.text)
                     Spacer(Modifier.width(14.dp))
                 }
             }
@@ -340,7 +340,7 @@ private fun RatePanel(agg: StatsAgg) {
                 Text(stringResource(R.string.stats_loss), style = MaterialTheme.typography.labelSmall, color = Palette.textDim, modifier = Modifier.width(96.dp))
                 Text(
                     String.format(Locale.US, "%.1f %%", it),
-                    fontFamily = Mono,
+                    fontFamily = Numeric,
                     style = MaterialTheme.typography.bodyMedium,
                     fontWeight = FontWeight.SemiBold,
                     color = if (it > 5) {
@@ -359,8 +359,8 @@ private fun RatePanel(agg: StatsAgg) {
 @Composable
 private fun RateRow(label: String, color: Color, values: List<String>) {
     Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-        Text(label, fontFamily = Mono, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = color, modifier = Modifier.width(96.dp))
-        values.forEach { Text(it, fontFamily = Mono, fontSize = 15.sp, color = Palette.text, modifier = Modifier.weight(1f), textAlign = TextAlign.End) }
+        Text(label, fontFamily = Numeric, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = color, modifier = Modifier.width(96.dp))
+        values.forEach { Text(it, fontFamily = Numeric, fontSize = 15.sp, color = Palette.text, modifier = Modifier.weight(1f), textAlign = TextAlign.End) }
     }
 }
 

@@ -16,6 +16,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.sp
@@ -122,14 +123,37 @@ object Palette {
         v?.let { quality(SignalThresholds.rttQuality(it)) } ?: missing
 }
 
-val Mono = FontFamily.Monospace
+/**
+ * Readings. The system sans already has equal-width digits (Roboto does by default, and `tnum` in
+ * the type scale asks any other face for them), so columns of numbers line up without the
+ * terminal look a monospace face gave every label and unit beside them.
+ */
+val Numeric: FontFamily = FontFamily.Default
 
-/** Expressive defaults for everything textual; monospace only where numbers must line up. */
+/** Identifiers, raw dumps and licence texts, where each character's position carries meaning. */
+val Code: FontFamily = FontFamily.Monospace
+
+private const val TABULAR = "tnum"
+
+/** Expressive defaults for everything textual, all with tabular figures so readings line up. */
 private val typography = Typography().let { t ->
+    fun TextStyle.tabular() = copy(fontFeatureSettings = TABULAR)
     t.copy(
-        displayLarge = t.displayLarge.copy(fontFamily = Mono, fontWeight = FontWeight.Bold, letterSpacing = (-2).sp),
-        headlineMedium = t.headlineMedium.copy(fontWeight = FontWeight.SemiBold),
-        labelSmall = t.labelSmall.copy(letterSpacing = 1.2.sp, fontWeight = FontWeight.Medium),
+        displayLarge = t.displayLarge.copy(fontWeight = FontWeight.SemiBold, letterSpacing = (-1).sp).tabular(),
+        displayMedium = t.displayMedium.tabular(),
+        displaySmall = t.displaySmall.tabular(),
+        headlineLarge = t.headlineLarge.tabular(),
+        headlineMedium = t.headlineMedium.copy(fontWeight = FontWeight.SemiBold).tabular(),
+        headlineSmall = t.headlineSmall.tabular(),
+        titleLarge = t.titleLarge.tabular(),
+        titleMedium = t.titleMedium.tabular(),
+        titleSmall = t.titleSmall.tabular(),
+        bodyLarge = t.bodyLarge.tabular(),
+        bodyMedium = t.bodyMedium.tabular(),
+        bodySmall = t.bodySmall.tabular(),
+        labelLarge = t.labelLarge.tabular(),
+        labelMedium = t.labelMedium.tabular(),
+        labelSmall = t.labelSmall.copy(fontWeight = FontWeight.Medium).tabular(),
     )
 }
 

@@ -57,7 +57,7 @@ import dev.satotek.cellscope.ui.components.Tag
 import dev.satotek.cellscope.ui.components.fmt
 import dev.satotek.cellscope.ui.components.fmtMbps
 import dev.satotek.cellscope.ui.components.fmtMs
-import dev.satotek.cellscope.ui.theme.Mono
+import dev.satotek.cellscope.ui.theme.Numeric
 import dev.satotek.cellscope.ui.theme.Palette
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -214,10 +214,10 @@ internal fun SampleDetails(smp: SignalSample, inspectedEvents: List<CellEvent>) 
                 Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                     RatChip(nb.rat, nb.rat.name, filled = false)
                     Spacer(Modifier.width(8.dp))
-                    Text("${nb.band} PCI ${fmt(nb.pci)}", fontFamily = Mono, fontSize = 13.sp, color = Palette.rat(nb.rat), modifier = Modifier.width(120.dp))
+                    Text("${nb.band} PCI ${fmt(nb.pci)}", fontFamily = Numeric, fontSize = 13.sp, color = Palette.rat(nb.rat), modifier = Modifier.width(120.dp))
                     LevelBar(nb.rsrp, -140, -44, Palette.rsrp(nb.rsrp), Modifier.weight(1f))
                     Spacer(Modifier.width(8.dp))
-                    Text("${fmt(nb.rsrp)} · ${fmt(nb.rsrq)} · ${fmt(nb.sinr)}", fontFamily = Mono, style = MaterialTheme.typography.bodySmall, color = Palette.text)
+                    Text("${fmt(nb.rsrp)} · ${fmt(nb.rsrq)} · ${fmt(nb.sinr)}", fontFamily = Numeric, style = MaterialTheme.typography.bodySmall, color = Palette.text)
                 }
             }
         }
@@ -239,7 +239,7 @@ internal fun SampleDetailsSheet(smp: SignalSample, events: List<CellEvent>, onSt
         Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp).padding(bottom = 16.dp)) {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
-                    Text(time, style = MaterialTheme.typography.titleLarge, fontFamily = Mono, color = Palette.text)
+                    Text(time, style = MaterialTheme.typography.titleLarge, fontFamily = Numeric, color = Palette.text)
                     Text("${smp.rat.label} · ${smp.band} · PCI ${smp.pci ?: "—"}", style = MaterialTheme.typography.bodySmall, color = Palette.textDim)
                 }
                 androidx.compose.material3.IconButton(onClick = { onStep(-1) }) {

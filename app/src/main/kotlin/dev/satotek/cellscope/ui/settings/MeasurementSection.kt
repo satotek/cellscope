@@ -27,7 +27,7 @@ import dev.satotek.cellscope.ui.components.InfoButton
 import dev.satotek.cellscope.ui.components.SettingRow
 import dev.satotek.cellscope.ui.components.SwitchRow
 import dev.satotek.cellscope.ui.components.UnderRow
-import dev.satotek.cellscope.ui.theme.Mono
+import dev.satotek.cellscope.ui.theme.Numeric
 import dev.satotek.cellscope.ui.theme.Palette
 import kotlin.math.roundToLong
 
@@ -83,7 +83,7 @@ internal fun MeasureSectionContent(
             Icons.Outlined.Timer,
             trailing = {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text("${sliderState.value.roundToLong()} ms", fontFamily = Mono, style = MaterialTheme.typography.bodyLarge, color = Palette.text)
+                    Text("${sliderState.value.roundToLong()} ms", fontFamily = Numeric, style = MaterialTheme.typography.bodyLarge, color = Palette.text)
                     InfoButton(stringResource(R.string.poll_interval), stringResource(R.string.poll_interval_p1), stringResource(R.string.poll_interval_p2))
                 }
             },
@@ -109,7 +109,7 @@ internal fun MeasureSectionContent(
         SettingRow(
             stringResource(R.string.ping_host),
             Icons.Outlined.Dns,
-            subtitle = { Text(host, fontFamily = Mono) },
+            subtitle = { Text(host, fontFamily = Numeric) },
             onClick = { onTextDialog("ping") },
             enabled = pingEnabled,
         )
@@ -119,7 +119,7 @@ internal fun MeasureSectionContent(
             subtitle = {
                 Text(
                     speedServer.ifEmpty { stringResource(R.string.speed_server_auto) },
-                    fontFamily = if (speedServer.isEmpty()) null else Mono,
+                    fontFamily = if (speedServer.isEmpty()) null else Numeric,
                 )
             },
             onClick = { onTextDialog("speed") },

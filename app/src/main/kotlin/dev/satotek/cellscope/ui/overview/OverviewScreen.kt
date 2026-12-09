@@ -76,7 +76,7 @@ import dev.satotek.cellscope.ui.components.fmtBw
 import dev.satotek.cellscope.ui.components.fmtMhz
 import dev.satotek.cellscope.ui.components.nrStatusLabel
 import dev.satotek.cellscope.ui.components.tickingState
-import dev.satotek.cellscope.ui.theme.Mono
+import dev.satotek.cellscope.ui.theme.Numeric
 import dev.satotek.cellscope.ui.theme.Palette
 import kotlinx.coroutines.delay
 import java.text.SimpleDateFormat
@@ -211,7 +211,7 @@ private fun RecordButton(recording: Boolean, since: Long?, onToggle: () -> Unit,
     ) {
         Icon(Icons.Filled.Stop, null, Modifier.size(18.dp))
         Spacer(Modifier.width(6.dp))
-        Text(if (since != null) formatElapsed(elapsedMs) else "REC", fontFamily = Mono, fontWeight = FontWeight.SemiBold)
+        Text(if (since != null) formatElapsed(elapsedMs) else "REC", fontFamily = Numeric, fontWeight = FontWeight.SemiBold)
     }
 }
 
@@ -250,11 +250,11 @@ fun CarrierAggregationCard(cc: List<CarrierComponent>, priv: PrivilegeLevel) {
                     Spacer(Modifier.width(8.dp))
                     RatChip(c.rat, c.rat.name, filled = false)
                     Spacer(Modifier.width(8.dp))
-                    Text(c.bandLabel, fontFamily = Mono, fontWeight = FontWeight.Bold, style = MaterialTheme.typography.bodyLarge, color = Palette.rat(c.rat))
+                    Text(c.bandLabel, fontFamily = Numeric, fontWeight = FontWeight.Bold, style = MaterialTheme.typography.bodyLarge, color = Palette.rat(c.rat))
                     Spacer(Modifier.weight(1f))
                     Text(
                         "${fmtBw(c.dlKhz)}↓${c.ulKhz?.let { "  " + fmtBw(it) + "↑" } ?: ""}",
-                        fontFamily = Mono,
+                        fontFamily = Numeric,
                         style = MaterialTheme.typography.bodyMedium,
                         color = Palette.text,
                         maxLines = 1,
@@ -263,7 +263,7 @@ fun CarrierAggregationCard(cc: List<CarrierComponent>, priv: PrivilegeLevel) {
                 Spacer(Modifier.height(2.dp))
                 Text(
                     listOfNotNull("PCI ${fmt(c.pci)}", "ARFCN ${fmt(c.dlArfcn)}", c.dlFreqKhz?.let { "${it / 1000} MHz" } ?: c.frequencyRange).joinToString(" · "),
-                    fontFamily = Mono,
+                    fontFamily = Numeric,
                     fontSize = 12.sp,
                     color = Palette.textDim,
                     maxLines = 1,
@@ -287,11 +287,11 @@ fun NeighbourRow(c: CellEntry) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             RatChip(c.rat, c.rat.name, filled = false)
             Spacer(Modifier.width(10.dp))
-            Text(c.bandLabel, fontFamily = Mono, fontWeight = FontWeight.Bold, color = Palette.rat(c.rat))
+            Text(c.bandLabel, fontFamily = Numeric, fontWeight = FontWeight.Bold, color = Palette.rat(c.rat))
             Spacer(Modifier.width(10.dp))
-            Text("PCI ${fmt(c.pci)}", fontFamily = Mono, fontSize = 13.sp, color = Palette.textDim)
+            Text("PCI ${fmt(c.pci)}", fontFamily = Numeric, fontSize = 13.sp, color = Palette.textDim)
             Spacer(Modifier.weight(1f))
-            Text(fmt(c.rsrp), fontFamily = Mono, fontWeight = FontWeight.SemiBold, style = MaterialTheme.typography.bodyLarge, color = Palette.rsrp(c.rsrp))
+            Text(fmt(c.rsrp), fontFamily = Numeric, fontWeight = FontWeight.SemiBold, style = MaterialTheme.typography.bodyLarge, color = Palette.rsrp(c.rsrp))
             Text(" dBm", style = MaterialTheme.typography.labelSmall, color = Palette.textDim)
         }
         Spacer(Modifier.height(6.dp))

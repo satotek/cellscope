@@ -28,7 +28,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import dev.satotek.cellscope.R
 import dev.satotek.cellscope.data.model.Snapshot
-import dev.satotek.cellscope.ui.theme.Mono
+import dev.satotek.cellscope.ui.theme.Numeric
 import dev.satotek.cellscope.ui.theme.Palette
 
 /**
@@ -76,7 +76,7 @@ fun SimSummaries(s: Snapshot, onSelect: (Int) -> Unit) {
                         Spacer(Modifier.weight(1f))
                         Text(
                             rsrp?.let { "$it dBm" } ?: stringResource(R.string.cell_pending_short),
-                            fontFamily = Mono,
+                            fontFamily = Numeric,
                             style = MaterialTheme.typography.labelLarge,
                             color = rsrp?.let { Palette.rsrp(it) } ?: Palette.textDim,
                             maxLines = 1,

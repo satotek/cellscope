@@ -43,7 +43,7 @@ import dev.satotek.cellscope.data.model.CellEvent
 import dev.satotek.cellscope.data.model.SignalSample
 import dev.satotek.cellscope.ui.components.ChartWindows
 import dev.satotek.cellscope.ui.components.SignalChart
-import dev.satotek.cellscope.ui.theme.Mono
+import dev.satotek.cellscope.ui.theme.Numeric
 import dev.satotek.cellscope.ui.theme.Palette
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -196,7 +196,7 @@ private fun InspectHeader(
     val time = SimpleDateFormat("HH:mm:ss", LocalConfiguration.current.locales[0]).format(Date(smp.t))
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
         Column(Modifier.weight(1f)) {
-            Text(time, style = MaterialTheme.typography.titleLarge, fontFamily = Mono, color = Palette.text)
+            Text(time, style = MaterialTheme.typography.titleLarge, fontFamily = Numeric, color = Palette.text)
             Text(
                 "${smp.rat.label} · ${smp.band} · PCI ${smp.pci ?: "—"}",
                 style = MaterialTheme.typography.bodySmall,

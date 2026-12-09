@@ -63,7 +63,7 @@ import dev.satotek.cellscope.ui.map.TrackPanel
 import dev.satotek.cellscope.ui.signal.DEFAULT_STACKED_PANELS
 import dev.satotek.cellscope.ui.signal.SampleSheet
 import dev.satotek.cellscope.ui.theme.LocalSignalThresholds
-import dev.satotek.cellscope.ui.theme.Mono
+import dev.satotek.cellscope.ui.theme.Numeric
 import dev.satotek.cellscope.ui.theme.Palette
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -91,7 +91,7 @@ fun ReplayScreen(
             .onFailure { error = it.message ?: failed }
     }
     when {
-        error != null -> Text(error!!, fontFamily = Mono, color = Palette.poor, modifier = Modifier.padding(16.dp))
+        error != null -> Text(error!!, fontFamily = Numeric, color = Palette.poor, modifier = Modifier.padding(16.dp))
         data == null -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { LoadingIndicator() }
         else -> ReplayBody(data!!, sessionName, panels, onPanelsChange)
     }
@@ -184,14 +184,14 @@ private fun ReplayBody(
                     }
                     Text(
                         if (zoomed) "${fmtT.format(Date(vs))} – ${fmtT.format(Date(ve))} · ${durationText(ve - vs)}" else durationText(dataEnd - dataStart),
-                        fontFamily = Mono,
+                        fontFamily = Numeric,
                         fontSize = 13.sp,
                         color = if (zoomed) Palette.accent else Palette.text,
                     )
                 }
                 if (zoomed) {
                     TextButton(onClick = { clampView(dataStart, dataEnd) }, shapes = ButtonDefaults.shapes()) {
-                        Text(stringResource(R.string.replay_all), fontFamily = Mono)
+                        Text(stringResource(R.string.replay_all), fontFamily = Numeric)
                     }
                 }
             }
@@ -383,7 +383,7 @@ private fun ReplayBody(
                             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                                 Column(Modifier.weight(1f)) {
                                     Text(stringResource(R.string.ping_rtt), style = MaterialTheme.typography.labelSmall, color = Palette.textDim)
-                                    Text("min ${fmtMs(st.min)} · avg ${fmtMs(st.avg)} · max ${fmtMs(st.max)} · jitter ${fmtMs(st.jitter)} · loss ${String.format(Locale.US, "%.1f", st.lossPct)}%", fontFamily = Mono, fontSize = 11.sp, color = Palette.text)
+                                    Text("min ${fmtMs(st.min)} · avg ${fmtMs(st.avg)} · max ${fmtMs(st.max)} · jitter ${fmtMs(st.jitter)} · loss ${String.format(Locale.US, "%.1f", st.lossPct)}%", fontFamily = Numeric, fontSize = 11.sp, color = Palette.text)
                                 }
                                 val c = Palette.rtt(lastRtt)
                                 Text(
@@ -394,7 +394,7 @@ private fun ReplayBody(
                                     } else {
                                         lastRtt.toInt().toString()
                                     },
-                                    fontFamily = Mono,
+                                    fontFamily = Numeric,
                                     fontWeight = androidx.compose.ui.text.font.FontWeight.Bold,
                                     style = MaterialTheme.typography.headlineMedium,
                                     color = c,
@@ -415,7 +415,7 @@ private fun ReplayBody(
             }
         }
         item { Text(stringResource(R.string.signal_changes, events.size), style = MaterialTheme.typography.labelSmall, color = Palette.textDim, modifier = Modifier.padding(top = 4.dp)) }
-        if (events.isEmpty()) item { Text("—", fontFamily = Mono, color = Palette.textDim) }
+        if (events.isEmpty()) item { Text("—", fontFamily = Numeric, color = Palette.textDim) }
         items(events.asReversed().take(30)) { EventRow(it) }
     }
     selectedT?.let { t ->

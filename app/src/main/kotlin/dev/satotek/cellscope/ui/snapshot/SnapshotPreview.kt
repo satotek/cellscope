@@ -50,7 +50,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import dev.satotek.cellscope.R
-import dev.satotek.cellscope.ui.theme.Mono
+import dev.satotek.cellscope.ui.theme.Numeric
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.io.File
@@ -93,11 +93,11 @@ internal fun SnapshotPreview(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 IconButton(onClick = onDismiss) { Icon(Icons.Outlined.Close, stringResource(R.string.close), tint = Color.White) }
-                Text(title(current), color = Color.White, fontFamily = Mono, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
+                Text(title(current), color = Color.White, fontFamily = Numeric, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
                 Text(
                     "${pager.currentPage + 1} / ${files.size}",
                     color = Color.White.copy(alpha = 0.7f),
-                    fontFamily = Mono,
+                    fontFamily = Numeric,
                     style = MaterialTheme.typography.bodySmall,
                     modifier = Modifier.padding(end = 16.dp),
                 )

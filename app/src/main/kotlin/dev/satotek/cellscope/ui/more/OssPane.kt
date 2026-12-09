@@ -45,7 +45,7 @@ import androidx.core.net.toUri
 import dev.satotek.cellscope.R
 import dev.satotek.cellscope.ui.components.Panel
 import dev.satotek.cellscope.ui.components.Tag
-import dev.satotek.cellscope.ui.theme.Mono
+import dev.satotek.cellscope.ui.theme.Code
 import dev.satotek.cellscope.ui.theme.Palette
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -124,7 +124,7 @@ private fun groupShape(index: Int, count: Int) = MaterialTheme.shapes.extraLarge
 @Composable
 private fun LinkItem(title: String, value: String, onClick: () -> Unit) {
     ListItem(
-        supportingContent = { Text(value, fontFamily = Mono, style = MaterialTheme.typography.bodySmall, color = Palette.textDim) },
+        supportingContent = { Text(value, fontFamily = Code, style = MaterialTheme.typography.bodySmall, color = Palette.textDim) },
         trailingContent = { Icon(Icons.AutoMirrored.Outlined.OpenInNew, null, tint = Palette.textDim) },
         modifier = Modifier.clickable(onClick = onClick),
         colors = ListItemDefaults.colors(containerColor = Color.Transparent),
@@ -139,7 +139,7 @@ private fun LibraryItem(lib: OssLibrary, onClick: () -> Unit) {
         supportingContent = lib.authors?.let { { Text(it, style = MaterialTheme.typography.bodySmall, color = Palette.textDim) } },
         trailingContent = {
             Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                lib.version?.let { Text(it, fontFamily = Mono, fontSize = 12.sp, color = Palette.textDim) }
+                lib.version?.let { Text(it, fontFamily = Code, fontSize = 12.sp, color = Palette.textDim) }
                 Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                     lib.licenses.forEach { Tag(it.spdxId) }
                 }
@@ -163,13 +163,13 @@ private fun LicenseDialog(lib: OssLibrary, onOpen: (String) -> Unit, onDismiss: 
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(
                     listOfNotNull(lib.version, lib.authors).joinToString(" · "),
-                    fontFamily = Mono,
+                    fontFamily = Code,
                     style = MaterialTheme.typography.bodySmall,
                     color = Palette.textDim,
                 )
                 texts.forEach { (license, text) ->
                     Text(license.name, style = MaterialTheme.typography.titleSmall, color = Palette.text, modifier = Modifier.padding(top = 8.dp))
-                    Text(text ?: license.url.orEmpty(), fontFamily = Mono, fontSize = 11.sp, lineHeight = 15.sp, color = Palette.text)
+                    Text(text ?: license.url.orEmpty(), fontFamily = Code, fontSize = 11.sp, lineHeight = 15.sp, color = Palette.text)
                 }
             }
         },

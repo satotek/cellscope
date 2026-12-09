@@ -20,7 +20,7 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import dev.satotek.cellscope.ui.theme.Mono
+import dev.satotek.cellscope.ui.theme.Numeric
 import dev.satotek.cellscope.ui.theme.Palette
 
 /** 270° arc gauge. `value` is mapped linearly into [min, max]. */
@@ -52,7 +52,7 @@ fun ArcGauge(value: Int?, min: Int, max: Int, label: String, unit: String, color
             }
         }
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
-            Text(value?.toString() ?: "—", fontFamily = Mono, fontWeight = FontWeight.Bold, fontSize = (sizeDp / 4.2).sp, color = color, letterSpacing = (-1).sp)
+            Text(value?.toString() ?: "—", fontFamily = Numeric, fontWeight = FontWeight.Bold, fontSize = (sizeDp / 4.2).sp, color = color, letterSpacing = (-1).sp)
             Text(unit, style = MaterialTheme.typography.bodySmall, color = Palette.textDim)
             Text(label, style = MaterialTheme.typography.labelSmall, color = Palette.textDim)
         }

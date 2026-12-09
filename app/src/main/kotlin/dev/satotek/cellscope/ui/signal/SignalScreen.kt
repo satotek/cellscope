@@ -79,7 +79,7 @@ import dev.satotek.cellscope.ui.components.nrStatusLabel
 import dev.satotek.cellscope.ui.components.standbyDdsLabel
 import dev.satotek.cellscope.ui.map.TrackPanel
 import dev.satotek.cellscope.ui.theme.LocalSignalThresholds
-import dev.satotek.cellscope.ui.theme.Mono
+import dev.satotek.cellscope.ui.theme.Numeric
 import dev.satotek.cellscope.ui.theme.Palette
 import kotlin.math.abs
 
@@ -231,7 +231,7 @@ fun SignalScreen(
                         Row(Modifier.fillMaxWidth().padding(top = 6.dp), verticalAlignment = Alignment.CenterVertically) {
                             Text(
                                 stringResource(R.string.signal_viewing, fmt.format(java.util.Date(end - windowMs)), fmt.format(java.util.Date(end))),
-                                fontFamily = Mono,
+                                fontFamily = Numeric,
                                 style = MaterialTheme.typography.bodySmall,
                                 color = Palette.accent,
                                 modifier = Modifier.weight(1f),
@@ -373,7 +373,7 @@ fun SignalScreen(
                     }
                 }
             }
-            if (events.isEmpty()) item { Text("—", fontFamily = Mono, color = Palette.textDim) }
+            if (events.isEmpty()) item { Text("—", fontFamily = Numeric, color = Palette.textDim) }
             items(shown, key = { "${it.t}:${it.to.rat}:${it.to.band}:${it.to.pci}" }) { event ->
                 TextButton(onClick = { place(event.t) }, contentPadding = PaddingValues(0.dp), modifier = Modifier.animateItem().fillMaxWidth()) {
                     EventRow(event)
@@ -422,7 +422,7 @@ private fun CursorBar(smp: SignalSample, onStep: (Int) -> Unit, onDetails: () ->
     ) {
         Row(Modifier.padding(start = 16.dp, end = 4.dp, top = 4.dp, bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
-                Text(time, fontFamily = Mono, style = MaterialTheme.typography.titleMedium, color = Palette.text)
+                Text(time, fontFamily = Numeric, style = MaterialTheme.typography.titleMedium, color = Palette.text)
                 Text(
                     "${smp.rat.label} · ${smp.band} · PCI ${smp.pci ?: "—"}",
                     style = MaterialTheme.typography.labelSmall,

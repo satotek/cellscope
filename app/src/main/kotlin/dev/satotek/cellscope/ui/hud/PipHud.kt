@@ -43,7 +43,7 @@ import dev.satotek.cellscope.ui.components.RatChip
 import dev.satotek.cellscope.ui.components.Tag
 import dev.satotek.cellscope.ui.components.fmt
 import dev.satotek.cellscope.ui.components.noServiceLabel
-import dev.satotek.cellscope.ui.theme.Mono
+import dev.satotek.cellscope.ui.theme.Numeric
 import dev.satotek.cellscope.ui.theme.Palette
 import java.util.Locale
 
@@ -83,20 +83,20 @@ fun PipHud(s: Snapshot, history: HistoryWindow = HistoryWindow.EMPTY, page: HudP
                         Spacer(Modifier.width(8.dp))
                         RatChip(c.rat, filled = false)
                         Spacer(Modifier.width(8.dp))
-                        Text(c.bandLabel, fontFamily = Mono, fontWeight = FontWeight.SemiBold, fontSize = 14.sp, color = Palette.rat(c.rat))
+                        Text(c.bandLabel, fontFamily = Numeric, fontWeight = FontWeight.SemiBold, fontSize = 14.sp, color = Palette.rat(c.rat))
                         Spacer(Modifier.weight(1f))
-                        Text("PCI ${fmt(c.pci)}  ·  ${c.dlKhz?.let { mhz(it) + " MHz" } ?: "—"}", fontFamily = Mono, fontSize = 12.sp, color = Palette.text)
+                        Text("PCI ${fmt(c.pci)}  ·  ${c.dlKhz?.let { mhz(it) + " MHz" } ?: "—"}", fontFamily = Numeric, fontSize = 12.sp, color = Palette.text)
                     }
                 }
             } else {
-                ca.summary?.let { Text(it, fontFamily = Mono, fontSize = 12.sp, color = Palette.lte, maxLines = 1, overflow = TextOverflow.Ellipsis) }
+                ca.summary?.let { Text(it, fontFamily = Numeric, fontSize = 12.sp, color = Palette.lte, maxLines = 1, overflow = TextOverflow.Ellipsis) }
             }
             CompactThroughputRow(last)
             if (showSpark) RsrpSpark(history.samples, Modifier.fillMaxWidth().height(68.dp))
             if (showEvents) {
                 val ev = history.events.takeLast(3).asReversed()
                 if (ev.isEmpty()) {
-                    Text("—", fontFamily = Mono, color = Palette.textDim)
+                    Text("—", fontFamily = Numeric, color = Palette.textDim)
                 } else {
                     ev.forEach { EventRow(it) }
                 }
@@ -108,8 +108,8 @@ fun PipHud(s: Snapshot, history: HistoryWindow = HistoryWindow.EMPTY, page: HudP
 @Composable
 private fun CompactThroughputRow(last: SignalSample?, closeInset: Dp = 0.dp) {
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-        Text("▼ ${mbps(last?.rxBps)}", fontFamily = Mono, fontWeight = FontWeight.Bold, fontSize = 16.sp, color = Palette.nr, modifier = Modifier.weight(1f), maxLines = 1)
-        Text("▲ ${mbps(last?.txBps)}", fontFamily = Mono, fontWeight = FontWeight.Bold, fontSize = 16.sp, color = Palette.wcdma, modifier = Modifier.weight(1f), maxLines = 1)
+        Text("▼ ${mbps(last?.rxBps)}", fontFamily = Numeric, fontWeight = FontWeight.Bold, fontSize = 16.sp, color = Palette.nr, modifier = Modifier.weight(1f), maxLines = 1)
+        Text("▲ ${mbps(last?.txBps)}", fontFamily = Numeric, fontWeight = FontWeight.Bold, fontSize = 16.sp, color = Palette.wcdma, modifier = Modifier.weight(1f), maxLines = 1)
         RttBlock(last, big = false)
         if (closeInset > 0.dp) Spacer(Modifier.width(closeInset))
     }
@@ -128,9 +128,9 @@ private fun ThroughputHistoryHud(history: HistoryWindow, h: Dp, closeInset: Dp) 
         if (detailed) {
             Row(Modifier.fillMaxWidth().padding(end = closeInset), verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.Center) {
-                    Text("▼ ${mbps(last?.rxBps)}", fontFamily = Mono, fontWeight = FontWeight.Bold, fontSize = 20.sp, color = Palette.nr, maxLines = 1)
+                    Text("▼ ${mbps(last?.rxBps)}", fontFamily = Numeric, fontWeight = FontWeight.Bold, fontSize = 20.sp, color = Palette.nr, maxLines = 1)
                     Spacer(Modifier.height(4.dp))
-                    Text("▲ ${mbps(last?.txBps)}", fontFamily = Mono, fontWeight = FontWeight.Bold, fontSize = 20.sp, color = Palette.wcdma, maxLines = 1)
+                    Text("▲ ${mbps(last?.txBps)}", fontFamily = Numeric, fontWeight = FontWeight.Bold, fontSize = 20.sp, color = Palette.wcdma, maxLines = 1)
                 }
                 RttBlock(last, big = true)
             }
@@ -140,7 +140,7 @@ private fun ThroughputHistoryHud(history: HistoryWindow, h: Dp, closeInset: Dp) 
         RsrpSpark(history.samples, Modifier.fillMaxWidth().height(if (detailed) 72.dp else 52.dp))
         val ev = history.events.takeLast(maxEvents).asReversed()
         if (ev.isEmpty()) {
-            Text("—", fontFamily = Mono, color = Palette.textDim)
+            Text("—", fontFamily = Numeric, color = Palette.textDim)
         } else {
             ev.forEach { EventRow(it) }
         }
@@ -154,7 +154,7 @@ private fun ServingOnly(s: Snapshot, history: HistoryWindow, closeInset: Dp) {
         ServingHeader(s, ca, closeInset)
         ca.summary?.let {
             Spacer(Modifier.height(4.dp))
-            Text(it, fontFamily = Mono, fontSize = 12.sp, color = Palette.lte, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.fillMaxWidth())
+            Text(it, fontFamily = Numeric, fontSize = 12.sp, color = Palette.lte, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.fillMaxWidth())
         }
     }
 }
@@ -164,9 +164,9 @@ private fun ThroughputHud(history: HistoryWindow, closeInset: Dp) {
     val last = history.lastSample
     Row(Modifier.fillMaxSize().padding(start = 14.dp, end = 14.dp + closeInset, top = 8.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.Center) {
-            Text("▼ ${mbps(last?.rxBps)}", fontFamily = Mono, fontWeight = FontWeight.Bold, fontSize = 20.sp, color = Palette.nr, maxLines = 1)
+            Text("▼ ${mbps(last?.rxBps)}", fontFamily = Numeric, fontWeight = FontWeight.Bold, fontSize = 20.sp, color = Palette.nr, maxLines = 1)
             Spacer(Modifier.height(4.dp))
-            Text("▲ ${mbps(last?.txBps)}", fontFamily = Mono, fontWeight = FontWeight.Bold, fontSize = 20.sp, color = Palette.wcdma, maxLines = 1)
+            Text("▲ ${mbps(last?.txBps)}", fontFamily = Numeric, fontWeight = FontWeight.Bold, fontSize = 20.sp, color = Palette.wcdma, maxLines = 1)
         }
         RttBlock(last)
     }
@@ -203,7 +203,7 @@ private fun ServingHeader(s: Snapshot, ca: CaInfo, closeInset: Dp = 0.dp) {
             Spacer(Modifier.width(8.dp))
             Text(
                 c?.bandLabel ?: "—",
-                fontFamily = Mono,
+                fontFamily = Numeric,
                 fontWeight = FontWeight.Bold,
                 fontSize = 22.sp,
                 color = Palette.rat(rat),
@@ -211,7 +211,7 @@ private fun ServingHeader(s: Snapshot, ca: CaInfo, closeInset: Dp = 0.dp) {
                 overflow = TextOverflow.Ellipsis,
             )
             Spacer(Modifier.weight(1f))
-            Text(fmt(c?.rsrp), fontFamily = Mono, fontWeight = FontWeight.Bold, fontSize = 28.sp, color = Palette.rsrp(c?.rsrp), maxLines = 1)
+            Text(fmt(c?.rsrp), fontFamily = Numeric, fontWeight = FontWeight.Bold, fontSize = 28.sp, color = Palette.rsrp(c?.rsrp), maxLines = 1)
             Spacer(Modifier.width(4.dp))
             Text("dBm", style = MaterialTheme.typography.bodySmall, color = Palette.textDim)
             Spacer(Modifier.width(closeInset))
@@ -229,7 +229,7 @@ private fun ServingHeader(s: Snapshot, ca: CaInfo, closeInset: Dp = 0.dp) {
                     if (ca.summary == null) ca.bwCompact?.let { append(" · $it MHz") }
                 },
                 modifier = Modifier.weight(1f),
-                fontFamily = Mono,
+                fontFamily = Numeric,
                 fontSize = 13.sp,
                 color = Palette.text,
                 maxLines = 1,
@@ -249,7 +249,7 @@ private fun RttBlock(last: SignalSample?, big: Boolean = true) {
     }
     val color = Palette.rtt(rtt)
     Column(horizontalAlignment = Alignment.End) {
-        Text(text, fontFamily = Mono, fontWeight = FontWeight.Bold, fontSize = if (big) 36.sp else 20.sp, color = color, maxLines = 1)
+        Text(text, fontFamily = Numeric, fontWeight = FontWeight.Bold, fontSize = if (big) 36.sp else 20.sp, color = color, maxLines = 1)
         Text("ms", style = MaterialTheme.typography.bodySmall, color = Palette.textDim)
     }
 }
@@ -263,7 +263,7 @@ private fun RsrpSpark(history: List<SignalSample>, modifier: Modifier) {
         // Keep the track slot visible even before two samples arrive so switching to the history
         // page always produces a clear visual change.
         Box(modifier.background(track.copy(alpha = 0.25f)), contentAlignment = Alignment.Center) {
-            Text("—", fontFamily = Mono, fontSize = 12.sp, color = Palette.textDim)
+            Text("—", fontFamily = Numeric, fontSize = 12.sp, color = Palette.textDim)
         }
         return
     }

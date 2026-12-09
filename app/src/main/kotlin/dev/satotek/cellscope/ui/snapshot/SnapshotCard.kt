@@ -58,7 +58,7 @@ import dev.satotek.cellscope.data.model.ccSplit
 import dev.satotek.cellscope.ui.components.fmtBw
 import dev.satotek.cellscope.ui.theme.CellScopeTheme
 import dev.satotek.cellscope.ui.theme.LocalSignalThresholds
-import dev.satotek.cellscope.ui.theme.Mono
+import dev.satotek.cellscope.ui.theme.Numeric
 import dev.satotek.cellscope.ui.theme.Palette
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -122,7 +122,7 @@ private fun Header(s: Snapshot, takenAt: Long) {
             )
             Text(
                 listOfNotNull(n.plmn.takeIf { it != "—" }, ts).joinToString(" · "),
-                fontFamily = Mono,
+                fontFamily = Numeric,
                 fontSize = 28.sp,
                 color = Palette.textDim,
             )
@@ -172,7 +172,7 @@ private fun Hero(s: Snapshot) {
         )
         Spacer(Modifier.width(28.dp))
         Column(Modifier.padding(bottom = 22.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            Text("dBm RSRP", fontFamily = Mono, fontSize = 30.sp, color = Palette.textDim)
+            Text("dBm RSRP", fontFamily = Numeric, fontSize = 30.sp, color = Palette.textDim)
             if (quality != null) {
                 Text(
                     stringResource(quality.labelRes),
@@ -212,7 +212,7 @@ private fun IdentityChips(s: Snapshot) {
 private fun Chip(text: String, colour: Color, bold: Boolean = false) {
     Text(
         text,
-        fontFamily = Mono,
+        fontFamily = Numeric,
         fontSize = 30.sp,
         color = colour,
         fontWeight = if (bold) FontWeight.Bold else FontWeight.Normal,
@@ -263,8 +263,8 @@ private fun Tiles(tiles: List<Tile>) {
             Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
                 row.forEach { t ->
                     Column(Modifier.weight(1f).clip(TileShape).background(Palette.surface).padding(horizontal = 24.dp, vertical = 16.dp)) {
-                        Text(t.label, fontFamily = Mono, fontSize = 24.sp, color = Palette.textDim)
-                        Text(t.value, fontFamily = Mono, fontSize = 44.sp, fontWeight = FontWeight.Bold, color = t.colour(), maxLines = 1)
+                        Text(t.label, fontFamily = Numeric, fontSize = 24.sp, color = Palette.textDim)
+                        Text(t.value, fontFamily = Numeric, fontSize = 44.sp, fontWeight = FontWeight.Bold, color = t.colour(), maxLines = 1)
                     }
                 }
                 repeat(3 - row.size) { Spacer(Modifier.weight(1f)) }
@@ -293,7 +293,7 @@ private fun CaBar(s: Snapshot) {
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Text(
             listOfNotNull("CA", ccLong(nLte, nNr), total.takeIf { it > 0 }?.let { fmtBw(it) }).joinToString(" · "),
-            fontFamily = Mono,
+            fontFamily = Numeric,
             fontSize = 26.sp,
             color = Palette.textDim,
         )
@@ -304,7 +304,7 @@ private fun CaBar(s: Snapshot) {
                 Box(Modifier.weight((c.khz ?: fallback).toFloat()).fillMaxHeight().background(Palette.rat(c.rat)), contentAlignment = Alignment.Center) {
                     Text(
                         listOfNotNull(c.band.takeIf { it != "—" }, c.khz?.let { "${it / 1000}" }).joinToString(" "),
-                        fontFamily = Mono,
+                        fontFamily = Numeric,
                         fontSize = 24.sp,
                         fontWeight = FontWeight.Bold,
                         color = OnColour,
@@ -334,7 +334,7 @@ private fun ColumnScope.MapArea(s: Snapshot, map: ImageBitmap?) {
             // Top corner: at the bottom it collides with the coordinates on a narrow map.
             Overlay(stringResource(R.string.map_attribution), 18.sp, Modifier.align(Alignment.TopEnd))
         } else {
-            Text(coords, fontFamily = Mono, fontSize = 36.sp, fontWeight = FontWeight.Bold, color = Palette.textDim, modifier = Modifier.align(Alignment.Center))
+            Text(coords, fontFamily = Numeric, fontSize = 36.sp, fontWeight = FontWeight.Bold, color = Palette.textDim, modifier = Modifier.align(Alignment.Center))
         }
     }
 }
@@ -343,7 +343,7 @@ private fun ColumnScope.MapArea(s: Snapshot, map: ImageBitmap?) {
 private fun Overlay(text: String, size: TextUnit, modifier: Modifier) {
     Text(
         text,
-        fontFamily = Mono,
+        fontFamily = Numeric,
         fontSize = size,
         color = Color.White,
         modifier = modifier.padding(16.dp).clip(RoundedCornerShape(12.dp)).background(Color.Black.copy(alpha = 0.6f)).padding(horizontal = 14.dp, vertical = 6.dp),
@@ -357,7 +357,7 @@ private fun Footer(includeDevice: Boolean) {
         Spacer(Modifier.width(14.dp))
         Text("CellScope", fontSize = 30.sp, fontWeight = FontWeight.Bold, color = Palette.text)
         Spacer(Modifier.weight(1f))
-        if (includeDevice) Text(Build.MODEL, fontFamily = Mono, fontSize = 26.sp, color = Palette.textDim)
+        if (includeDevice) Text(Build.MODEL, fontFamily = Numeric, fontSize = 26.sp, color = Palette.textDim)
     }
 }
 
