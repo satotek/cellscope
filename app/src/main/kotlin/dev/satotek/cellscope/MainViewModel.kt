@@ -341,6 +341,11 @@ class MainViewModel(private val dependencies: AppDependencies) : ViewModel() {
         settings.mapShowSites.value = on
     }
 
+    val mapHexes: StateFlow<Boolean> = settings.mapHexes.flow
+    fun setMapHexes(on: Boolean) {
+        settings.mapHexes.value = on
+    }
+
     val mapShowEvents: StateFlow<Boolean> = settings.mapShowEvents.flow
     fun setMapShowEvents(on: Boolean) {
         settings.mapShowEvents.value = on

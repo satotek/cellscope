@@ -713,4 +713,12 @@
     <string name="idle_mode_keep_needs_exemption">Doze ignores CellScope until it is exempt from battery optimisation.</string>
     <string name="idle_mode_exempt_button">Exempt from battery optimisation</string>
     <string name="chart_gap">Not recorded</string>
+    <string name="map_view">View</string>
+    <string name="map_view_line">Track</string>
+    <string name="map_view_hex">Hexagons</string>
+    <string name="map_view_hex_hint">Readings averaged per hexagon. Faint cells rest on few samples.</string>
+    <string name="map_hex_all_bands">All bands</string>
+    <string name="map_hex_play">Play</string>
+    <string name="map_hex_pause">Pause</string>
+    <string name="map_hex_status">Up to %1$s · %2$s cells · %3$d</string>
 </resources>

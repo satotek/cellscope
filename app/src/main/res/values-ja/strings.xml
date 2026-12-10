@@ -675,4 +675,12 @@
     <string name="idle_mode_keep_needs_exemption">電池の最適化の対象から外すまで、Doze 中は記録できません。</string>
     <string name="idle_mode_exempt_button">最適化の対象から外す</string>
     <string name="chart_gap">記録なし</string>
+    <string name="map_view">表示</string>
+    <string name="map_view_line">線</string>
+    <string name="map_view_hex">六角形</string>
+    <string name="map_view_hex_hint">六角形のマスごとに平均した値です。色が薄いマスは測った回数が少ない場所です。</string>
+    <string name="map_hex_all_bands">すべてのバンド</string>
+    <string name="map_hex_play">再生</string>
+    <string name="map_hex_pause">一時停止</string>
+    <string name="map_hex_status">%1$s まで · マス %2$s · %3$d 個</string>
 </resources>

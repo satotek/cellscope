@@ -26,6 +26,8 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Pause
+import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.outlined.Check
 import androidx.compose.material.icons.outlined.History
 import androidx.compose.material.icons.outlined.Layers
@@ -36,10 +38,12 @@ import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.SheetValue
+import androidx.compose.material3.Slider
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
@@ -47,12 +51,14 @@ import androidx.compose.material3.rememberBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -64,6 +70,7 @@ import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalLocale
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
@@ -74,6 +81,7 @@ import androidx.lifecycle.compose.LifecycleStartEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.satotek.cellscope.MainViewModel
 import dev.satotek.cellscope.R
+import dev.satotek.cellscope.data.map.HexBins
 import dev.satotek.cellscope.data.map.MapShareCaption
 import dev.satotek.cellscope.data.map.MapShareRenderer
 import dev.satotek.cellscope.data.map.SiteMapGeoJson
@@ -106,8 +114,11 @@ import dev.satotek.cellscope.ui.theme.LocalSignalThresholds
 import dev.satotek.cellscope.ui.theme.Numeric
 import dev.satotek.cellscope.ui.theme.Palette
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import java.text.SimpleDateFormat
+import java.util.Date
 import java.util.Locale
 
 /** Short live windows backed by in-memory history. */
@@ -145,6 +156,7 @@ fun MapScreen(vm: MainViewModel, s: Snapshot, history: HistoryWindow = HistoryWi
     val metric by vm.mapTrackMetric.collectAsStateWithLifecycle()
     val showSites by vm.mapShowSites.collectAsStateWithLifecycle()
     val showEvents by vm.mapShowEvents.collectAsStateWithLifecycle()
+    val hexMode by vm.mapHexes.collectAsStateWithLifecycle()
     val sessions by vm.sessions.collectAsStateWithLifecycle()
     val stackedPanels by vm.stackedPanels.collectAsStateWithLifecycle()
 
@@ -294,6 +306,21 @@ fun MapScreen(vm: MainViewModel, s: Snapshot, history: HistoryWindow = HistoryWi
         TrackColorMapper.legend(points, metric, thresholds, metricPalette)
     }
 
+    // Coverage hexagons: the filter and the time cursor narrow the points, the cell size follows the
+    // whole range so cells keep their place while the cursor plays through it.
+    var hexBand by rememberSaveable(mapResetKeyBase(periodKind, pickedSessionId)) { mutableStateOf<String?>(null) }
+    var hexUntil by rememberSaveable(mapResetKeyBase(periodKind, pickedSessionId)) { mutableFloatStateOf(1f) }
+    val hexBands = remember(points, hexMode) { if (hexMode) HexBins.bands(points) else emptyList() }
+    val hexSize = remember(points, hexMode) { if (hexMode) HexBins.autoSize(points) else 0.0 }
+    val hexSpan = remember(points) { if (points.isEmpty()) null else points.minOf { it.t }..points.maxOf { it.t } }
+    val hexCutoff = hexSpan?.let { it.first + ((it.last - it.first) * hexUntil).toLong() }
+    val hexPoints = remember(points, hexMode, hexBand, hexCutoff) {
+        if (!hexMode) emptyList() else points.filter { (hexBand == null || it.band == hexBand) && (hexCutoff == null || it.t <= hexCutoff) }
+    }
+    val hexGeo = remember(hexPoints, hexSize, metric, thresholds, metricPalette, hexMode) {
+        if (hexMode) HexBins.geoJson(HexBins.bin(hexPoints, hexSize), metric, thresholds, metricPalette) else null
+    }
+
     val mapResetKey = remember(s.sim?.subId, periodKind, minutes, pickedSessionId) {
         Triple(s.sim?.subId, periodKind, if (periodKind == PERIOD_MIN) minutes.toLong() else pickedSessionId)
     }
@@ -375,12 +402,13 @@ fun MapScreen(vm: MainViewModel, s: Snapshot, history: HistoryWindow = HistoryWi
                 selectedSiteKey = key
             },
             controller = mapController,
+            hexes = hexGeo,
             actions = {
                 FilledTonalIconButton(
                     onClick = { showLayersSheet = true },
                     modifier = Modifier.size(36.dp),
                     colors = IconButtonDefaults.filledTonalIconButtonColors(
-                        containerColor = if (showSites || metric != TrackMetric.RSRP) {
+                        containerColor = if (showSites || hexMode || metric != TrackMetric.RSRP) {
                             MaterialTheme.colorScheme.secondaryContainer
                         } else {
                             MaterialTheme.colorScheme.surfaceContainerHigh
@@ -491,15 +519,31 @@ fun MapScreen(vm: MainViewModel, s: Snapshot, history: HistoryWindow = HistoryWi
                 )
             }
         } else {
-            // Bottom metric legend pill; sits above the bottom-end attribution and opens the metric sheet on tap.
-            MapMetricLegendBar(
-                metric = metric,
-                legend = legend,
-                onClick = { showLayersSheet = true },
-                modifier = Modifier
+            Column(
+                Modifier
                     .align(Alignment.BottomStart)
                     .padding(start = 12.dp, end = 12.dp, bottom = 22.dp),
-            )
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                if (hexMode && hexSpan != null) {
+                    HexControls(
+                        bands = hexBands,
+                        band = hexBand,
+                        onBand = { hexBand = it },
+                        span = hexSpan,
+                        until = hexUntil,
+                        onUntil = { hexUntil = it },
+                        sizeM = hexSize,
+                        cells = hexGeo?.features()?.size ?: 0,
+                    )
+                }
+                // Bottom metric legend pill; sits above the bottom-end attribution and opens the metric sheet on tap.
+                MapMetricLegendBar(
+                    metric = metric,
+                    legend = legend,
+                    onClick = { showLayersSheet = true },
+                )
+            }
         }
     }
 
@@ -524,6 +568,8 @@ fun MapScreen(vm: MainViewModel, s: Snapshot, history: HistoryWindow = HistoryWi
             showSites = showSites,
             estimatedSiteCount = estimated.size,
             showEvents = showEvents,
+            hexMode = hexMode,
+            onHexMode = vm::setMapHexes,
             onMetric = vm::setMapTrackMetric,
             onShowSites = { on ->
                 vm.setMapShowSites(on)
@@ -629,6 +675,8 @@ private fun MapLayersSheet(
     showSites: Boolean,
     estimatedSiteCount: Int,
     showEvents: Boolean,
+    hexMode: Boolean,
+    onHexMode: (Boolean) -> Unit,
     onMetric: (TrackMetric) -> Unit,
     onShowSites: (Boolean) -> Unit,
     onShowEvents: (Boolean) -> Unit,
@@ -652,6 +700,21 @@ private fun MapLayersSheet(
                 style = MaterialTheme.typography.titleLarge,
                 color = Palette.text,
             )
+            Spacer(Modifier.height(14.dp))
+            Text(
+                stringResource(R.string.map_view),
+                style = MaterialTheme.typography.labelMedium,
+                color = Palette.textDim,
+            )
+            Spacer(Modifier.height(8.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                FilterChip(selected = !hexMode, onClick = { onHexMode(false) }, label = { Text(stringResource(R.string.map_view_line)) })
+                FilterChip(selected = hexMode, onClick = { onHexMode(true) }, label = { Text(stringResource(R.string.map_view_hex)) })
+            }
+            if (hexMode) {
+                Spacer(Modifier.height(4.dp))
+                Text(stringResource(R.string.map_view_hex_hint), style = MaterialTheme.typography.bodySmall, color = Palette.textDim)
+            }
             Spacer(Modifier.height(14.dp))
             Text(
                 stringResource(R.string.map_track_metric),
@@ -973,3 +1036,75 @@ private fun lastKnownLocation(context: Context): Pair<Double, Double>? {
             ?.let { it.latitude to it.longitude }
     }.getOrNull()
 }
+
+/** Saved per range, so a band picked for one session does not carry over to another. */
+private fun mapResetKeyBase(periodKind: String, sessionId: Long?): String = "$periodKind:$sessionId"
+
+/**
+ * Narrows the coverage hexagons: a band filter, and a time cursor that shows only what had been
+ * measured by then. Play runs the cursor from the start, so the map fills in the order it was walked.
+ */
+@Composable
+private fun HexControls(
+    bands: List<String>,
+    band: String?,
+    onBand: (String?) -> Unit,
+    span: LongRange,
+    until: Float,
+    onUntil: (Float) -> Unit,
+    sizeM: Double,
+    cells: Int,
+) {
+    var playing by remember { mutableStateOf(false) }
+    val latestUntil = rememberUpdatedState(until)
+    LaunchedEffect(playing) {
+        if (!playing) return@LaunchedEffect
+        var f = if (latestUntil.value >= 1f) 0f else latestUntil.value
+        while (f < 1f) {
+            onUntil(f)
+            delay(HEX_PLAY_FRAME_MS)
+            f += HEX_PLAY_FRAME_MS.toFloat() / HEX_PLAY_MS
+        }
+        onUntil(1f)
+        playing = false
+    }
+    val locale = LocalLocale.current.platformLocale
+    val sameDay = span.last - span.first < 24 * 60 * 60_000L
+    val fmt = remember(locale, sameDay) { SimpleDateFormat(if (sameDay) "HH:mm" else "M/d HH:mm", locale) }
+    val cutoff = span.first + ((span.last - span.first) * until).toLong()
+    Surface(shape = RoundedCornerShape(20.dp), color = Palette.surface.copy(alpha = 0.94f), shadowElevation = 2.dp) {
+        Column(Modifier.padding(horizontal = 12.dp, vertical = 8.dp)) {
+            if (bands.size > 1) {
+                Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    FilterChip(selected = band == null, onClick = { onBand(null) }, label = { Text(stringResource(R.string.map_hex_all_bands)) })
+                    bands.forEach { b -> FilterChip(selected = band == b, onClick = { onBand(if (band == b) null else b) }, label = { Text(b) }) }
+                }
+            }
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                IconButton(onClick = { playing = !playing }) {
+                    Icon(
+                        if (playing) Icons.Filled.Pause else Icons.Filled.PlayArrow,
+                        contentDescription = stringResource(if (playing) R.string.map_hex_pause else R.string.map_hex_play),
+                    )
+                }
+                Slider(
+                    value = until,
+                    onValueChange = {
+                        playing = false
+                        onUntil(it)
+                    },
+                    modifier = Modifier.weight(1f),
+                )
+            }
+            Text(
+                stringResource(R.string.map_hex_status, fmt.format(Date(cutoff)), SiteMapGeoJson.formatDistance(sizeM), cells),
+                style = MaterialTheme.typography.labelSmall,
+                fontFamily = Numeric,
+                color = Palette.textDim,
+            )
+        }
+    }
+}
+
+private const val HEX_PLAY_MS = 8_000L
+private const val HEX_PLAY_FRAME_MS = 80L

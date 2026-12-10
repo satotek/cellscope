@@ -97,6 +97,7 @@ import kotlin.math.hypot
 import android.graphics.Color as AndroidColor
 
 private const val SRC_TRACK = "cellscope-track-src"
+private const val SRC_HEX = "cellscope-hex-src"
 private const val SRC_EVENTS = "cellscope-events-src"
 private const val SRC_LIVE = "cellscope-live-src"
 private const val SRC_LIVE_ARROW = "cellscope-live-arrow-src"
@@ -115,6 +116,8 @@ private const val LAYER_SITE_MARKERS = "cellscope-site-markers-layer"
 private const val LAYER_SITE_SELECTED = "cellscope-site-selected-layer"
 private const val LAYER_SITE_LABELS = "cellscope-site-labels-layer"
 
+private const val LAYER_HEX_FILL = "cellscope-hex-fill"
+private const val LAYER_HEX_LINE = "cellscope-hex-line"
 private const val LAYER_TRACK_CASING = "cellscope-track-casing"
 private const val LAYER_TRACK_LINE = "cellscope-track-line"
 private const val LAYER_EVENTS = "cellscope-events-layer"
@@ -196,6 +199,8 @@ fun TrackMap(
     /** Optional controller for capturing the current map view as a bitmap. */
     controller: TrackMapController? = null,
     onExpand: (() -> Unit)? = null,
+    /** Coverage hexagons from [dev.satotek.cellscope.data.map.HexBins]; when set they replace the track line. */
+    hexes: FeatureCollection? = null,
 ) {
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
@@ -225,9 +230,11 @@ fun TrackMap(
         SiteMapColours(nrArgb, lteArgb, wcdmaArgb, accentArgb, mapPalette.labelPrimary, mapPalette.labelHalo)
     }
 
-    val trackGeo = remember(points, metric, thresholds, metricPalette) {
-        TrackGeoJson.trackLines(points, metric, thresholds, metricPalette)
+    val trackGeo = remember(points, metric, thresholds, metricPalette, hexes != null) {
+        if (hexes != null) FeatureCollection.fromFeatures(emptyList()) else TrackGeoJson.trackLines(points, metric, thresholds, metricPalette)
     }
+    val hexGeo = hexes ?: FeatureCollection.fromFeatures(emptyList())
+    val latestHexGeo = rememberUpdatedState(hexGeo)
     val eventsGeo = remember(points, events, showEvents) {
         if (showEvents) TrackGeoJson.eventPoints(points, events) else FeatureCollection.fromFeatures(emptyList())
     }
@@ -508,6 +515,7 @@ fun TrackMap(
             installOverlayLayers(
                 style = style,
                 trackGeo = latestTrackGeo.value,
+                hexGeo = latestHexGeo.value,
                 accuracyGeo = latestAccuracyGeo.value,
                 eventsGeo = latestEventsGeo.value,
                 liveGeo = latestLiveGeo.value,
@@ -528,6 +536,7 @@ fun TrackMap(
     LaunchedEffect(
         loadedStyle,
         trackGeo,
+        hexGeo,
         eventsGeo,
         liveGeo,
         liveArrowGeo,
@@ -544,6 +553,7 @@ fun TrackMap(
         style.getSourceAs<GeoJsonSource>(SRC_SITE_CIRCLES)?.setGeoJson(siteCirclesGeo)
         style.getSourceAs<GeoJsonSource>(SRC_SERVING_LINK)?.setGeoJson(servingLinkGeo)
         style.getSourceAs<GeoJsonSource>(SRC_TRACK)?.setGeoJson(trackGeo)
+        style.getSourceAs<GeoJsonSource>(SRC_HEX)?.setGeoJson(hexGeo)
         style.getSourceAs<GeoJsonSource>(SRC_EVENTS)?.setGeoJson(eventsGeo)
         style.getSourceAs<GeoJsonSource>(SRC_SITE_MARKERS)?.setGeoJson(siteMarkersGeo)
         style.getSourceAs<GeoJsonSource>(SRC_SITE_SELECTED)?.setGeoJson(siteSelectedGeo)
@@ -688,6 +698,7 @@ private fun trackColorExpression(colours: TrackColours): Expression =
 private fun installOverlayLayers(
     style: Style,
     trackGeo: org.maplibre.geojson.FeatureCollection,
+    hexGeo: org.maplibre.geojson.FeatureCollection,
     accuracyGeo: org.maplibre.geojson.FeatureCollection,
     eventsGeo: org.maplibre.geojson.FeatureCollection,
     liveGeo: org.maplibre.geojson.FeatureCollection,
@@ -705,6 +716,7 @@ private fun installOverlayLayers(
     style.addSource(GeoJsonSource(SRC_SITE_CIRCLES, siteCirclesGeo))
     style.addSource(GeoJsonSource(SRC_SERVING_LINK, servingLinkGeo))
     style.addSource(GeoJsonSource(SRC_TRACK, trackGeo))
+    style.addSource(GeoJsonSource(SRC_HEX, hexGeo))
     style.addSource(GeoJsonSource(SRC_EVENTS, eventsGeo))
     style.addSource(GeoJsonSource(SRC_SITE_MARKERS, siteMarkersGeo))
     style.addSource(GeoJsonSource(SRC_SITE_SELECTED, siteSelectedGeo))
@@ -748,6 +760,20 @@ private fun installOverlayLayers(
             PropertyFactory.lineWidth(2.2f),
             PropertyFactory.lineDasharray(arrayOf(4f, 3f)),
             PropertyFactory.lineCap(Property.LINE_CAP_ROUND),
+        ),
+    )
+    // Coverage cells sit where the track would, under sites and the live dot; colour and opacity are per cell.
+    style.addLayer(
+        FillLayer(LAYER_HEX_FILL, SRC_HEX).withProperties(
+            PropertyFactory.fillColor(Expression.toColor(Expression.get("color"))),
+            PropertyFactory.fillOpacity(Expression.get("opacity")),
+        ),
+    )
+    style.addLayer(
+        LineLayer(LAYER_HEX_LINE, SRC_HEX).withProperties(
+            PropertyFactory.lineColor(Expression.toColor(Expression.get("color"))),
+            PropertyFactory.lineWidth(0.8f),
+            PropertyFactory.lineOpacity(0.9f),
         ),
     )
     style.addLayer(
