@@ -6,6 +6,8 @@ import android.content.pm.PackageManager
 import android.location.Location
 import android.location.LocationListener
 import android.location.LocationManager
+import android.location.LocationRequest
+import android.os.SystemClock
 
 data class LocationReading(
     val coordinates: Pair<Double, Double>,
@@ -42,9 +44,17 @@ class LocationRepository(context: Context) : LocationSource {
         )
         val next = LocationListener { deliver(it) }
         listener = next
+        // The fused provider gives the GPS fix outdoors and a Wi-Fi or cell one where satellites are
+        // out of sight; GPS alone left the map without a position indoors for hours. Phones without
+        // it fall back to GPS. Every reading carries its accuracy, so vague ones can be told apart.
+        val provider = if (manager.hasProvider(LocationManager.FUSED_PROVIDER)) LocationManager.FUSED_PROVIDER else LocationManager.GPS_PROVIDER
         try {
-            manager.requestLocationUpdates(LocationManager.GPS_PROVIDER, 2000L, 0f, next)
-            manager.getLastKnownLocation(LocationManager.GPS_PROVIDER)?.let { deliver(it) }
+            val request = LocationRequest.Builder(UPDATE_MS).setQuality(LocationRequest.QUALITY_HIGH_ACCURACY).build()
+            manager.requestLocationUpdates(provider, request, app.mainExecutor, next)
+            // A last fix can be hours old; only a recent one stands in until the first update.
+            manager.getLastKnownLocation(provider)
+                ?.takeIf { SystemClock.elapsedRealtimeNanos() - it.elapsedRealtimeNanos <= LAST_FIX_MAX_AGE_NS }
+                ?.let { deliver(it) }
         } catch (_: SecurityException) {
             stop()
         } catch (_: IllegalArgumentException) {
@@ -56,5 +66,10 @@ class LocationRepository(context: Context) : LocationSource {
     override fun stop() {
         listener?.let { current -> val _ = runCatching { manager.removeUpdates(current) } }
         listener = null
+    }
+
+    private companion object {
+        const val UPDATE_MS = 2_000L
+        const val LAST_FIX_MAX_AGE_NS = 60_000_000_000L
     }
 }
