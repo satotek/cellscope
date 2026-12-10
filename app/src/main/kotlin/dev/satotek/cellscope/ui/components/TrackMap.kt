@@ -265,7 +265,12 @@ fun TrackMap(
         TrackGeoJson.singlePoint(hit)
     }
 
-    var cameraMode by remember(resetKey) { mutableStateOf(if (startFollowing && live) CameraMode.FOLLOW else CameraMode.FIT) }
+    val cameraModeState = remember(resetKey) { mutableStateOf(if (startFollowing && live) CameraMode.FOLLOW else CameraMode.FIT) }
+    var cameraMode by cameraModeState
+
+    // The gesture listener is attached once per map, but a new resetKey makes a new state: without
+    // this it would keep writing FREE into the old one and every fix would refit the user's zoom.
+    val latestCameraMode = rememberUpdatedState(cameraModeState)
     LaunchedEffect(live) {
         if (!live && cameraMode == CameraMode.FOLLOW) cameraMode = CameraMode.FIT
     }
@@ -419,7 +424,7 @@ fun TrackMap(
             }
             map.addOnCameraMoveStartedListener { reason ->
                 if (reason == MapLibreMap.OnCameraMoveStartedListener.REASON_API_GESTURE) {
-                    cameraMode = CameraMode.FREE
+                    latestCameraMode.value.value = CameraMode.FREE
                 }
             }
             map.addOnMapClickListener { latLng ->
