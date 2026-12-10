@@ -224,7 +224,8 @@ fun CellScopeTheme(
     }
     // Only the ground goes black: OLED pixels behind it switch off, which matters for an overlay
     // HUD left up for hours. Cards keep their tonal containers so panels still read as panels.
-    val scheme = if (darkTheme && black) {
+    // A pastel brings its own tinted dark ground; blacking it out would leave only the cards pastel.
+    val scheme = if (darkTheme && black && !isPastel(seed)) {
         base.copy(background = Color.Black, surface = Color.Black, surfaceDim = Color.Black, surfaceContainerLowest = Color.Black)
     } else {
         base

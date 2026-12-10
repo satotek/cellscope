@@ -154,11 +154,11 @@ object ScreenshotFixtures {
     }
 }
 
-/** Wraps a screen in the app's default [CellScopeTheme] (pure black in dark, dynamic in light). */
+/** Wraps a screen in the app's [CellScopeTheme]: pure black in dark, dynamic in light unless [seed] picks an accent. */
 @Composable
-fun ScreenshotFrame(content: @Composable () -> Unit) {
+fun ScreenshotFrame(seed: Int = 0, content: @Composable () -> Unit) {
     ScreenshotFixtures.ensureDeterministicLocale()
-    CellScopeTheme(Appearance()) {
+    CellScopeTheme(Appearance(seed = seed)) {
         Box(Modifier.fillMaxSize().background(Palette.bg)) {
             content()
         }

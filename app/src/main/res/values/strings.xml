@@ -295,6 +295,12 @@
     <string name="accent_indigo">Indigo</string>
     <string name="accent_violet">Violet</string>
     <string name="accent_magenta">Magenta</string>
+    <string name="accent_graphite">Graphite</string>
+    <string name="accent_pastel">Pastel (tints the background and cards too)</string>
+    <string name="accent_lavender">Lavender</string>
+    <string name="accent_sakura">Sakura</string>
+    <string name="accent_aqua">Aqua</string>
+    <string name="accent_periwinkle">Periwinkle</string>
     <string name="pure_black">Pure black in dark theme</string>
     <string name="pure_black_summary">OLED pixels behind the app and the HUD switch off.</string>
     <string name="connectivity">Connectivity</string>

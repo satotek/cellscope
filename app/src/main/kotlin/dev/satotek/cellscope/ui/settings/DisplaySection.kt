@@ -10,6 +10,8 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -79,7 +81,9 @@ import dev.satotek.cellscope.ui.components.withSegmentHaptic
 import dev.satotek.cellscope.ui.theme.AccentPresets
 import dev.satotek.cellscope.ui.theme.Numeric
 import dev.satotek.cellscope.ui.theme.Palette
+import dev.satotek.cellscope.ui.theme.PastelPresets
 import dev.satotek.cellscope.ui.theme.isDarkFor
+import dev.satotek.cellscope.ui.theme.isPastel
 import dev.satotek.cellscope.ui.theme.seedColorScheme
 
 /** Theme, language, signal colours, navigation and screen: how the app looks wherever it is. */
@@ -103,7 +107,8 @@ internal fun AppearanceBlock(vm: MainViewModel) {
             appearance.pureBlack,
             { vm.setPureBlack(it) },
             subtitle = stringResource(R.string.pure_black_summary),
-            enabled = appearance.mode != "light",
+            // Pastels keep their tinted ground in dark, so black does not apply to them.
+            enabled = appearance.mode != "light" && !isPastel(appearance.seed),
         )
         SwitchRow(
             stringResource(R.string.home_pattern),
@@ -290,16 +295,28 @@ private fun BrightnessRow(selected: String, onSelect: (String) -> Unit) {
  * the primary its seed actually yields in the current brightness, not the raw seed, so what is
  * picked is what the tabs and switches will show.
  */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun AccentRow(seed: Int, dark: Boolean, onSelect: (Int) -> Unit) {
     Column(Modifier.fillMaxWidth().padding(start = SettingTextStart, end = 16.dp, top = 12.dp, bottom = 4.dp)) {
         Text(stringResource(R.string.accent_color), style = MaterialTheme.typography.bodyMedium, color = Palette.textDim)
         Spacer(Modifier.height(8.dp))
-        Row(Modifier.fillMaxWidth().selectableGroup(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Swatch(selected = seed == 0, fill = null, label = stringResource(R.string.accent_wallpaper)) { onSelect(0) }
-            AccentPresets.forEach { accent ->
-                val fill = remember(accent.seed, dark) { seedColorScheme(accent.seed, dark).primary }
-                Swatch(selected = seed == accent.seed, fill = fill, label = stringResource(accent.name)) { onSelect(accent.seed) }
+        // One radio group across both rows: a pastel and a standard accent exclude each other.
+        Column(Modifier.selectableGroup(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Swatch(selected = seed == 0, fill = null, label = stringResource(R.string.accent_wallpaper)) { onSelect(0) }
+                AccentPresets.forEach { accent ->
+                    val fill = remember(accent.seed, dark) { seedColorScheme(accent.seed, dark).primary }
+                    Swatch(selected = seed == accent.seed, fill = fill, label = stringResource(accent.name)) { onSelect(accent.seed) }
+                }
+            }
+            Text(stringResource(R.string.accent_pastel), style = MaterialTheme.typography.labelMedium, color = Palette.textDim)
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                PastelPresets.forEach { accent ->
+                    // A pastel is about its soft ground, so the swatch shows that rather than the primary.
+                    val fill = remember(accent.seed) { seedColorScheme(accent.seed, dark = false).primaryContainer }
+                    Swatch(selected = seed == accent.seed, fill = fill, label = stringResource(accent.name)) { onSelect(accent.seed) }
+                }
             }
         }
     }

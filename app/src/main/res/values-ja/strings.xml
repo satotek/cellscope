@@ -273,6 +273,12 @@
     <string name="accent_indigo">インディゴ</string>
     <string name="accent_violet">バイオレット</string>
     <string name="accent_magenta">マゼンタ</string>
+    <string name="accent_graphite">グラファイト</string>
+    <string name="accent_pastel">パステル（背景とカードにも色が付きます）</string>
+    <string name="accent_lavender">ラベンダー</string>
+    <string name="accent_sakura">さくら</string>
+    <string name="accent_aqua">アクア</string>
+    <string name="accent_periwinkle">ペリウィンクル</string>
     <string name="pure_black">ダークテーマで純黒を使う</string>
     <string name="pure_black_summary">OLED ではアプリと HUD の背景の画素が消灯します。</string>
     <string name="connectivity">接続</string>
