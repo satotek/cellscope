@@ -136,6 +136,8 @@ fun OverviewScreen(
 
         HomeCard.SERVING -> true
 
+        HomeCard.STANDBY -> s.sims.size >= 2
+
         HomeCard.NETWORK -> true
 
         HomeCard.TICKER -> history.events.isNotEmpty()
@@ -152,6 +154,7 @@ fun OverviewScreen(
         when (card) {
             HomeCard.SIMS -> SimSummaries(s, onSelectSub)
             HomeCard.SERVING -> ServingHero(serving, s, history, pattern, opts)
+            HomeCard.STANDBY -> StandbySimCard(s, onSelectSub)
             HomeCard.NETWORK -> NetworkChips(s, opts.networkChips)
             HomeCard.TICKER -> EventTicker(history)
             HomeCard.SITE -> if (site != null && here != null) SiteCompassCard(site, here, hereFromLastFix)

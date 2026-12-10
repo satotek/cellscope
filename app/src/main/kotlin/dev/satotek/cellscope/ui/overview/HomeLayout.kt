@@ -9,6 +9,9 @@ enum class HomeCard(val id: String, @param:StringRes val labelRes: Int, val canH
 
     // The reading is what Home is for; it can move but not go.
     SERVING("serving", R.string.home_card_serving, canHide = false),
+
+    // Next to the serving card, so the two lines read as a pair.
+    STANDBY("standby", R.string.home_card_standby),
     NETWORK("network", R.string.home_card_network),
     TICKER("ticker", R.string.home_card_ticker),
     SITE("site", R.string.home_card_site),

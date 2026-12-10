@@ -646,6 +646,9 @@
     <string name="nav_ball_left">左下</string>
     <string name="nav_ball_right">右下</string>
     <string name="home_card_sims">SIM</string>
+    <string name="home_card_standby">待受側の SIM</string>
+    <string name="standby_show">この SIM を見る</string>
+    <string name="standby_identity_only">今は登録先のセルだけ分かっています。電波の値は次の測定で届きます。</string>
     <string name="home_card_serving">接続セル</string>
     <string name="home_card_network">ネットワークの状態</string>
     <string name="home_card_ticker">直近のセル切替</string>

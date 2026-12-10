@@ -138,3 +138,16 @@ fun OverviewEditing() {
         )
     }
 }
+
+@PreviewTest
+@DarkLightTallPreviews
+@Composable
+fun OverviewDualSim() {
+    ScreenshotFrame {
+        OverviewScreen(
+            s = ScreenshotFixtures.dualSimSnapshot,
+            history = PreviewData.historyWindow,
+            nowMillis = ScreenshotFixtures.nowMillis,
+        )
+    }
+}

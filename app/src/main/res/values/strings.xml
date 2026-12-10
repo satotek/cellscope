@@ -684,6 +684,9 @@
     <string name="nav_ball_left">Left</string>
     <string name="nav_ball_right">Right</string>
     <string name="home_card_sims">SIMs</string>
+    <string name="home_card_standby">Other SIM</string>
+    <string name="standby_show">Show this SIM</string>
+    <string name="standby_identity_only">Only the cell it is registered on is known so far. Its readings arrive with the next scan.</string>
     <string name="home_card_serving">Serving cell</string>
     <string name="home_card_network">Network status</string>
     <string name="home_card_ticker">Latest cell change</string>

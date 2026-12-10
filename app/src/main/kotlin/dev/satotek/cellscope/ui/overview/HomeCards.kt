@@ -259,7 +259,7 @@ private fun QualityPill(q: SignalQuality) {
  * of the serving group, so all their corners stay tight.
  */
 @Composable
-private fun MetricTiles(values: List<MeasurementValue>, last: Boolean = false) {
+internal fun MetricTiles(values: List<MeasurementValue>, last: Boolean = false) {
     if (values.isEmpty()) return
     // With the identity section switched off the tiles end the card, so they take its round bottom.
     BoxWithConstraints(if (last) Modifier.clip(groupShape(top = false, bottom = true)) else Modifier) {

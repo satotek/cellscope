@@ -11,6 +11,8 @@ import dev.satotek.cellscope.data.model.HistoryWindow
 import dev.satotek.cellscope.data.model.NetworkState
 import dev.satotek.cellscope.data.model.PrivilegeLevel
 import dev.satotek.cellscope.data.model.Snapshot
+import dev.satotek.cellscope.data.telephony.SimInfo
+import dev.satotek.cellscope.data.telephony.SimSummary
 import dev.satotek.cellscope.data.visits.EstimationMethod
 import dev.satotek.cellscope.data.visits.SiteLocationEstimate
 import dev.satotek.cellscope.data.visits.SiteSummary
@@ -127,6 +129,20 @@ object ScreenshotFixtures {
                 method = EstimationMethod.TA_MULTILATERATION,
                 observationCount = 24,
                 taSampleCount = 6,
+            ),
+        )
+    }
+
+    /** Two SIMs with the second one scanned on standby, for the card that shows the other line. */
+    val dualSimSnapshot: Snapshot = run {
+        val povo = SimInfo(1, 0, 0, "povo", isEmbedded = false, isDds = true, isDefaultVoice = true)
+        val iij = SimInfo(5, 1, 0, "IIJ", isEmbedded = true, isDds = false, isDefaultVoice = false)
+        val camped = PreviewData.cells[2].copy(registered = true, isPrimary = true, pci = 25, bands = listOf(19), arfcn = 6000, ta = 4, rsrp = -106, timestampNanos = 1)
+        PreviewData.snapshot.copy(
+            sims = listOf(povo, iij),
+            sim = povo,
+            simSummaries = mapOf(
+                5 to SimSummary(5, "IIJ", "LTE", "NONE", "IN_SERVICE", "NONE", rsrp = -106, rsrq = -9, sinr = 5, cell = camped, neighbours = listOf(PreviewData.cells[3])),
             ),
         )
     }
