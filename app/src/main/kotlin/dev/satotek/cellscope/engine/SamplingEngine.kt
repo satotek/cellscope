@@ -417,7 +417,7 @@ class SamplingEngine(
             rxBps = rxBps, txBps = txBps, ccCount = cc, ccLte = ccLte, ccNr = ccNr,
             neighbours = (s.secondaries + s.neighbours).map { NbSample(it.rat, it.bandLabel, it.pci, it.arfcn, it.rsrp, it.rsrq, it.sinr) },
             rttMs = if (pingEnabled()) lastRtt else null,
-            lat = s.location?.first, lon = s.location?.second,
+            lat = s.location?.first, lon = s.location?.second, accM = s.locationAccuracyM,
         )
         val sub = repo.subId
         val record = SampleRecord.fromSnapshot(s, sample, subId = sub, slot = s.sim?.slotIndex, simLabel = s.sim?.label)
@@ -430,7 +430,7 @@ class SamplingEngine(
                 t = now, rat = Rat.entries.firstOrNull { it.name == sum.rat } ?: Rat.UNKNOWN,
                 band = sum.cell?.bandLabel ?: "—", pci = sum.cell?.pci, rsrp = sum.rsrp, rsrq = sum.rsrq, sinr = sum.sinr,
                 nrRsrp = sum.nrRsrp, nrRsrq = sum.nrRsrq, nrSinr = sum.nrSinr,
-                rxBps = rxBps, txBps = txBps, rttMs = sample.rttMs, passive = true, lat = sample.lat, lon = sample.lon,
+                rxBps = rxBps, txBps = txBps, rttMs = sample.rttMs, passive = true, lat = sample.lat, lon = sample.lon, accM = sample.accM,
                 neighbours = sum.neighbours.map { NbSample(it.rat, it.bandLabel, it.pci, it.arfcn, it.rsrp, it.rsrq, it.sinr) },
             )
             val passiveRecord = SampleRecord.fromPassive(

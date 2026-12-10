@@ -105,7 +105,8 @@ class StorageModelsAndRetentionTest {
         assertEquals(7, record.ta)
         assertEquals(3, record.level)
         assertEquals(8.5f, record.accM)
-        assertEquals(signal, record.toSignalSample())
+        // The fix's accuracy comes from the snapshot and travels back with the sample.
+        assertEquals(signal.copy(accM = 8.5f), record.toSignalSample())
     }
 
     @Test fun nonFiniteFloatsAreNormalisedToNull() {

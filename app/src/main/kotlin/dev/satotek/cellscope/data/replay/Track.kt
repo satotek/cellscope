@@ -28,7 +28,16 @@ object Track {
 
     fun points(data: ReplayData): List<TrackPoint> = points(data.samples)
 
+    /**
+     * Fixes vaguer than this stay in the log but off the drive map and coverage hexagons: a Wi-Fi or
+     * cell fix indoors can sit 100 m or more from the phone, which would paint readings onto the
+     * wrong street. Matches what the site estimator accepts.
+     */
+    const val MAX_ACCURACY_M = 50f
+
+    /** Samples without an accuracy (older logs, imports) are kept: nothing says they are vague. */
     fun points(samples: List<SignalSample>): List<TrackPoint> = samples.mapNotNull { s ->
+        if ((s.accM ?: 0f) > MAX_ACCURACY_M) return@mapNotNull null
         val lat = s.lat?.takeIf { it.isFinite() } ?: return@mapNotNull null
         val lon = s.lon?.takeIf { it.isFinite() } ?: return@mapNotNull null
         TrackPoint(

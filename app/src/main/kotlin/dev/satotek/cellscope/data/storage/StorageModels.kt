@@ -78,6 +78,7 @@ data class SampleRecord(
         passive = passive,
         lat = lat,
         lon = lon,
+        accM = accM,
     )
 
     companion object {
@@ -203,6 +204,7 @@ data class SampleRecord(
             rttMs = sample.rttMs?.takeIf { it.isFinite() },
             lat = sample.lat?.takeIf { it.isFinite() },
             lon = sample.lon?.takeIf { it.isFinite() },
+            accM = sample.accM?.takeIf { it.isFinite() },
             neighbours = sample.neighbours,
         )
     }

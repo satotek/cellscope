@@ -146,6 +146,8 @@ data class SignalSample(
     /** Where the device was; null without a location fix. Lets the live history be drawn on a map. */
     val lat: Double? = null,
     val lon: Double? = null,
+    /** The fix's horizontal accuracy in metres; a Wi-Fi or cell fix indoors is often 100 m or worse. */
+    val accM: Float? = null,
 )
 
 /** Compact per-neighbour measurement kept in every sample for the neighbour time-series. */
