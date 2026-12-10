@@ -21,7 +21,7 @@ CellScope is a native Android cellular radio monitor built with Kotlin and Jetpa
 - **Radio control** (**More → Settings → Privileges and radio control**): **Network type** (RAT lock: `Auto`, `5G+4G`, `5G` SA, `4G`, `4G+3G`, `3G`, requiring `priv-app`), plus **Wi-Fi**, **Airplane mode**, and **Re-register** toggles (requiring root). A **Network type** Quick Settings tile cycles the main presets (`Auto`, `5G+4G`, `5G`, `4G`).
 - **Settings** (**More → Settings**): Grouped by task (Appearance, Home and notifications, Measurement, Recording & storage, Privileges and radio control) with search that jumps to the matching row. Signal-colour thresholds can be set by hand, and the ongoing notification's figures are chosen against a live preview.
 - **In-app updates** (**More → About**): Checks GitHub Releases once a day, displays release notes, verifies the APK signing certificate, and installs silently via root (rewriting the `priv-app` module as well when active) or through the system package installer without root.
-- **UI and display**: English and Japanese, **System / Light / Dark / Black** (AMOLED) themes with dynamic colors, adaptive navigation (bottom bar on phones, navigation rail on wide or landscape windows), and an animated splash screen.
+- **UI and display**: English and Japanese, **System / Light / Dark / Black** (AMOLED) themes with dynamic colors or preset accents (including Graphite and four pastel palettes that tint the background in both light and dark), adaptive navigation (bottom bar on phones, navigation rail on wide or landscape windows), and an animated splash screen.
 
 ## Requirements
 
