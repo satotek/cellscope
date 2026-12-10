@@ -7,7 +7,8 @@ CellScope is a native Android cellular radio monitor built with Kotlin and Jetpa
 ## Features
 
 - **Home**: Serving cell metrics (RSRP, RSRQ, SINR, CQI, TA, PCI, TAC, ECI, NCI, band, frequency), carrier aggregation (`LTE nCC + NR mCC`, bandwidth), and network state (NR state, EN-DC, IMS, VoNR).
-- **Dual-SIM summary**: Side-by-side RAT, RSRP, and 5G status for each active SIM on **Home**; tap a SIM to switch the detailed view.
+- **Customisable Home**: Long-press Home to drag cards into order, hide them, and choose what the serving, network, and neighbour cards show.
+- **Dual-SIM**: SIM tabs on **Home** plus an **Other SIM** card with the standby line's RSRP, RSRQ, SINR, band, PCI, TA distance, and neighbours. Standby SIMs are rescanned every 5 s, so their figures stay current without another monitoring app running.
 - **Cells**: All visible serving, secondary serving, and neighbour cells, filterable by RAT.
 - **Signal**: Serving and neighbour RSRP, RSRQ, and SINR charts over 1–60 min windows with cell-change markers, swipe/pinch time navigation, a recent RSRP track map (OpenStreetMap), and a tap-to-inspect detail sheet with a scrub cursor and landscape fullscreen view.
 - **Traffic**: Live mobile throughput and ping RTT charts, NDT7 speed tests (M-Lab or custom server), test history, and CSV export.
@@ -17,7 +18,8 @@ CellScope is a native Android cellular radio monitor built with Kotlin and Jetpa
 - **Snapshots** (**More → Snapshots**): Captures and shares a summary card image with an OpenStreetMap map of the current location (also saved to `Pictures/CellScope/` for gallery apps such as Google Photos).
 - **Backup** (**More → Backup**): Exports and restores all logs, snapshots, the visited-cell ledger, and settings in a single `.zip` archive.
 - **PiP and Overlay HUD**: Persistent serving/throughput HUD over other apps via picture-in-picture or a draggable overlay, plus a **CellScope HUD** Quick Settings tile.
-- **Radio control** (**More → Radio**): **Network type** (RAT lock: `Auto`, `5G+4G`, `5G` SA, `4G`, `4G+3G`, `3G`, requiring `priv-app`), plus **Wi-Fi**, **Airplane mode**, and **Re-register** toggles (requiring root). A **Network type** Quick Settings tile cycles the main presets (`Auto`, `5G+4G`, `5G`, `4G`).
+- **Radio control** (**More → Settings → Privileges and radio control**): **Network type** (RAT lock: `Auto`, `5G+4G`, `5G` SA, `4G`, `4G+3G`, `3G`, requiring `priv-app`), plus **Wi-Fi**, **Airplane mode**, and **Re-register** toggles (requiring root). A **Network type** Quick Settings tile cycles the main presets (`Auto`, `5G+4G`, `5G`, `4G`).
+- **Settings** (**More → Settings**): Grouped by task (Appearance, Home and notifications, Measurement, Recording & storage, Privileges and radio control) with search that jumps to the matching row. Signal-colour thresholds can be set by hand, and the ongoing notification's figures are chosen against a live preview.
 - **In-app updates** (**More → About**): Checks GitHub Releases once a day, displays release notes, verifies the APK signing certificate, and installs silently via root (rewriting the `priv-app` module as well when active) or through the system package installer without root.
 - **UI and display**: English and Japanese, **System / Light / Dark / Black** (AMOLED) themes with dynamic colors, adaptive navigation (bottom bar on phones, navigation rail on wide or landscape windows), and an animated splash screen.
 
@@ -33,9 +35,9 @@ CellScope is a native Android cellular radio monitor built with Kotlin and Jetpa
 Download the latest release assets from [GitHub Releases](https://github.com/satotek/cellscope/releases):
 
 - **Normal (no root)**: Install `cellscope-v<version>.apk` and grant Phone and Location permissions on launch.
-- **Root mode**: Grant `su` permission to CellScope in KernelSU Manager (or Magisk). Root mode can be toggled under **More → Privilege → Root mode**.
+- **Root mode**: Grant `su` permission to CellScope in KernelSU Manager (or Magisk). Root mode can be toggled under **More → Settings → Privileges and radio control → Root mode**.
 - **`priv-app` mode** (choose either method):
-  - **In-app (requires root)**: Open **More → Privilege → priv-app mode**, tap **Enable**, then **Reboot**. CellScope writes the module directly to `/data/adb/modules/cellscope_privapp`. You can remove it from the same row.
+  - **In-app (requires root)**: Open **More → Settings → Privileges and radio control → priv-app mode**, tap **Enable**, then **Reboot**. CellScope writes the module directly to `/data/adb/modules/cellscope_privapp`. You can remove it from the same row.
   - **Manual**: Flash `cellscope-privapp-v<version>.zip` in KernelSU Next Manager (or Magisk) and reboot.
 
 See [docs/DESIGN.md](docs/DESIGN.md#priv-app-モジュール) for how the `priv-app` module mounts into `/system/priv-app`.

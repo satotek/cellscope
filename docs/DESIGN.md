@@ -174,7 +174,13 @@ Replay の `SampleSheet` は `pinned = true` で常に上端まで開く: なぞ
 
 ## 設定（More → 設定）
 
-Pixel の設定アプリと同じ「グループ化リスト」形式。説明文は各行の ⓘ からボトムシートで開く。
+設定は 1 つのハブ（`ui/settings/SettingsHub.kt`）から、目的別の 5 グループ（見た目 / ホームと通知 / 計測 /
+記録と保存 / 権限と無線の操作）に分かれる。グループと中身のブロックの対応は `SettingsCatalog.kt` の
+`SettingsGroup`、検索対象は `SETTINGS_INDEX`。検索結果を開くと、その行が `Modifier.settingAnchor` で画面内に
+スクロールして光る。
+
+説明の書き方は `SettingRows.kt` のコメントに従う: 各設定は名前と「何をするか」の 1 行。ⓘ は行の末尾にだけ置き、
+補足だけを入れる。見出しは 2 つ以上の設定をまとめるときだけ使う。
 
 - **表示**: テーマ（システム / ライト / ダーク、`MainViewModel.themeMode` を Activity とオーバーレイの両方が読む。
   強制テーマ時はステータスバーのアイコン色も `WindowInsetsController` で追従）、
