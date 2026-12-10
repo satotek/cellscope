@@ -42,7 +42,6 @@
     <string name="speed_share_csv">CSV で共有</string>
     <string name="speed_err_dns">DNS</string>
 
-    <string name="group_display">表示</string>
     <string name="pip_auto">ホームで PiP</string>
     <string name="pip_auto_p1">ホーム画面に戻ると、接続セルの HUD がピクチャインピクチャで残ります。</string>
     <string name="pip_auto_p2">オフでも、ホームタブ右上のメニューから PiP に入れます。オーバーレイがオンのときは自動で PiP に切り替わりません。PiP を表示している間はアプリが画面に出ている扱いになるため、ステータスバーのチップは表示されません。</string>
@@ -156,7 +155,6 @@
     <string name="ok">OK</string>
     <string name="cancel">キャンセル</string>
 
-    <string name="group_radio">無線</string>
     <string name="rat_lock">ネットワーク種別</string>
     <string name="rat_lock_p1">モデムが在圏できる RAT を制限します（allowed network types のユーザー枠）。変更は即時に反映され、モデムが再登録します。</string>
     <string name="rat_lock_p2">バンドやセルの固定はできません。Android に API が無く、NSG が使うモデムの診断インターフェースにもこの端末からは届きません。</string>
@@ -692,4 +690,21 @@
     <string name="map_hex_play">再生</string>
     <string name="map_hex_pause">一時停止</string>
     <string name="map_hex_status">%1$s まで · マス %2$s · %3$d 個</string>
+    <string name="settings_search">設定を検索</string>
+    <string name="settings_search_clear">検索をクリア</string>
+    <string name="settings_search_none">一致する設定はありません</string>
+    <string name="settings_group_look">見た目</string>
+    <string name="settings_group_look_summary">テーマ・言語・電波の色分け・ナビゲーション</string>
+    <string name="settings_group_home">ホームと通知</string>
+    <string name="settings_group_home_summary">ホームのカード・HUD・常駐通知</string>
+    <string name="settings_group_measure_summary">更新間隔・Ping・速度測定サーバー</string>
+    <string name="settings_group_record_summary">記録・GPS・画面オフ中の記録・スナップショット・保存</string>
+    <string name="settings_group_advanced">権限と高度な設定</string>
+    <string name="settings_group_advanced_summary">権限レベル・RAT 固定・接続・セル ID の形式</string>
+    <string name="settings_cell_id">セル ID</string>
+    <string name="settings_alias_theme">ダーク ライト アクセント 色 dark light</string>
+    <string name="settings_alias_thresholds">しきい値 色 良好 普通 カスタム threshold</string>
+    <string name="settings_alias_notification">通知 notification</string>
+    <string name="settings_alias_location">位置 位置情報 location</string>
+    <string name="settings_alias_doze">Doze スリープ 電池 バッテリー 画面オフ</string>
 </resources>

@@ -9,7 +9,6 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.AdminPanelSettings
 import androidx.compose.material.icons.outlined.Refresh
@@ -42,6 +41,7 @@ import dev.satotek.cellscope.data.model.PrivilegeLevel
 import dev.satotek.cellscope.data.model.Snapshot
 import dev.satotek.cellscope.data.root.PrivAppInstaller
 import dev.satotek.cellscope.ui.components.InfoButton
+import dev.satotek.cellscope.ui.components.SettingHeading
 import dev.satotek.cellscope.ui.components.SettingRow
 import dev.satotek.cellscope.ui.components.SettingTextStart
 import dev.satotek.cellscope.ui.components.SwitchRow
@@ -55,12 +55,18 @@ import kotlinx.coroutines.launch
 import java.util.Date
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
-internal fun LazyListScope.privilegeSection(
-    vm: MainViewModel,
-    s: Snapshot,
-    onConfirm: (String) -> Unit,
-) {
-    item {
+@Composable
+internal fun PrivilegeBlock(vm: MainViewModel, s: Snapshot, onConfirm: (String) -> Unit) {
+    Column {
+        SettingHeading(stringResource(R.string.group_privilege), Icons.Outlined.AdminPanelSettings)
+        PrivilegeStatus(s)
+        PrivilegeModes(vm, s, onConfirm)
+    }
+}
+
+@Composable
+private fun PrivilegeStatus(s: Snapshot) {
+    run {
         val context = LocalContext.current
         Row(Modifier.padding(start = SettingTextStart, end = 16.dp, top = 4.dp, bottom = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
             Tag(
@@ -94,7 +100,12 @@ internal fun LazyListScope.privilegeSection(
             )
         }
     }
-    item {
+}
+
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+private fun PrivilegeModes(vm: MainViewModel, s: Snapshot, onConfirm: (String) -> Unit) {
+    run {
         val privApp by vm.privApp.collectAsStateWithLifecycle()
         val privAppError by vm.privAppError.collectAsStateWithLifecycle()
         Column {

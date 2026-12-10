@@ -13,6 +13,7 @@ import dev.satotek.cellscope.ui.more.OssLibrary
 import dev.satotek.cellscope.ui.more.OssLicense
 import dev.satotek.cellscope.ui.more.OssPane
 import dev.satotek.cellscope.ui.settings.MeasureSectionContent
+import dev.satotek.cellscope.ui.settings.SettingsHub
 
 @PreviewTest
 @DarkLightPhonePreviews
@@ -39,11 +40,17 @@ fun SettingsMeasurement() {
                     pingEnabled = true,
                     host = "1.1.1.1",
                     speedServer = "",
-                    gnbBits = 24,
                 )
             }
         }
     }
+}
+
+@PreviewTest
+@DarkLightPhonePreviews
+@Composable
+fun SettingsHubList() {
+    ScreenshotFrame { SettingsHub { _, _ -> } }
 }
 
 // A fixed list rather than the generated one, so a dependency bump does not churn the reference.

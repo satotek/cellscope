@@ -2,7 +2,6 @@ package dev.satotek.cellscope.ui.settings
 
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Dns
 import androidx.compose.material.icons.outlined.NetworkPing
@@ -24,6 +23,7 @@ import dev.satotek.cellscope.MainViewModel
 import dev.satotek.cellscope.R
 import dev.satotek.cellscope.ui.components.ChoiceChips
 import dev.satotek.cellscope.ui.components.InfoButton
+import dev.satotek.cellscope.ui.components.SettingHeading
 import dev.satotek.cellscope.ui.components.SettingRow
 import dev.satotek.cellscope.ui.components.SwitchRow
 import dev.satotek.cellscope.ui.components.UnderRow
@@ -31,28 +31,34 @@ import dev.satotek.cellscope.ui.theme.Numeric
 import dev.satotek.cellscope.ui.theme.Palette
 import kotlin.math.roundToLong
 
+@Composable
+internal fun MeasureBlock(vm: MainViewModel, host: String, speedServer: String, onTextDialog: (String) -> Unit) {
+    val interval by vm.pollIntervalMs.collectAsStateWithLifecycle()
+    val pingOn by vm.pingEnabled.collectAsStateWithLifecycle()
+    MeasureSectionContent(
+        intervalMs = interval,
+        pingEnabled = pingOn,
+        host = host,
+        speedServer = speedServer,
+        onPollIntervalChange = vm::setPollInterval,
+        onPingEnabledChange = vm::setPingEnabled,
+        onTextDialog = onTextDialog,
+    )
+}
+
+/** How the NR cell identity splits into gNB and sector; only matters for reading 5G cell IDs. */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
-internal fun LazyListScope.measureSection(
-    vm: MainViewModel,
-    host: String,
-    speedServer: String,
-    onTextDialog: (String) -> Unit,
-) {
-    item {
-        val interval by vm.pollIntervalMs.collectAsStateWithLifecycle()
-        val pingOn by vm.pingEnabled.collectAsStateWithLifecycle()
-        val gnbBits by vm.gnbBits.collectAsStateWithLifecycle()
-        MeasureSectionContent(
-            intervalMs = interval,
-            pingEnabled = pingOn,
-            host = host,
-            speedServer = speedServer,
-            gnbBits = gnbBits,
-            onPollIntervalChange = vm::setPollInterval,
-            onPingEnabledChange = vm::setPingEnabled,
-            onGnbBitsChange = vm::setGnbBits,
-            onTextDialog = onTextDialog,
+@Composable
+internal fun GnbBlock(vm: MainViewModel) {
+    val gnbBits by vm.gnbBits.collectAsStateWithLifecycle()
+    Column {
+        SettingHeading(stringResource(R.string.settings_cell_id), Icons.Outlined.Numbers)
+        SettingRow(
+            stringResource(R.string.gnb_bits),
+            Icons.Outlined.Numbers,
+            trailing = { InfoButton(stringResource(R.string.gnb_bits), stringResource(R.string.gnb_bits_p1), stringResource(R.string.gnb_bits_p2)) },
         )
+        ChoiceChips(listOf(22, 24, 26, 28, 32).map { it to "$it" }, gnbBits, { vm.setGnbBits(it) })
     }
 }
 
@@ -64,13 +70,10 @@ internal fun MeasureSectionContent(
     pingEnabled: Boolean,
     host: String,
     speedServer: String,
-    gnbBits: Int,
     onPollIntervalChange: (Long) -> Unit = {},
     onPingEnabledChange: (Boolean) -> Unit = {},
-    onGnbBitsChange: (Int) -> Unit = {},
     onTextDialog: (String) -> Unit = {},
 ) {
-    val gnbChoices = listOf(22, 24, 26, 28, 32)
     val sliderState = rememberSliderState(
         value = intervalMs.toFloat(),
         steps = 8,
@@ -125,11 +128,5 @@ internal fun MeasureSectionContent(
             onClick = { onTextDialog("speed") },
             trailing = { InfoButton(stringResource(R.string.speed_server), stringResource(R.string.speed_server_p1), stringResource(R.string.speed_server_p2)) },
         )
-        SettingRow(
-            stringResource(R.string.gnb_bits),
-            Icons.Outlined.Numbers,
-            trailing = { InfoButton(stringResource(R.string.gnb_bits), stringResource(R.string.gnb_bits_p1), stringResource(R.string.gnb_bits_p2)) },
-        )
-        ChoiceChips(gnbChoices.map { it to "$it" }, gnbBits, onGnbBitsChange)
     }
 }

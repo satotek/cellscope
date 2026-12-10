@@ -35,19 +35,15 @@ import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowRight
 import androidx.compose.material.icons.automirrored.outlined.Logout
 import androidx.compose.material.icons.automirrored.outlined.ShowChart
-import androidx.compose.material.icons.outlined.AdminPanelSettings
 import androidx.compose.material.icons.outlined.Backup
-import androidx.compose.material.icons.outlined.CellTower
 import androidx.compose.material.icons.outlined.Description
 import androidx.compose.material.icons.outlined.History
 import androidx.compose.material.icons.outlined.Info
-import androidx.compose.material.icons.outlined.Palette
 import androidx.compose.material.icons.outlined.PhotoLibrary
+import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material.icons.outlined.Speed
-import androidx.compose.material.icons.outlined.Storage
 import androidx.compose.material.icons.outlined.SystemUpdate
 import androidx.compose.material.icons.outlined.Terminal
-import androidx.compose.material.icons.outlined.Tune
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -90,6 +86,10 @@ import dev.satotek.cellscope.ui.components.Panel
 import dev.satotek.cellscope.ui.components.groupItemShape
 import dev.satotek.cellscope.ui.raw.RawScreen
 import dev.satotek.cellscope.ui.replay.ReplayScreen
+import dev.satotek.cellscope.ui.settings.SETTINGS_INDEX
+import dev.satotek.cellscope.ui.settings.SettingsEntry
+import dev.satotek.cellscope.ui.settings.SettingsGroup
+import dev.satotek.cellscope.ui.settings.SettingsHub
 import dev.satotek.cellscope.ui.settings.SettingsScreen
 import dev.satotek.cellscope.ui.stats.StatsScreen
 import dev.satotek.cellscope.ui.theme.Palette
@@ -99,20 +99,22 @@ import kotlin.coroutines.cancellation.CancellationException
 @Composable
 fun MoreScreen(vm: MainViewModel, state: Snapshot, onExit: () -> Unit = {}) {
     val privApp by vm.privApp.collectAsStateWithLifecycle()
-    MoreScreen(state, privApp, setup = { sec -> SettingsScreen(vm, state, sec) }, onExit = onExit, vm = vm)
+    MoreScreen(state, privApp, setup = { sec, target -> SettingsScreen(vm, state, sec, target) }, onExit = onExit, vm = vm)
 }
 
 @Composable
 fun MoreScreen(
     state: Snapshot,
     privApp: PrivAppInstaller.State?,
-    setup: @Composable (String) -> Unit = {},
+    setup: @Composable (String, SettingsEntry?) -> Unit = { _, _ -> },
     onExit: () -> Unit = {},
     vm: MainViewModel? = null,
     previewHistory: HistoryWindow = HistoryWindow.EMPTY,
 ) {
     var sub by rememberSaveable { mutableStateOf<String?>(null) }
     var replaySessionId by rememberSaveable { mutableStateOf<Long?>(null) }
+    // The setting a search hit opened, by its title's resource id so it survives recreation.
+    var settingsTarget by rememberSaveable { mutableStateOf<Int?>(null) }
     val noUpdate = remember { MutableStateFlow<UpdateState>(UpdateState.Unknown) }
     val update by (vm?.update ?: noUpdate).collectAsStateWithLifecycle()
     val autoOn = remember { MutableStateFlow(true) }
@@ -161,11 +163,18 @@ fun MoreScreen(
             when {
                 s == null -> MoreHome(update, onOpen = { sub = it }, onExit = onExit)
 
+                s == "settings" -> SubScreen(stringResource(R.string.more_setup), onBack = goBack) {
+                    SettingsHub { group, entry ->
+                        settingsTarget = entry?.title
+                        sub = "set:${group.id}"
+                    }
+                }
+
                 s.startsWith("set:") -> {
-                    val sec = s.removePrefix("set:")
-                    val row = (settingsRows + toolsRows).firstOrNull { it.id == s }
-                    if (row != null) {
-                        SubScreen(stringResource(row.title), onBack = goBack) { setup(sec) }
+                    val group = SettingsGroup.fromId(s.removePrefix("set:"))
+                    if (group != null) {
+                        val target = SETTINGS_INDEX.firstOrNull { it.title == settingsTarget && it.block in group.blocks }
+                        SubScreen(stringResource(group.title), onBack = goBack) { setup(group.id, target) }
                     } else {
                         MoreHome(update, onOpen = { sub = it }, onExit = onExit)
                     }
@@ -238,6 +247,7 @@ private data class MorePage(val sub: String?, val replaySessionId: Long?) {
     val parent: MorePage? get() = when {
         sub == null -> null
         replaySessionId != null -> MorePage("logs", null)
+        sub.startsWith("set:") -> MorePage("settings", null)
         sub == "license" || sub == "oss" -> MorePage("about", null)
         else -> MorePage(null, null)
     }
@@ -245,7 +255,7 @@ private data class MorePage(val sub: String?, val replaySessionId: Long?) {
     /** How far below the More list this page sits; deeper means a forward move. */
     val depth: Int get() = when {
         sub == null -> 0
-        sub == "license" || sub == "oss" || replaySessionId != null -> 2
+        sub == "license" || sub == "oss" || replaySessionId != null || sub.startsWith("set:") -> 2
         else -> 1
     }
 }
@@ -288,16 +298,12 @@ private val dataRows = listOf(
     MoreRow("snapshots", R.string.more_snapshots, Icons.Outlined.PhotoLibrary),
 )
 
-/** Entries prefixed with "set:" route to SettingsScreen with the suffix as its section. */
+/** One way into settings: its hub searches every setting and lists the groups ("set:<group>"). */
 private val settingsRows = listOf(
-    MoreRow("set:measure", R.string.group_measure, Icons.Outlined.Tune),
-    MoreRow("set:display", R.string.group_display, Icons.Outlined.Palette),
-    MoreRow("set:privilege", R.string.group_privilege, Icons.Outlined.AdminPanelSettings),
-    MoreRow("set:record", R.string.group_record, Icons.Outlined.Storage),
+    MoreRow("settings", R.string.more_setup, Icons.Outlined.Settings),
 )
 private val toolsRows = listOf(
     MoreRow("speed", R.string.speed_test, Icons.Outlined.Speed),
-    MoreRow("set:radio", R.string.group_radio, Icons.Outlined.CellTower),
     MoreRow("raw", R.string.more_raw, Icons.Outlined.Terminal),
     MoreRow("backup", R.string.more_backup, Icons.Outlined.Backup),
 )
@@ -328,8 +334,7 @@ private fun MoreHome(update: UpdateState, onOpen: (String) -> Unit, onExit: () -
         item { RowGroup(stringResource(R.string.more_data), dataRows, onOpen) }
         // Records and tools first: they are what this tab is opened for; settings change rarely.
         item { RowGroup(stringResource(R.string.more_tools), toolsRows, onOpen) }
-        item { RowGroup(stringResource(R.string.more_setup), settingsRows, onOpen) }
-        item { RowGroup(null, aboutRows, onOpen) }
+        item { RowGroup(null, settingsRows + aboutRows, onOpen) }
         item {
             // Exit: the ViewModel is process-wide, so leaving via Home keeps polling; this actually stops it.
             Box(Modifier.clip(groupItemShape(0, 1)).background(Palette.surface)) {

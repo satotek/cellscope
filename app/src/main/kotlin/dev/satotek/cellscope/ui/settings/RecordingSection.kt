@@ -11,7 +11,6 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Bedtime
 import androidx.compose.material.icons.outlined.CalendarToday
@@ -73,314 +72,340 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 
+/**
+ * The notification permission as the recording and monitoring switches need it: actions run after
+ * the request whatever the answer, so recording and monitoring degrade to no notification rather
+ * than refusing to start.
+ */
+private class NotifPrompt(val granted: Boolean, val canPostPromoted: Boolean, val run: (() -> Unit) -> Unit)
+
+@Composable
+private fun rememberNotifPrompt(vm: MainViewModel): NotifPrompt {
+    val context = LocalContext.current
+    var notifGranted by remember {
+        mutableStateOf(context.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED)
+    }
+    var canPostPromoted by remember {
+        mutableStateOf(NotificationManagerCompat.from(context).canPostPromotedNotifications())
+    }
+    var pendingNotifAction by remember { mutableStateOf<(() -> Unit)?>(null) }
+    val notifLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        notifGranted = granted || context.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
+        canPostPromoted = NotificationManagerCompat.from(context).canPostPromotedNotifications()
+        pendingNotifAction?.invoke()
+        pendingNotifAction = null
+        vm.onNotificationPermissionChanged()
+    }
+    LifecycleResumeEffect(Unit) {
+        notifGranted = context.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
+        canPostPromoted = NotificationManagerCompat.from(context).canPostPromotedNotifications()
+        onPauseOrDispose {}
+    }
+    return NotifPrompt(notifGranted, canPostPromoted) { action ->
+        if (notifGranted) {
+            action()
+        } else {
+            pendingNotifAction = action
+            notifLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+        }
+    }
+}
+
+/** Sessions, location and what recording does while the phone dozes. */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
-internal fun LazyListScope.recordSection(
-    vm: MainViewModel,
-    onConfirm: (String) -> Unit,
-) {
-    item {
-        val gpsMode by vm.gpsMode.collectAsStateWithLifecycle()
-        val idleMode by vm.idleMode.collectAsStateWithLifecycle()
-        val snapshotIncludeLocation by vm.snapshotIncludeLocation.collectAsStateWithLifecycle()
-        val snapshotSaveGallery by vm.snapshotSaveGallery.collectAsStateWithLifecycle()
-        val snapshotIncludeDetails by vm.snapshotIncludeDetails.collectAsStateWithLifecycle()
-        val snapshotIncludeDevice by vm.snapshotIncludeDevice.collectAsStateWithLifecycle()
-        val recording by vm.recordingFlow.collectAsStateWithLifecycle()
-        val activeSession by vm.activeSession.collectAsStateWithLifecycle()
-        val backgroundMonitoring by vm.backgroundMonitoring.collectAsStateWithLifecycle()
-        val statusBarMetric by vm.statusBarMetric.collectAsStateWithLifecycle()
-        val statusBarStyle by vm.statusBarStyle.collectAsStateWithLifecycle()
-        val retentionDays by vm.retentionDays.collectAsStateWithLifecycle()
-        val sizeCapMb by vm.sizeCapMb.collectAsStateWithLifecycle()
-        val alwaysRecord by vm.alwaysRecord.collectAsStateWithLifecycle()
-        val recordingFrame by vm.recordingFrame.collectAsStateWithLifecycle()
-        val storageUsage by vm.storageUsage.collectAsStateWithLifecycle()
-        val structuredMigration by vm.structuredMigrationState.collectAsStateWithLifecycle()
-        val context = LocalContext.current
-        val resources = androidx.compose.ui.platform.LocalResources.current
-        val scope = androidx.compose.runtime.rememberCoroutineScope()
-        val oldestFmt = remember { SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.US) }
-        LaunchedEffect(Unit) { vm.refreshStorageUsage() }
-        var showStartDialog by remember { mutableStateOf(false) }
-        var showSaveRecentDialog by remember { mutableStateOf(false) }
-        var notifGranted by remember {
-            mutableStateOf(context.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED)
+@Composable
+internal fun RecordingBlock(vm: MainViewModel) {
+    val gpsMode by vm.gpsMode.collectAsStateWithLifecycle()
+    val idleMode by vm.idleMode.collectAsStateWithLifecycle()
+    val recording by vm.recordingFlow.collectAsStateWithLifecycle()
+    val activeSession by vm.activeSession.collectAsStateWithLifecycle()
+    val alwaysRecord by vm.alwaysRecord.collectAsStateWithLifecycle()
+    val recordingFrame by vm.recordingFrame.collectAsStateWithLifecycle()
+    val context = LocalContext.current
+    val resources = androidx.compose.ui.platform.LocalResources.current
+    val scope = androidx.compose.runtime.rememberCoroutineScope()
+    var showStartDialog by remember { mutableStateOf(false) }
+    var showSaveRecentDialog by remember { mutableStateOf(false) }
+    val prompt = rememberNotifPrompt(vm)
+    Column {
+        SettingHeading(stringResource(R.string.group_recording), Icons.Outlined.FiberManualRecord)
+        SwitchRow(
+            stringResource(R.string.always_record),
+            Icons.Outlined.Storage,
+            alwaysRecord,
+            { vm.setAlwaysRecord(it) },
+            subtitle = stringResource(R.string.always_record_summary),
+            info = { InfoButton(stringResource(R.string.always_record), stringResource(R.string.always_record_p1), stringResource(R.string.always_record_p2)) },
+        )
+        SwitchRow(
+            stringResource(R.string.session_recording),
+            Icons.Outlined.FiberManualRecord,
+            recording,
+            { on -> if (on) showStartDialog = true else vm.stopRecording() },
+            subtitle = if (recording) activeSession?.name ?: stringResource(R.string.csv_recording) else stringResource(R.string.csv_stopped),
+            info = { InfoButton(stringResource(R.string.session_recording), stringResource(R.string.session_recording_p1), stringResource(R.string.session_recording_p2)) },
+        )
+        SwitchRow(
+            stringResource(R.string.recording_frame),
+            Icons.Outlined.CropFree,
+            recordingFrame,
+            { vm.setRecordingFrame(it) },
+            subtitle = stringResource(R.string.recording_frame_summary),
+        )
+        SettingRow(
+            stringResource(R.string.session_save_recent),
+            Icons.Outlined.Save,
+            subtitle = { Text(stringResource(R.string.session_save_recent_summary)) },
+            onClick = { showSaveRecentDialog = true },
+        )
+        if (showStartDialog) {
+            StartRecordingDialog(
+                alwaysRecord = alwaysRecord,
+                loadPreview = vm::previewFrom,
+                onDismiss = { showStartDialog = false },
+                onStart = { startAt ->
+                    showStartDialog = false
+                    prompt.run { vm.startRecordingFrom(startAt) }
+                },
+            )
         }
-        var canPostPromoted by remember {
-            mutableStateOf(NotificationManagerCompat.from(context).canPostPromotedNotifications())
-        }
-        var pendingNotifAction by remember { mutableStateOf<(() -> Unit)?>(null) }
-        val notifLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
-            notifGranted = granted || context.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
-            canPostPromoted = NotificationManagerCompat.from(context).canPostPromotedNotifications()
-            pendingNotifAction?.invoke()
-            pendingNotifAction = null
-            vm.onNotificationPermissionChanged()
-        }
-        LifecycleResumeEffect(Unit) {
-            notifGranted = context.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
-            canPostPromoted = NotificationManagerCompat.from(context).canPostPromotedNotifications()
-            onPauseOrDispose {}
-        }
-        fun runWithNotifPrompt(action: () -> Unit) {
-            if (notifGranted) {
-                action()
-            } else {
-                // Run the action even if denied so monitoring/recording degrades gracefully.
-                pendingNotifAction = action
-                notifLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
-            }
-        }
-        Column {
-            SettingHeading(stringResource(R.string.group_recording), Icons.Outlined.FiberManualRecord)
-            SwitchRow(
-                stringResource(R.string.always_record),
-                Icons.Outlined.Storage,
-                alwaysRecord,
-                { vm.setAlwaysRecord(it) },
-                subtitle = stringResource(R.string.always_record_summary),
-                info = { InfoButton(stringResource(R.string.always_record), stringResource(R.string.always_record_p1), stringResource(R.string.always_record_p2)) },
-            )
-            SwitchRow(
-                stringResource(R.string.session_recording),
-                Icons.Outlined.FiberManualRecord,
-                recording,
-                { on -> if (on) showStartDialog = true else vm.stopRecording() },
-                subtitle = if (recording) activeSession?.name ?: stringResource(R.string.csv_recording) else stringResource(R.string.csv_stopped),
-                info = { InfoButton(stringResource(R.string.session_recording), stringResource(R.string.session_recording_p1), stringResource(R.string.session_recording_p2)) },
-            )
-            SwitchRow(
-                stringResource(R.string.recording_frame),
-                Icons.Outlined.CropFree,
-                recordingFrame,
-                { vm.setRecordingFrame(it) },
-                subtitle = stringResource(R.string.recording_frame_summary),
-            )
-            SettingRow(
-                stringResource(R.string.session_save_recent),
-                Icons.Outlined.Save,
-                subtitle = { Text(stringResource(R.string.session_save_recent_summary)) },
-                onClick = { showSaveRecentDialog = true },
-            )
-            if (showStartDialog) {
-                StartRecordingDialog(
-                    alwaysRecord = alwaysRecord,
-                    loadPreview = vm::previewFrom,
-                    onDismiss = { showStartDialog = false },
-                    onStart = { startAt ->
-                        showStartDialog = false
-                        runWithNotifPrompt { vm.startRecordingFrom(startAt) }
-                    },
-                )
-            }
-            if (showSaveRecentDialog) {
-                SaveRecentDialog(
-                    alwaysRecord = alwaysRecord,
-                    loadPreview = vm::previewFrom,
-                    onDismiss = { showSaveRecentDialog = false },
-                    onSave = { startAt ->
-                        showSaveRecentDialog = false
-                        scope.launch {
-                            val saved = vm.saveFrom(startAt)
-                            android.widget.Toast.makeText(
-                                context,
-                                savedRangeMessage(resources, saved),
-                                android.widget.Toast.LENGTH_SHORT,
-                            ).show()
-                        }
-                    },
-                )
-            }
-            SettingRow(
-                stringResource(R.string.gps),
-                Icons.Outlined.MyLocation,
-                subtitle = { Text(stringResource(R.string.gps_summary)) },
-                trailing = { InfoButton(stringResource(R.string.gps), stringResource(R.string.gps_p1), stringResource(R.string.gps_p2)) },
-            )
-            ChoiceChips(
-                listOf(
-                    GpsMode.MOVING to stringResource(R.string.gps_moving),
-                    GpsMode.ALWAYS to stringResource(R.string.gps_always),
-                    GpsMode.OFF to stringResource(R.string.gps_off),
-                ),
-                gpsMode,
-                { vm.setGpsMode(it) },
-            )
-            IdleModeSetting(idleMode) { vm.setIdleMode(it) }
-            GroupDivider()
-            SettingHeading(stringResource(R.string.group_monitoring), Icons.Outlined.NotificationsActive)
-            SwitchRow(
-                stringResource(R.string.bg_monitoring),
-                Icons.Outlined.Sensors,
-                backgroundMonitoring,
-                { on -> if (on) runWithNotifPrompt { vm.setBackgroundMonitoring(true) } else vm.setBackgroundMonitoring(false) },
-                subtitle = stringResource(R.string.bg_monitoring_summary),
-                info = { InfoButton(stringResource(R.string.bg_monitoring), stringResource(R.string.bg_monitoring_p1), stringResource(R.string.bg_monitoring_p2)) },
-            )
-            SettingRow(
-                stringResource(R.string.status_bar_metric),
-                Icons.Outlined.SignalCellularAlt,
-                subtitle = { Text(stringResource(R.string.status_bar_metric_summary)) },
-                trailing = { InfoButton(stringResource(R.string.status_bar_metric), stringResource(R.string.status_bar_metric_p1), stringResource(R.string.status_bar_metric_p2)) },
-            )
-            ChoiceChips(
-                listOf(
-                    StatusBarStyle.CHIP to stringResource(R.string.status_bar_style_chip),
-                    StatusBarStyle.ICON to stringResource(R.string.status_bar_style_icon),
-                ),
-                statusBarStyle,
-                { vm.setStatusBarStyle(it) },
-            )
-            ChoiceChips(
-                listOf(
-                    StatusBarMetric.RAT_RSRP to stringResource(R.string.status_bar_rat_rsrp),
-                    StatusBarMetric.RSRP to stringResource(R.string.status_bar_rsrp),
-                    StatusBarMetric.BAND to stringResource(R.string.status_bar_band),
-                    StatusBarMetric.BAND_RSRP to stringResource(R.string.status_bar_band_rsrp),
-                    StatusBarMetric.SINR to stringResource(R.string.status_bar_sinr),
-                    StatusBarMetric.DOWNLINK to stringResource(R.string.status_bar_downlink),
-                    StatusBarMetric.PCI to stringResource(R.string.status_bar_pci),
-                ),
-                statusBarMetric,
-                { vm.setStatusBarMetric(it) },
-            )
-            if (!notifGranted && (backgroundMonitoring || recording)) {
-                SettingRow(
-                    stringResource(R.string.notif_disabled_title),
-                    Icons.Outlined.NotificationsOff,
-                    subtitle = { Text(stringResource(R.string.notif_disabled_summary), color = Palette.poor) },
-                    onClick = { openNotificationSettings(context) },
-                )
-            } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.BAKLAVA && !canPostPromoted && (backgroundMonitoring || recording)) {
-                SettingRow(
-                    stringResource(R.string.live_updates_disabled_title),
-                    Icons.Outlined.NotificationsNone,
-                    subtitle = { Text(stringResource(R.string.live_updates_disabled_summary)) },
-                    onClick = { openPromotionSettings(context) },
-                )
-            }
-            GroupDivider()
-            SettingHeading(stringResource(R.string.more_snapshots), Icons.Outlined.PhotoLibrary)
-            SwitchRow(
-                stringResource(R.string.snapshot_include_location),
-                Icons.Outlined.Map,
-                snapshotIncludeLocation,
-                { vm.setSnapshotIncludeLocation(it) },
-                subtitle = stringResource(R.string.snapshot_include_location_summary),
-            )
-            SwitchRow(
-                stringResource(R.string.snapshot_include_details),
-                Icons.Outlined.Tune,
-                snapshotIncludeDetails,
-                { vm.setSnapshotIncludeDetails(it) },
-                subtitle = stringResource(R.string.snapshot_include_details_summary),
-            )
-            SwitchRow(
-                stringResource(R.string.snapshot_include_device),
-                Icons.Outlined.Smartphone,
-                snapshotIncludeDevice,
-                { vm.setSnapshotIncludeDevice(it) },
-                subtitle = stringResource(R.string.snapshot_include_device_summary),
-            )
-            SwitchRow(
-                stringResource(R.string.snapshot_save_gallery),
-                Icons.Outlined.PhotoLibrary,
-                snapshotSaveGallery,
-                { vm.setSnapshotSaveGallery(it) },
-                subtitle = stringResource(R.string.snapshot_save_gallery_summary),
-            )
-            GroupDivider()
-            SettingHeading(stringResource(R.string.group_storage), Icons.Outlined.Storage)
-            val usageText = if (storageUsage.snapshotImagesBytes > 0L) {
-                stringResource(
-                    R.string.storage_usage_with_snapshots,
-                    formatStorageSize(storageUsage.totalBytes),
-                    formatStorageSize(storageUsage.dbBytes),
-                    formatSizeCap(storageUsage.sizeCapBytes),
-                    formatStorageSize(storageUsage.snapshotImagesBytes),
-                )
-            } else {
-                "${formatStorageSize(storageUsage.dbBytes)} / ${formatSizeCap(storageUsage.sizeCapBytes)}"
-            }
-            val oldestText = storageUsage.oldestSampleT?.let {
-                stringResource(R.string.storage_oldest_sample, oldestFmt.format(Date(it)))
-            } ?: stringResource(R.string.storage_no_samples)
-            SettingRow(
-                stringResource(R.string.storage_usage),
-                Icons.Outlined.Storage,
-                subtitle = {
-                    Column {
-                        Text(usageText, fontFamily = Numeric)
-                        Text(oldestText, fontFamily = Numeric, style = MaterialTheme.typography.bodySmall, color = Palette.textDim)
+        if (showSaveRecentDialog) {
+            SaveRecentDialog(
+                alwaysRecord = alwaysRecord,
+                loadPreview = vm::previewFrom,
+                onDismiss = { showSaveRecentDialog = false },
+                onSave = { startAt ->
+                    showSaveRecentDialog = false
+                    scope.launch {
+                        val saved = vm.saveFrom(startAt)
+                        android.widget.Toast.makeText(
+                            context,
+                            savedRangeMessage(resources, saved),
+                            android.widget.Toast.LENGTH_SHORT,
+                        ).show()
                     }
                 },
             )
-            if (storageUsage.sessionsExceedCap) {
-                SettingRow(
-                    stringResource(R.string.storage_sessions_exceed_cap_title),
-                    Icons.Outlined.WarningAmber,
-                    subtitle = {
-                        Text(
-                            stringResource(R.string.storage_sessions_exceed_cap_summary),
-                            color = Palette.poor,
-                        )
-                    },
-                )
-            }
-            if (structuredMigration.failedFiles.isNotEmpty()) {
-                SettingRow(
-                    stringResource(R.string.structured_migration_failed_title),
-                    Icons.Outlined.WarningAmber,
-                    subtitle = {
-                        Column {
-                            Text(
-                                stringResource(R.string.structured_migration_failed_body),
-                                color = Palette.poor,
-                            )
-                            Text(
-                                structuredMigration.failedFiles.joinToString("\n"),
-                                fontFamily = Numeric,
-                                style = MaterialTheme.typography.bodySmall,
-                                color = Palette.text,
-                            )
-                        }
-                    },
-                )
-            }
+        }
+        SettingRow(
+            stringResource(R.string.gps),
+            Icons.Outlined.MyLocation,
+            subtitle = { Text(stringResource(R.string.gps_summary)) },
+            trailing = { InfoButton(stringResource(R.string.gps), stringResource(R.string.gps_p1), stringResource(R.string.gps_p2)) },
+        )
+        ChoiceChips(
+            listOf(
+                GpsMode.MOVING to stringResource(R.string.gps_moving),
+                GpsMode.ALWAYS to stringResource(R.string.gps_always),
+                GpsMode.OFF to stringResource(R.string.gps_off),
+            ),
+            gpsMode,
+            { vm.setGpsMode(it) },
+        )
+        IdleModeSetting(idleMode) { vm.setIdleMode(it) }
+    }
+}
+
+/** The ongoing notification and the status-bar reading it carries. */
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+internal fun MonitoringBlock(vm: MainViewModel) {
+    val recording by vm.recordingFlow.collectAsStateWithLifecycle()
+    val backgroundMonitoring by vm.backgroundMonitoring.collectAsStateWithLifecycle()
+    val statusBarMetric by vm.statusBarMetric.collectAsStateWithLifecycle()
+    val statusBarStyle by vm.statusBarStyle.collectAsStateWithLifecycle()
+    val context = LocalContext.current
+    val prompt = rememberNotifPrompt(vm)
+    Column {
+        SettingHeading(stringResource(R.string.group_monitoring), Icons.Outlined.NotificationsActive)
+        SwitchRow(
+            stringResource(R.string.bg_monitoring),
+            Icons.Outlined.Sensors,
+            backgroundMonitoring,
+            { on -> if (on) prompt.run { vm.setBackgroundMonitoring(true) } else vm.setBackgroundMonitoring(false) },
+            subtitle = stringResource(R.string.bg_monitoring_summary),
+            info = { InfoButton(stringResource(R.string.bg_monitoring), stringResource(R.string.bg_monitoring_p1), stringResource(R.string.bg_monitoring_p2)) },
+        )
+        SettingRow(
+            stringResource(R.string.status_bar_metric),
+            Icons.Outlined.SignalCellularAlt,
+            subtitle = { Text(stringResource(R.string.status_bar_metric_summary)) },
+            trailing = { InfoButton(stringResource(R.string.status_bar_metric), stringResource(R.string.status_bar_metric_p1), stringResource(R.string.status_bar_metric_p2)) },
+        )
+        ChoiceChips(
+            listOf(
+                StatusBarStyle.CHIP to stringResource(R.string.status_bar_style_chip),
+                StatusBarStyle.ICON to stringResource(R.string.status_bar_style_icon),
+            ),
+            statusBarStyle,
+            { vm.setStatusBarStyle(it) },
+        )
+        ChoiceChips(
+            listOf(
+                StatusBarMetric.RAT_RSRP to stringResource(R.string.status_bar_rat_rsrp),
+                StatusBarMetric.RSRP to stringResource(R.string.status_bar_rsrp),
+                StatusBarMetric.BAND to stringResource(R.string.status_bar_band),
+                StatusBarMetric.BAND_RSRP to stringResource(R.string.status_bar_band_rsrp),
+                StatusBarMetric.SINR to stringResource(R.string.status_bar_sinr),
+                StatusBarMetric.DOWNLINK to stringResource(R.string.status_bar_downlink),
+                StatusBarMetric.PCI to stringResource(R.string.status_bar_pci),
+            ),
+            statusBarMetric,
+            { vm.setStatusBarMetric(it) },
+        )
+        if (!prompt.granted && (backgroundMonitoring || recording)) {
             SettingRow(
-                stringResource(R.string.storage_retention_days),
-                Icons.Outlined.CalendarToday,
-                subtitle = { Text(stringResource(R.string.storage_retention_days_summary)) },
+                stringResource(R.string.notif_disabled_title),
+                Icons.Outlined.NotificationsOff,
+                subtitle = { Text(stringResource(R.string.notif_disabled_summary), color = Palette.poor) },
+                onClick = { openNotificationSettings(context) },
             )
-            ChoiceChips(
-                RetentionPolicy.RETENTION_DAY_OPTIONS.map { d ->
-                    d to stringResource(R.string.storage_days_option, d)
-                },
-                retentionDays,
-                { vm.setRetentionDays(it) },
-            )
+        } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.BAKLAVA && !prompt.canPostPromoted && (backgroundMonitoring || recording)) {
             SettingRow(
-                stringResource(R.string.storage_size_cap),
-                Icons.Outlined.DataUsage,
-                subtitle = { Text(stringResource(R.string.storage_size_cap_summary)) },
-            )
-            ChoiceChips(
-                RetentionPolicy.SIZE_CAP_MB_OPTIONS.map { mb ->
-                    mb to if (mb >= 1024) "${mb / 1024} GB" else "$mb MB"
-                },
-                sizeCapMb,
-                { vm.setSizeCapMb(it) },
-            )
-            SettingRow(
-                stringResource(R.string.clear_history),
-                Icons.Outlined.DeleteSweep,
-                subtitle = {
-                    val h by vm.history.collectAsStateWithLifecycle()
-                    Text("${h.samples.size} samples · ${h.events.size} events", fontFamily = Numeric)
-                },
-                trailing = { FilledTonalButton(onClick = { onConfirm("clear") }, shapes = ButtonDefaults.shapes(), contentPadding = ButtonDefaults.ExtraSmallContentPadding) { Text(stringResource(R.string.clear)) } },
+                stringResource(R.string.live_updates_disabled_title),
+                Icons.Outlined.NotificationsNone,
+                subtitle = { Text(stringResource(R.string.live_updates_disabled_summary)) },
+                onClick = { openPromotionSettings(context) },
             )
         }
+    }
+}
+
+/** What a snapshot includes, and how much history the phone keeps. */
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+internal fun SnapshotsStorageBlock(vm: MainViewModel, onConfirm: (String) -> Unit) {
+    val snapshotIncludeLocation by vm.snapshotIncludeLocation.collectAsStateWithLifecycle()
+    val snapshotSaveGallery by vm.snapshotSaveGallery.collectAsStateWithLifecycle()
+    val snapshotIncludeDetails by vm.snapshotIncludeDetails.collectAsStateWithLifecycle()
+    val snapshotIncludeDevice by vm.snapshotIncludeDevice.collectAsStateWithLifecycle()
+    val retentionDays by vm.retentionDays.collectAsStateWithLifecycle()
+    val sizeCapMb by vm.sizeCapMb.collectAsStateWithLifecycle()
+    val storageUsage by vm.storageUsage.collectAsStateWithLifecycle()
+    val structuredMigration by vm.structuredMigrationState.collectAsStateWithLifecycle()
+    val oldestFmt = remember { SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.US) }
+    LaunchedEffect(Unit) { vm.refreshStorageUsage() }
+    Column {
+        SettingHeading(stringResource(R.string.more_snapshots), Icons.Outlined.PhotoLibrary)
+        SwitchRow(
+            stringResource(R.string.snapshot_include_location),
+            Icons.Outlined.Map,
+            snapshotIncludeLocation,
+            { vm.setSnapshotIncludeLocation(it) },
+            subtitle = stringResource(R.string.snapshot_include_location_summary),
+        )
+        SwitchRow(
+            stringResource(R.string.snapshot_include_details),
+            Icons.Outlined.Tune,
+            snapshotIncludeDetails,
+            { vm.setSnapshotIncludeDetails(it) },
+            subtitle = stringResource(R.string.snapshot_include_details_summary),
+        )
+        SwitchRow(
+            stringResource(R.string.snapshot_include_device),
+            Icons.Outlined.Smartphone,
+            snapshotIncludeDevice,
+            { vm.setSnapshotIncludeDevice(it) },
+            subtitle = stringResource(R.string.snapshot_include_device_summary),
+        )
+        SwitchRow(
+            stringResource(R.string.snapshot_save_gallery),
+            Icons.Outlined.PhotoLibrary,
+            snapshotSaveGallery,
+            { vm.setSnapshotSaveGallery(it) },
+            subtitle = stringResource(R.string.snapshot_save_gallery_summary),
+        )
+        GroupDivider()
+        SettingHeading(stringResource(R.string.group_storage), Icons.Outlined.Storage)
+        val usageText = if (storageUsage.snapshotImagesBytes > 0L) {
+            stringResource(
+                R.string.storage_usage_with_snapshots,
+                formatStorageSize(storageUsage.totalBytes),
+                formatStorageSize(storageUsage.dbBytes),
+                formatSizeCap(storageUsage.sizeCapBytes),
+                formatStorageSize(storageUsage.snapshotImagesBytes),
+            )
+        } else {
+            "${formatStorageSize(storageUsage.dbBytes)} / ${formatSizeCap(storageUsage.sizeCapBytes)}"
+        }
+        val oldestText = storageUsage.oldestSampleT?.let {
+            stringResource(R.string.storage_oldest_sample, oldestFmt.format(Date(it)))
+        } ?: stringResource(R.string.storage_no_samples)
+        SettingRow(
+            stringResource(R.string.storage_usage),
+            Icons.Outlined.Storage,
+            subtitle = {
+                Column {
+                    Text(usageText, fontFamily = Numeric)
+                    Text(oldestText, fontFamily = Numeric, style = MaterialTheme.typography.bodySmall, color = Palette.textDim)
+                }
+            },
+        )
+        if (storageUsage.sessionsExceedCap) {
+            SettingRow(
+                stringResource(R.string.storage_sessions_exceed_cap_title),
+                Icons.Outlined.WarningAmber,
+                subtitle = {
+                    Text(
+                        stringResource(R.string.storage_sessions_exceed_cap_summary),
+                        color = Palette.poor,
+                    )
+                },
+            )
+        }
+        if (structuredMigration.failedFiles.isNotEmpty()) {
+            SettingRow(
+                stringResource(R.string.structured_migration_failed_title),
+                Icons.Outlined.WarningAmber,
+                subtitle = {
+                    Column {
+                        Text(
+                            stringResource(R.string.structured_migration_failed_body),
+                            color = Palette.poor,
+                        )
+                        Text(
+                            structuredMigration.failedFiles.joinToString("\n"),
+                            fontFamily = Numeric,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = Palette.text,
+                        )
+                    }
+                },
+            )
+        }
+        SettingRow(
+            stringResource(R.string.storage_retention_days),
+            Icons.Outlined.CalendarToday,
+            subtitle = { Text(stringResource(R.string.storage_retention_days_summary)) },
+        )
+        ChoiceChips(
+            RetentionPolicy.RETENTION_DAY_OPTIONS.map { d ->
+                d to stringResource(R.string.storage_days_option, d)
+            },
+            retentionDays,
+            { vm.setRetentionDays(it) },
+        )
+        SettingRow(
+            stringResource(R.string.storage_size_cap),
+            Icons.Outlined.DataUsage,
+            subtitle = { Text(stringResource(R.string.storage_size_cap_summary)) },
+        )
+        ChoiceChips(
+            RetentionPolicy.SIZE_CAP_MB_OPTIONS.map { mb ->
+                mb to if (mb >= 1024) "${mb / 1024} GB" else "$mb MB"
+            },
+            sizeCapMb,
+            { vm.setSizeCapMb(it) },
+        )
+        SettingRow(
+            stringResource(R.string.clear_history),
+            Icons.Outlined.DeleteSweep,
+            subtitle = {
+                val h by vm.history.collectAsStateWithLifecycle()
+                Text("${h.samples.size} samples · ${h.events.size} events", fontFamily = Numeric)
+            },
+            trailing = { FilledTonalButton(onClick = { onConfirm("clear") }, shapes = ButtonDefaults.shapes(), contentPadding = ButtonDefaults.ExtraSmallContentPadding) { Text(stringResource(R.string.clear)) } },
+        )
     }
 }
 

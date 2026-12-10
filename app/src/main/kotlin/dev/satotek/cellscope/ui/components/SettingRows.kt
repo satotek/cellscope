@@ -1,5 +1,7 @@
 package dev.satotek.cellscope.ui.components
 
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -10,6 +12,8 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.relocation.BringIntoViewRequester
+import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
@@ -20,8 +24,12 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
@@ -32,6 +40,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import dev.satotek.cellscope.ui.theme.Palette
+import kotlinx.coroutines.delay
 
 /*
  * The pieces every settings page is built from, so pages cannot drift apart. Everything hangs off
@@ -51,11 +60,39 @@ private val disabledRowColors @Composable get() = ListItemDefaults.colors(
     leadingIconColor = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.38f),
 )
 
+/**
+ * The setting a search result opened, by its title. Rows and headings compare their own title with
+ * it, so a page needs no ids of its own to be searchable: the matching one scrolls itself into view
+ * and pulses once.
+ */
+class SettingsTarget(val title: String)
+
+val LocalSettingsTarget = staticCompositionLocalOf<SettingsTarget?> { null }
+
+@Composable
+private fun Modifier.settingAnchor(title: String): Modifier {
+    val target = LocalSettingsTarget.current
+    if (target?.title != title) return this
+    val requester = remember { BringIntoViewRequester() }
+    val glow = remember { Animatable(0f) }
+    LaunchedEffect(target) {
+        // Let the page settle (the list's own scroll to this block) before asking for the exact row.
+        delay(250)
+        requester.bringIntoView()
+        repeat(2) {
+            glow.animateTo(0.22f, tween(220))
+            glow.animateTo(0f, tween(420))
+        }
+    }
+    val accent = Palette.accent
+    return this.bringIntoViewRequester(requester).drawBehind { drawRect(accent.copy(alpha = glow.value)) }
+}
+
 /** A group title in the accent, its icon in the row icons' column and its text in theirs. */
 @Composable
 fun SettingHeading(text: String, icon: ImageVector, trailing: (@Composable () -> Unit)? = null) {
     Row(
-        Modifier.fillMaxWidth().padding(start = 16.dp, end = 4.dp, top = 16.dp, bottom = 4.dp).semantics { heading() },
+        Modifier.settingAnchor(text).fillMaxWidth().padding(start = 16.dp, end = 4.dp, top = 16.dp, bottom = 4.dp).semantics { heading() },
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Box(Modifier.width(SettingTextStart - 16.dp)) { Icon(icon, null, Modifier.size(20.dp), tint = Palette.accent) }
@@ -81,7 +118,7 @@ fun SwitchRow(
 ) {
     val toggle = withToggleHaptic(onCheckedChange)
     ListItem(
-        modifier = Modifier.toggleable(value = checked, enabled = enabled, role = Role.Switch, onValueChange = toggle),
+        modifier = Modifier.settingAnchor(title).toggleable(value = checked, enabled = enabled, role = Role.Switch, onValueChange = toggle),
         leadingContent = { Icon(icon, null) },
         supportingContent = subtitle?.let { { Text(it) } },
         trailingContent = {
@@ -107,7 +144,7 @@ fun SettingRow(
     trailing: (@Composable () -> Unit)? = null,
 ) {
     ListItem(
-        modifier = if (onClick != null) Modifier.clickable(enabled = enabled, onClick = onClick) else Modifier,
+        modifier = Modifier.settingAnchor(title).then(if (onClick != null) Modifier.clickable(enabled = enabled, onClick = onClick) else Modifier),
         leadingContent = { Icon(icon, null) },
         supportingContent = subtitle,
         trailingContent = trailing,

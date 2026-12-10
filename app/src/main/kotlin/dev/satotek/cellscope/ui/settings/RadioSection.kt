@@ -4,7 +4,6 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.AirplanemodeActive
 import androidx.compose.material.icons.outlined.CellTower
@@ -18,6 +17,7 @@ import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
@@ -42,8 +42,9 @@ import dev.satotek.cellscope.ui.components.SwitchRow
 import dev.satotek.cellscope.ui.theme.Palette
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
-internal fun LazyListScope.radioSection(vm: MainViewModel, s: Snapshot) {
-    item {
+@Composable
+internal fun RadioBlock(vm: MainViewModel, s: Snapshot) {
+    run {
         val ratLock by vm.ratLock.collectAsStateWithLifecycle()
         val ratLockRaw by vm.ratLockRaw.collectAsStateWithLifecycle()
         val ratLockError by vm.ratLockError.collectAsStateWithLifecycle()

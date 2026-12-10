@@ -18,7 +18,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.CircleShape
@@ -83,165 +82,172 @@ import dev.satotek.cellscope.ui.theme.Palette
 import dev.satotek.cellscope.ui.theme.isDarkFor
 import dev.satotek.cellscope.ui.theme.seedColorScheme
 
+/** Theme, language, signal colours, navigation and screen: how the app looks wherever it is. */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
-internal fun LazyListScope.displaySection(vm: MainViewModel) {
-    item {
-        val context = LocalContext.current
-        val pipAuto by vm.pipAuto.collectAsStateWithLifecycle()
-        val overlayOn by vm.overlayEnabled.collectAsStateWithLifecycle()
-        val keepScreenOn by vm.keepScreenOn.collectAsStateWithLifecycle()
-        val homePattern by vm.homePattern.collectAsStateWithLifecycle()
-        val navStyle by vm.navStyle.collectAsStateWithLifecycle()
-        val navBallSide by vm.navBallSide.collectAsStateWithLifecycle()
-        val hudSize by vm.hudSize.collectAsStateWithLifecycle()
-        val hudOpacity by vm.hudOpacity.collectAsStateWithLifecycle()
-        Column {
-            val appearance by vm.appearance.collectAsStateWithLifecycle()
-            SettingHeading(stringResource(R.string.theme), Icons.Outlined.Palette)
-            BrightnessRow(appearance.mode) { vm.setThemeMode(it) }
-            AccentRow(appearance.seed, dark = isDarkFor(appearance.mode), onSelect = withSegmentHaptic { vm.setAccentSeed(it) })
-            TonalPreview()
-            SwitchRow(
-                stringResource(R.string.pure_black),
-                Icons.Outlined.DarkMode,
-                appearance.pureBlack,
-                { vm.setPureBlack(it) },
-                subtitle = stringResource(R.string.pure_black_summary),
-                enabled = appearance.mode != "light",
-            )
-            SwitchRow(
-                stringResource(R.string.home_pattern),
-                Icons.Outlined.Grain,
-                homePattern,
-                { vm.setHomePattern(it) },
-                subtitle = stringResource(R.string.home_pattern_summary),
-            )
-            HomeCardsEditor(vm)
-            GroupDivider()
-            // Per-app locale (API 33+): setting it recreates the activity, so no state of our own.
-            val localeManager = context.getSystemService(LocaleManager::class.java)
-            val currentLang = localeManager.applicationLocales.let { if (it.isEmpty) "" else it[0].language }
-            SettingHeading(stringResource(R.string.language), Icons.Outlined.Translate)
-            ChoiceChips(
-                listOf("" to stringResource(R.string.lang_system), "ja" to "日本語", "en" to "English"),
-                currentLang,
-                { localeManager.applicationLocales = if (it.isEmpty()) LocaleList.getEmptyLocaleList() else LocaleList.forLanguageTags(it) },
-            )
-            GroupDivider()
-            SettingHeading(stringResource(R.string.hud), Icons.Outlined.PictureInPictureAlt)
-            SwitchRow(
-                stringResource(R.string.pip_auto),
-                Icons.Outlined.Home,
-                pipAuto && !overlayOn,
-                { vm.setPipAuto(it) },
-                subtitle = stringResource(R.string.pip_auto_summary),
-                enabled = !overlayOn,
-                info = { InfoButton(stringResource(R.string.pip_auto), stringResource(R.string.pip_auto_p1), stringResource(R.string.pip_auto_p2)) },
-            )
-            SwitchRow(
-                stringResource(R.string.overlay),
-                Icons.Outlined.Layers,
-                overlayOn,
-                { on ->
-                    if (on && !Settings.canDrawOverlays(context)) {
-                        vm.setOverlayEnabled(true)
-                        context.startActivity(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, "package:${context.packageName}".toUri()))
-                    } else {
-                        vm.setOverlayEnabled(on)
-                    }
-                },
-                subtitle = stringResource(R.string.overlay_summary),
-                info = { InfoButton(stringResource(R.string.overlay), stringResource(R.string.overlay_p1), stringResource(R.string.overlay_p2)) },
-            )
-            SettingRow(stringResource(R.string.hud_size), Icons.Outlined.AspectRatio)
-            ChoiceChips(
-                listOf(
-                    HudSize.COMPACT to stringResource(R.string.hud_size_compact),
-                    HudSize.STANDARD to stringResource(R.string.hud_size_standard),
-                    HudSize.DETAILED to stringResource(R.string.hud_size_detailed),
-                ),
-                hudSize,
-                { vm.setHudSize(it) },
-                enabled = overlayOn,
-            )
-            SettingRow(stringResource(R.string.hud_opacity), Icons.Outlined.Opacity)
-            ChoiceChips(
-                listOf(60 to "60%", 80 to "80%", 100 to "100%"),
-                hudOpacity,
-                { vm.setHudOpacity(it) },
-                enabled = overlayOn,
-            )
-            GroupDivider()
-            SettingHeading(stringResource(R.string.signal_colours), Icons.Outlined.SignalCellularAlt) {
-                InfoButton(stringResource(R.string.signal_colours), stringResource(R.string.signal_colours_p1), stringResource(R.string.signal_colours_p2))
-            }
-            val custom = appearance.thresholds.key == SignalThresholds.CUSTOM_KEY
-            ChoiceChips(
-                listOf(
-                    SignalThresholds.STANDARD.key to stringResource(R.string.signal_preset_standard),
-                    SignalThresholds.STRICT.key to stringResource(R.string.signal_preset_strict),
-                    SignalThresholds.LENIENT.key to stringResource(R.string.signal_preset_lenient),
-                    SignalThresholds.CUSTOM_KEY to stringResource(R.string.signal_preset_custom),
-                ),
-                appearance.thresholds.key,
-                { key -> if (key == SignalThresholds.CUSTOM_KEY) vm.useCustomThresholds() else vm.setSignalThresholds(SignalThresholds.fromKey(key)) },
-            )
-            if (custom) {
-                val snapshot by vm.state.collectAsStateWithLifecycle()
-                val serving = snapshot.serving
-                Text(
-                    stringResource(R.string.threshold_custom_hint),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = Palette.textDim,
-                    modifier = Modifier.padding(start = SettingTextStart, end = 16.dp, bottom = 4.dp),
-                )
-                ThresholdEditor(
-                    appearance.thresholds,
-                    mapOf(ThresholdMetric.RSRP to serving?.rsrp, ThresholdMetric.RSRQ to serving?.rsrq, ThresholdMetric.SINR to serving?.sinr),
-                    { vm.setSignalThresholds(it) },
-                )
-            } else {
-                UnderRow {
-                    val t = appearance.thresholds
-                    fun fmtDb(v: Int) = if (v < 0) "−${-v}" else "$v"
-                    Text(
-                        "RSRP ${fmtDb(t.rsrpGood)} / ${fmtDb(t.rsrpFair)} dBm · RSRQ ${fmtDb(t.rsrqGood)} / ${fmtDb(t.rsrqFair)} dB · SINR ${fmtDb(t.sinrGood)} / ${fmtDb(t.sinrFair)} dB",
-                        fontFamily = Numeric,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = Palette.textDim,
-                    )
-                }
-            }
-            GroupDivider()
-            SettingHeading(stringResource(R.string.nav_style), Icons.Outlined.Explore)
-            ChoiceChips(
-                listOf("bar" to stringResource(R.string.nav_style_bar), "ball" to stringResource(R.string.nav_style_ball)),
-                navStyle,
-                { vm.setNavStyle(it) },
-            )
+@Composable
+internal fun AppearanceBlock(vm: MainViewModel) {
+    val context = LocalContext.current
+    val keepScreenOn by vm.keepScreenOn.collectAsStateWithLifecycle()
+    val homePattern by vm.homePattern.collectAsStateWithLifecycle()
+    val navStyle by vm.navStyle.collectAsStateWithLifecycle()
+    val navBallSide by vm.navBallSide.collectAsStateWithLifecycle()
+    val appearance by vm.appearance.collectAsStateWithLifecycle()
+    Column {
+        SettingHeading(stringResource(R.string.theme), Icons.Outlined.Palette)
+        BrightnessRow(appearance.mode) { vm.setThemeMode(it) }
+        AccentRow(appearance.seed, dark = isDarkFor(appearance.mode), onSelect = withSegmentHaptic { vm.setAccentSeed(it) })
+        TonalPreview()
+        SwitchRow(
+            stringResource(R.string.pure_black),
+            Icons.Outlined.DarkMode,
+            appearance.pureBlack,
+            { vm.setPureBlack(it) },
+            subtitle = stringResource(R.string.pure_black_summary),
+            enabled = appearance.mode != "light",
+        )
+        SwitchRow(
+            stringResource(R.string.home_pattern),
+            Icons.Outlined.Grain,
+            homePattern,
+            { vm.setHomePattern(it) },
+            subtitle = stringResource(R.string.home_pattern_summary),
+        )
+        GroupDivider()
+        // Per-app locale (API 33+): setting it recreates the activity, so no state of our own.
+        val localeManager = context.getSystemService(LocaleManager::class.java)
+        val currentLang = localeManager.applicationLocales.let { if (it.isEmpty) "" else it[0].language }
+        SettingHeading(stringResource(R.string.language), Icons.Outlined.Translate)
+        ChoiceChips(
+            listOf("" to stringResource(R.string.lang_system), "ja" to "日本語", "en" to "English"),
+            currentLang,
+            { localeManager.applicationLocales = if (it.isEmpty()) LocaleList.getEmptyLocaleList() else LocaleList.forLanguageTags(it) },
+        )
+        GroupDivider()
+        SettingHeading(stringResource(R.string.signal_colours), Icons.Outlined.SignalCellularAlt) {
+            InfoButton(stringResource(R.string.signal_colours), stringResource(R.string.signal_colours_p1), stringResource(R.string.signal_colours_p2))
+        }
+        val custom = appearance.thresholds.key == SignalThresholds.CUSTOM_KEY
+        ChoiceChips(
+            listOf(
+                SignalThresholds.STANDARD.key to stringResource(R.string.signal_preset_standard),
+                SignalThresholds.STRICT.key to stringResource(R.string.signal_preset_strict),
+                SignalThresholds.LENIENT.key to stringResource(R.string.signal_preset_lenient),
+                SignalThresholds.CUSTOM_KEY to stringResource(R.string.signal_preset_custom),
+            ),
+            appearance.thresholds.key,
+            { key -> if (key == SignalThresholds.CUSTOM_KEY) vm.useCustomThresholds() else vm.setSignalThresholds(SignalThresholds.fromKey(key)) },
+        )
+        if (custom) {
+            val snapshot by vm.state.collectAsStateWithLifecycle()
+            val serving = snapshot.serving
             Text(
-                stringResource(R.string.nav_style_summary),
+                stringResource(R.string.threshold_custom_hint),
                 style = MaterialTheme.typography.bodySmall,
                 color = Palette.textDim,
-                modifier = Modifier.padding(start = SettingTextStart, end = 16.dp, bottom = 8.dp),
+                modifier = Modifier.padding(start = SettingTextStart, end = 16.dp, bottom = 4.dp),
             )
-            if (navStyle == "ball") {
-                ChoiceChips(
-                    listOf("start" to stringResource(R.string.nav_ball_left), "end" to stringResource(R.string.nav_ball_right)),
-                    navBallSide,
-                    { vm.setNavBallSide(it) },
+            ThresholdEditor(
+                appearance.thresholds,
+                mapOf(ThresholdMetric.RSRP to serving?.rsrp, ThresholdMetric.RSRQ to serving?.rsrq, ThresholdMetric.SINR to serving?.sinr),
+                { vm.setSignalThresholds(it) },
+            )
+        } else {
+            UnderRow {
+                val t = appearance.thresholds
+                fun fmtDb(v: Int) = if (v < 0) "−${-v}" else "$v"
+                Text(
+                    "RSRP ${fmtDb(t.rsrpGood)} / ${fmtDb(t.rsrpFair)} dBm · RSRQ ${fmtDb(t.rsrqGood)} / ${fmtDb(t.rsrqFair)} dB · SINR ${fmtDb(t.sinrGood)} / ${fmtDb(t.sinrFair)} dB",
+                    fontFamily = Numeric,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = Palette.textDim,
                 )
             }
-            GroupDivider()
-            SettingHeading(stringResource(R.string.group_screen), Icons.Outlined.Smartphone)
-            SwitchRow(
-                stringResource(R.string.keep_screen_on),
-                Icons.Outlined.BrightnessHigh,
-                keepScreenOn,
-                { vm.setKeepScreenOn(it) },
-                subtitle = stringResource(R.string.keep_screen_on_summary),
+        }
+        GroupDivider()
+        SettingHeading(stringResource(R.string.nav_style), Icons.Outlined.Explore)
+        ChoiceChips(
+            listOf("bar" to stringResource(R.string.nav_style_bar), "ball" to stringResource(R.string.nav_style_ball)),
+            navStyle,
+            { vm.setNavStyle(it) },
+        )
+        Text(
+            stringResource(R.string.nav_style_summary),
+            style = MaterialTheme.typography.bodySmall,
+            color = Palette.textDim,
+            modifier = Modifier.padding(start = SettingTextStart, end = 16.dp, bottom = 8.dp),
+        )
+        if (navStyle == "ball") {
+            ChoiceChips(
+                listOf("start" to stringResource(R.string.nav_ball_left), "end" to stringResource(R.string.nav_ball_right)),
+                navBallSide,
+                { vm.setNavBallSide(it) },
             )
         }
+        GroupDivider()
+        SettingHeading(stringResource(R.string.group_screen), Icons.Outlined.Smartphone)
+        SwitchRow(
+            stringResource(R.string.keep_screen_on),
+            Icons.Outlined.BrightnessHigh,
+            keepScreenOn,
+            { vm.setKeepScreenOn(it) },
+            subtitle = stringResource(R.string.keep_screen_on_summary),
+        )
+    }
+}
+
+/** The picture-in-picture and floating HUD. */
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+internal fun HudBlock(vm: MainViewModel) {
+    val context = LocalContext.current
+    val pipAuto by vm.pipAuto.collectAsStateWithLifecycle()
+    val overlayOn by vm.overlayEnabled.collectAsStateWithLifecycle()
+    val hudSize by vm.hudSize.collectAsStateWithLifecycle()
+    val hudOpacity by vm.hudOpacity.collectAsStateWithLifecycle()
+    Column {
+        SettingHeading(stringResource(R.string.hud), Icons.Outlined.PictureInPictureAlt)
+        SwitchRow(
+            stringResource(R.string.pip_auto),
+            Icons.Outlined.Home,
+            pipAuto && !overlayOn,
+            { vm.setPipAuto(it) },
+            subtitle = stringResource(R.string.pip_auto_summary),
+            enabled = !overlayOn,
+            info = { InfoButton(stringResource(R.string.pip_auto), stringResource(R.string.pip_auto_p1), stringResource(R.string.pip_auto_p2)) },
+        )
+        SwitchRow(
+            stringResource(R.string.overlay),
+            Icons.Outlined.Layers,
+            overlayOn,
+            { on ->
+                if (on && !Settings.canDrawOverlays(context)) {
+                    vm.setOverlayEnabled(true)
+                    context.startActivity(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, "package:${context.packageName}".toUri()))
+                } else {
+                    vm.setOverlayEnabled(on)
+                }
+            },
+            subtitle = stringResource(R.string.overlay_summary),
+            info = { InfoButton(stringResource(R.string.overlay), stringResource(R.string.overlay_p1), stringResource(R.string.overlay_p2)) },
+        )
+        SettingRow(stringResource(R.string.hud_size), Icons.Outlined.AspectRatio)
+        ChoiceChips(
+            listOf(
+                HudSize.COMPACT to stringResource(R.string.hud_size_compact),
+                HudSize.STANDARD to stringResource(R.string.hud_size_standard),
+                HudSize.DETAILED to stringResource(R.string.hud_size_detailed),
+            ),
+            hudSize,
+            { vm.setHudSize(it) },
+            enabled = overlayOn,
+        )
+        SettingRow(stringResource(R.string.hud_opacity), Icons.Outlined.Opacity)
+        ChoiceChips(
+            listOf(60 to "60%", 80 to "80%", 100 to "100%"),
+            hudOpacity,
+            { vm.setHudOpacity(it) },
+            enabled = overlayOn,
+        )
     }
 }
 

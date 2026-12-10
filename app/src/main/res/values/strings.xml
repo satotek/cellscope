@@ -50,7 +50,6 @@
     <string name="speed_err_dns">DNS</string>
 
     <!-- settings: display -->
-    <string name="group_display">Display</string>
     <string name="pip_auto">PiP on Home</string>
     <string name="pip_auto_p1">Leaving with Home keeps the serving HUD in a picture-in-picture window.</string>
     <string name="pip_auto_p2">The menu on Home still opens PiP when this is off. Overlay on disables auto-enter so the two do not stack. While the PiP window is showing, Android counts the app as on screen and hides its status-bar chip.</string>
@@ -168,7 +167,6 @@
     <string name="cancel">Cancel</string>
 
     <!-- settings: radio -->
-    <string name="group_radio">Radio</string>
     <string name="rat_lock">Network type</string>
     <string name="rat_lock_p1">Restricts which RATs the modem may camp on (allowed network types, user slot). The modem re-registers immediately.</string>
     <string name="rat_lock_p2">Band or cell locking is not possible here: Android has no API for it, and NSG reaches it through modem diagnostic interfaces this device does not expose.</string>
@@ -730,4 +728,21 @@
     <string name="map_hex_play">Play</string>
     <string name="map_hex_pause">Pause</string>
     <string name="map_hex_status">Up to %1$s · %2$s hexagons · %3$d</string>
+    <string name="settings_search">Search settings</string>
+    <string name="settings_search_clear">Clear search</string>
+    <string name="settings_search_none">No setting matches</string>
+    <string name="settings_group_look">Appearance</string>
+    <string name="settings_group_look_summary">Theme, language, signal colours, navigation</string>
+    <string name="settings_group_home">Home and notifications</string>
+    <string name="settings_group_home_summary">Home cards, HUD, ongoing notification</string>
+    <string name="settings_group_measure_summary">Update interval, ping, speed test server</string>
+    <string name="settings_group_record_summary">Recording, GPS, screen-off behaviour, snapshots, storage</string>
+    <string name="settings_group_advanced">Privileges and advanced</string>
+    <string name="settings_group_advanced_summary">Privilege level, RAT lock, connectivity, cell ID format</string>
+    <string name="settings_cell_id">Cell ID</string>
+    <string name="settings_alias_theme">dark light accent colour</string>
+    <string name="settings_alias_thresholds">threshold colour good fair poor custom</string>
+    <string name="settings_alias_notification">notification</string>
+    <string name="settings_alias_location">location</string>
+    <string name="settings_alias_doze">doze sleep battery screen off</string>
 </resources>
