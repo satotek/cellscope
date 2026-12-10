@@ -52,10 +52,10 @@ internal fun MeasureBlock(vm: MainViewModel, host: String, speedServer: String, 
 internal fun GnbBlock(vm: MainViewModel) {
     val gnbBits by vm.gnbBits.collectAsStateWithLifecycle()
     Column {
-        SettingHeading(stringResource(R.string.settings_cell_id), Icons.Outlined.Numbers)
         SettingRow(
             stringResource(R.string.gnb_bits),
             Icons.Outlined.Numbers,
+            subtitle = { Text(stringResource(R.string.gnb_bits_summary)) },
             trailing = { InfoButton(stringResource(R.string.gnb_bits), stringResource(R.string.gnb_bits_p1), stringResource(R.string.gnb_bits_p2)) },
         )
         ChoiceChips(listOf(22, 24, 26, 28, 32).map { it to "$it" }, gnbBits, { vm.setGnbBits(it) })
@@ -84,6 +84,7 @@ internal fun MeasureSectionContent(
         SettingRow(
             stringResource(R.string.poll_interval),
             Icons.Outlined.Timer,
+            subtitle = { Text(stringResource(R.string.poll_interval_summary)) },
             trailing = {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text("${sliderState.value.roundToLong()} ms", fontFamily = Numeric, style = MaterialTheme.typography.bodyLarge, color = Palette.text)

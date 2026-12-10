@@ -47,6 +47,13 @@ import kotlinx.coroutines.delay
  * two vertical lines: icons at 16dp and text at [SettingTextStart], the column a ListItem puts its
  * headline in once it has a leading icon. Headings, chips, sliders and fields beneath a row start
  * there too, which is what makes a page of mixed controls read as one list.
+ *
+ * How a setting explains itself, the same everywhere so people learn where to look:
+ * - every setting is a row with its name and one line saying what it does;
+ * - ⓘ sits at the row's end and holds only what that line cannot (how it works, what it needs,
+ *   what it costs), never a repeat of it; headings carry no ⓘ;
+ * - a heading names a group of two or more settings and never repeats a row's name;
+ * - chips and sliders sit right under the row they set, with no loose text of their own.
  */
 
 /** Where a ListItem with a leading icon starts its text: 16 padding + 24 icon + 12 gap (Material 3 1.5 ListItem). */

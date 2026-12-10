@@ -116,16 +116,19 @@ internal fun AppearanceBlock(vm: MainViewModel) {
         // Per-app locale (API 33+): setting it recreates the activity, so no state of our own.
         val localeManager = context.getSystemService(LocaleManager::class.java)
         val currentLang = localeManager.applicationLocales.let { if (it.isEmpty) "" else it[0].language }
-        SettingHeading(stringResource(R.string.language), Icons.Outlined.Translate)
+        SettingRow(stringResource(R.string.language), Icons.Outlined.Translate, subtitle = { Text(stringResource(R.string.language_summary)) })
         ChoiceChips(
             listOf("" to stringResource(R.string.lang_system), "ja" to "日本語", "en" to "English"),
             currentLang,
             { localeManager.applicationLocales = if (it.isEmpty()) LocaleList.getEmptyLocaleList() else LocaleList.forLanguageTags(it) },
         )
         GroupDivider()
-        SettingHeading(stringResource(R.string.signal_colours), Icons.Outlined.SignalCellularAlt) {
-            InfoButton(stringResource(R.string.signal_colours), stringResource(R.string.signal_colours_p1), stringResource(R.string.signal_colours_p2))
-        }
+        SettingRow(
+            stringResource(R.string.signal_colours),
+            Icons.Outlined.SignalCellularAlt,
+            subtitle = { Text(stringResource(R.string.signal_colours_summary)) },
+            trailing = { InfoButton(stringResource(R.string.signal_colours), stringResource(R.string.signal_colours_p1), stringResource(R.string.signal_colours_p2)) },
+        )
         val custom = appearance.thresholds.key == SignalThresholds.CUSTOM_KEY
         ChoiceChips(
             listOf(
@@ -164,17 +167,16 @@ internal fun AppearanceBlock(vm: MainViewModel) {
             }
         }
         GroupDivider()
-        SettingHeading(stringResource(R.string.nav_style), Icons.Outlined.Explore)
+        SettingRow(
+            stringResource(R.string.nav_style),
+            Icons.Outlined.Explore,
+            subtitle = { Text(stringResource(R.string.nav_style_choice_summary)) },
+            trailing = { InfoButton(stringResource(R.string.nav_style_ball), stringResource(R.string.nav_style_summary)) },
+        )
         ChoiceChips(
             listOf("bar" to stringResource(R.string.nav_style_bar), "ball" to stringResource(R.string.nav_style_ball)),
             navStyle,
             { vm.setNavStyle(it) },
-        )
-        Text(
-            stringResource(R.string.nav_style_summary),
-            style = MaterialTheme.typography.bodySmall,
-            color = Palette.textDim,
-            modifier = Modifier.padding(start = SettingTextStart, end = 16.dp, bottom = 8.dp),
         )
         if (navStyle == "ball") {
             ChoiceChips(
@@ -184,7 +186,6 @@ internal fun AppearanceBlock(vm: MainViewModel) {
             )
         }
         GroupDivider()
-        SettingHeading(stringResource(R.string.group_screen), Icons.Outlined.Smartphone)
         SwitchRow(
             stringResource(R.string.keep_screen_on),
             Icons.Outlined.BrightnessHigh,
@@ -230,7 +231,7 @@ internal fun HudBlock(vm: MainViewModel) {
             subtitle = stringResource(R.string.overlay_summary),
             info = { InfoButton(stringResource(R.string.overlay), stringResource(R.string.overlay_p1), stringResource(R.string.overlay_p2)) },
         )
-        SettingRow(stringResource(R.string.hud_size), Icons.Outlined.AspectRatio)
+        SettingRow(stringResource(R.string.hud_size), Icons.Outlined.AspectRatio, subtitle = { Text(stringResource(R.string.hud_size_summary)) }, enabled = overlayOn)
         ChoiceChips(
             listOf(
                 HudSize.COMPACT to stringResource(R.string.hud_size_compact),
@@ -241,7 +242,7 @@ internal fun HudBlock(vm: MainViewModel) {
             { vm.setHudSize(it) },
             enabled = overlayOn,
         )
-        SettingRow(stringResource(R.string.hud_opacity), Icons.Outlined.Opacity)
+        SettingRow(stringResource(R.string.hud_opacity), Icons.Outlined.Opacity, subtitle = { Text(stringResource(R.string.hud_opacity_summary)) }, enabled = overlayOn)
         ChoiceChips(
             listOf(60 to "60%", 80 to "80%", 100 to "100%"),
             hudOpacity,

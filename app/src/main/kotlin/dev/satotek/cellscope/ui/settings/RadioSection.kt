@@ -23,6 +23,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -67,23 +68,19 @@ internal fun RadioBlock(vm: MainViewModel, s: Snapshot) {
         val isPriv = s.privilege == PrivilegeLevel.PRIV_APP
         val hasRoot = s.root.available == true
         Column {
-            SettingHeading(stringResource(R.string.rat_lock), Icons.Outlined.CellTower) {
-                InfoButton(stringResource(R.string.rat_lock), stringResource(R.string.rat_lock_p1), stringResource(R.string.rat_lock_p2))
-            }
             val sub = when {
                 !isPriv -> stringResource(R.string.rat_lock_needs_privapp)
                 ratLockError != null -> ratLockError!!
                 ratLock == null && ratLockRaw != null -> stringResource(R.string.rat_custom) + " · 0x" + java.lang.Long.toHexString(ratLockRaw!!)
                 else -> null
             }
-            sub?.let {
-                Text(
-                    it,
-                    color = if (ratLockError != null) Palette.poor else Palette.textDim,
-                    style = MaterialTheme.typography.bodySmall,
-                    modifier = Modifier.padding(start = SettingTextStart, end = 16.dp, bottom = 6.dp),
-                )
-            }
+            // The row's line says why the chips are off or what odd value is set, else what it does.
+            SettingRow(
+                stringResource(R.string.rat_lock),
+                Icons.Outlined.CellTower,
+                subtitle = { Text(sub ?: stringResource(R.string.rat_lock_summary), color = if (ratLockError != null) Palette.poor else Color.Unspecified) },
+                trailing = { InfoButton(stringResource(R.string.rat_lock), stringResource(R.string.rat_lock_p1), stringResource(R.string.rat_lock_p2)) },
+            )
             ChoiceChips(ratModes.map { (mode, label) -> mode to stringResource(label) }, ratLock, { vm.setRatLock(it) }, enabled = isPriv)
             SettingRow(
                 stringResource(R.string.rat_tile_cycle),
@@ -101,10 +98,11 @@ internal fun RadioBlock(vm: MainViewModel, s: Snapshot) {
             SettingHeading(stringResource(R.string.connectivity), Icons.Outlined.SettingsEthernet)
             val rootNote = if (!hasRoot) stringResource(R.string.needs_root) else null
             SwitchRow(stringResource(R.string.wifi), Icons.Outlined.Wifi, wifiOn, { vm.setWifi(it) }, subtitle = rootNote, enabled = hasRoot)
-            SwitchRow(stringResource(R.string.airplane), Icons.Outlined.AirplanemodeActive, airplaneOn, { vm.setAirplane(it) }, enabled = hasRoot)
+            SwitchRow(stringResource(R.string.airplane), Icons.Outlined.AirplanemodeActive, airplaneOn, { vm.setAirplane(it) }, subtitle = stringResource(R.string.airplane_summary), enabled = hasRoot)
             SettingRow(
                 stringResource(R.string.reconnect),
                 Icons.Outlined.Sync,
+                subtitle = { Text(stringResource(R.string.reconnect_summary)) },
                 trailing = {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         InfoButton(stringResource(R.string.reconnect), stringResource(R.string.reconnect_p1))

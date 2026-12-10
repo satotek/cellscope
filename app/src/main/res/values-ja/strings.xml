@@ -51,7 +51,6 @@
     <string name="overlay_running">HUD</string>
     <string name="hud_cycle">表示切替</string>
     <string name="overlay_close">閉じる</string>
-    <string name="group_screen">画面</string>
     <string name="keep_screen_on">画面を点灯したままにする</string>
     <string name="keep_screen_on_summary">アプリを表示している間、画面が消灯しないようにします。</string>
     <string name="hud_size">オーバーレイのサイズ</string>
@@ -89,7 +88,7 @@
     <string name="privapp_reboot">再起動</string>
     <string name="privapp_remove">解除</string>
     <string name="check_su">su を確認</string>
-    <string name="check_su_summary">root の許可を出したあとなどに、もう一度確かめます</string>
+    <string name="check_su_summary">root の許可を出したあとなどに、もう一度確かめます。</string>
     <string name="check_su_running">確認しています…</string>
     <string name="check_su_ok">su を使えます · %1$s に確認</string>
     <string name="check_su_missing">su が見つからないか、許可されていません · %1$s に確認</string>
@@ -581,7 +580,7 @@
     <string name="notif_action_close_hud">HUDを閉じる</string>
     <string name="notif_action_open">開く</string>
 
-    <string name="group_monitoring">バックグラウンド監視</string>
+    <string name="group_monitoring">常駐通知</string>
     <string name="bg_monitoring">バックグラウンド監視</string>
     <string name="bg_monitoring_summary">バックグラウンドでもセル情報と GPS の計測を続けます。</string>
     <string name="bg_monitoring_p1">位置情報のフォアグラウンドサービスを動かし、アプリを閉じてもセルスキャンや GPS 測位が制限されないようにします。セッション記録中はこの設定がオフでも自動で有効になります。</string>
@@ -701,7 +700,6 @@
     <string name="settings_group_record_summary">記録・GPS・画面オフ中の記録・スナップショット・保存</string>
     <string name="settings_group_advanced">権限と高度な設定</string>
     <string name="settings_group_advanced_summary">権限レベル・RAT 固定・接続・セル ID の形式</string>
-    <string name="settings_cell_id">セル ID</string>
     <string name="settings_alias_theme">ダーク ライト アクセント 色 dark light</string>
     <string name="settings_alias_thresholds">しきい値 色 良好 普通 カスタム threshold</string>
     <string name="settings_alias_notification">通知 notification</string>
@@ -732,10 +730,20 @@
     <string name="notif_preview_status_bar">ステータスバー</string>
     <string name="notif_preview_hint">今の電波から作ったプレビューです。実際の通知の見た目は機種によって少し違います。</string>
     <string name="notif_fields">通知の内容</string>
-    <string name="notif_fields_summary">タイトルの下の行と、ロック画面に出す数値を選びます</string>
+    <string name="notif_fields_summary">タイトルの下の行と、ロック画面に出す数値を選びます。</string>
     <string name="notif_fields_body">本文</string>
     <string name="notif_fields_metrics">ロック画面の数値</string>
     <string name="notif_fields_hint">選んだ順に並びます。ロック画面の数値は %1$d 個まで（Android 17 以降）。</string>
     <string name="notif_field_cell_id">セル ID</string>
     <string name="notif_field_other_sim">もう片方の SIM</string>
+    <string name="language_summary">端末とは別に、アプリの表示言語を選びます。</string>
+    <string name="signal_colours_summary">RSRP・RSRQ・SINR を良好・可・不良に分ける境目です。</string>
+    <string name="nav_style_choice_summary">下に並ぶタブバーか、画面の角の丸いボタンかを選びます。</string>
+    <string name="hud_size_summary">フローティング HUD に出す情報の量です。</string>
+    <string name="hud_opacity_summary">フローティング HUD の背景をどれだけ透かすかです。</string>
+    <string name="poll_interval_summary">電波を読み取り、サンプルを記録する間隔です。</string>
+    <string name="gnb_bits_summary">5G のセル ID を基地局とセクターに分ける位置です。</string>
+    <string name="rat_lock_summary">モデムが使えるネットワークの種類を絞ります。</string>
+    <string name="airplane_summary">アプリから機内モードを切り替えます。</string>
+    <string name="reconnect_summary">モデムに登録とセル選択をやり直させます。</string>
 </resources>

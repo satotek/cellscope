@@ -59,7 +59,6 @@
     <string name="overlay_running">HUD</string>
     <string name="hud_cycle">Switch display</string>
     <string name="overlay_close">Close</string>
-    <string name="group_screen">Screen</string>
     <string name="keep_screen_on">Keep screen on</string>
     <string name="keep_screen_on_summary">Prevents the screen from sleeping while the app is open.</string>
     <string name="hud_size">Overlay size</string>
@@ -98,7 +97,7 @@
     <string name="privapp_reboot">Reboot</string>
     <string name="privapp_remove">Remove</string>
     <string name="check_su">Check su</string>
-    <string name="check_su_summary">Ask the root manager again, for example after granting access</string>
+    <string name="check_su_summary">Ask the root manager again, for example after granting access.</string>
     <string name="check_su_running">Checking…</string>
     <string name="check_su_ok">su is available · checked at %1$s</string>
     <string name="check_su_missing">su not found or not granted · checked at %1$s</string>
@@ -615,7 +614,7 @@
     <string name="notif_action_open">Open</string>
 
     <!-- settings: background monitoring & status bar -->
-    <string name="group_monitoring">Background monitoring</string>
+    <string name="group_monitoring">Ongoing notification</string>
     <string name="bg_monitoring">Background monitoring</string>
     <string name="bg_monitoring_summary">Keeps cell and GPS sampling alive when the app is in the background.</string>
     <string name="bg_monitoring_p1">Runs a location foreground service so Android does not throttle cell scans or GPS updates after you leave the app. Session recording starts the same service automatically.</string>
@@ -739,7 +738,6 @@
     <string name="settings_group_record_summary">Recording, GPS, screen-off behaviour, snapshots, storage</string>
     <string name="settings_group_advanced">Privileges and advanced</string>
     <string name="settings_group_advanced_summary">Privilege level, RAT lock, connectivity, cell ID format</string>
-    <string name="settings_cell_id">Cell ID</string>
     <string name="settings_alias_theme">dark light accent colour</string>
     <string name="settings_alias_thresholds">threshold colour good fair poor custom</string>
     <string name="settings_alias_notification">notification</string>
@@ -770,10 +768,20 @@
     <string name="notif_preview_status_bar">Status bar</string>
     <string name="notif_preview_hint">A preview from the current reading. The shade itself looks a little different on each phone.</string>
     <string name="notif_fields">Notification contents</string>
-    <string name="notif_fields_summary">What the line under the title and the lock-screen figures show</string>
+    <string name="notif_fields_summary">What the line under the title and the lock-screen figures show.</string>
     <string name="notif_fields_body">Text line</string>
     <string name="notif_fields_metrics">Lock screen figures</string>
     <string name="notif_fields_hint">Figures appear in the order you pick them. Lock-screen figures: up to %1$d (Android 17 and later).</string>
     <string name="notif_field_cell_id">Cell ID</string>
     <string name="notif_field_other_sim">Other SIM</string>
+    <string name="language_summary">The language of the app, apart from the phone’s.</string>
+    <string name="signal_colours_summary">Where good, fair and poor start for RSRP, RSRQ and SINR.</string>
+    <string name="nav_style_choice_summary">A tab bar along the bottom, or a round button in a corner.</string>
+    <string name="hud_size_summary">How much the floating HUD shows.</string>
+    <string name="hud_opacity_summary">How much the floating HUD lets through what is behind it.</string>
+    <string name="poll_interval_summary">How often the signal is read and a sample recorded.</string>
+    <string name="gnb_bits_summary">How a 5G cell ID splits into base station and sector.</string>
+    <string name="rat_lock_summary">Which network types the modem may use.</string>
+    <string name="airplane_summary">Switches airplane mode without leaving the app.</string>
+    <string name="reconnect_summary">Makes the modem register and pick a cell again.</string>
 </resources>
