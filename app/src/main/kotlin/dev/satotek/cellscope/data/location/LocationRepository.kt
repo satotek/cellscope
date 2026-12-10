@@ -16,11 +16,17 @@ data class LocationReading(
     val speedMps: Float? = null,
     val bearing: Float? = null,
     val hasBearing: Boolean = false,
+    /** When the fix was taken, on the elapsed-realtime clock; batched fixes arrive well after it. */
+    val atElapsedMs: Long? = null,
 )
 
 /** The GPS feed the sampling engine starts and stops; lets tests supply fixes directly. */
 interface LocationSource {
-    fun start(onLocation: (LocationReading) -> Unit)
+    /**
+     * Starts or restarts the feed. A [maxDelayMs] above zero lets the platform hold fixes and hand
+     * them over together, so the app is woken once per batch instead of once per fix.
+     */
+    fun start(maxDelayMs: Long = 0L, onLocation: (LocationReading) -> Unit)
     fun stop()
 }
 
@@ -29,7 +35,7 @@ class LocationRepository(context: Context) : LocationSource {
     private val manager = app.getSystemService(LocationManager::class.java)
     private var listener: LocationListener? = null
 
-    override fun start(onLocation: (LocationReading) -> Unit) {
+    override fun start(maxDelayMs: Long, onLocation: (LocationReading) -> Unit) {
         stop()
         if (app.checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) != PackageManager.PERMISSION_GRANTED) return
         fun deliver(location: Location) = onLocation(
@@ -40,6 +46,7 @@ class LocationRepository(context: Context) : LocationSource {
                 if (location.hasSpeed()) location.speed else null,
                 if (location.hasBearing()) location.bearing else null,
                 location.hasBearing(),
+                location.elapsedRealtimeNanos / 1_000_000L,
             ),
         )
         val next = LocationListener { deliver(it) }
@@ -49,7 +56,10 @@ class LocationRepository(context: Context) : LocationSource {
         // it fall back to GPS. Every reading carries its accuracy, so vague ones can be told apart.
         val provider = if (manager.hasProvider(LocationManager.FUSED_PROVIDER)) LocationManager.FUSED_PROVIDER else LocationManager.GPS_PROVIDER
         try {
-            val request = LocationRequest.Builder(UPDATE_MS).setQuality(LocationRequest.QUALITY_HIGH_ACCURACY).build()
+            val request = LocationRequest.Builder(UPDATE_MS)
+                .setQuality(LocationRequest.QUALITY_HIGH_ACCURACY)
+                .setMaxUpdateDelayMillis(maxDelayMs)
+                .build()
             manager.requestLocationUpdates(provider, request, app.mainExecutor, next)
             // A last fix can be hours old; only a recent one stands in until the first update.
             manager.getLastKnownLocation(provider)

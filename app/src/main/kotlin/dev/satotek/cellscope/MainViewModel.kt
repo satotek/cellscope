@@ -408,6 +408,9 @@ class MainViewModel(private val dependencies: AppDependencies) : ViewModel() {
 
     fun setMapVisible(visible: Boolean) = engine.setMapVisible(visible)
 
+    /** Screen state from the monitoring service; GPS fixes are batched while it is off. */
+    fun setScreenOn(on: Boolean) = engine.setScreenOn(on)
+
     suspend fun latestFix(): LastFix? = dependencies.storage.latestFix()
 
     val signalHintSeen: StateFlow<Boolean> = settings.signalHintSeen.flow

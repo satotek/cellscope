@@ -99,9 +99,12 @@ class FakeLocationSource : LocationSource {
     private var callback: ((LocationReading) -> Unit)? = null
     var stopCount = 0
         private set
+    var maxDelayMs = 0L
+        private set
 
-    override fun start(onLocation: (LocationReading) -> Unit) {
+    override fun start(maxDelayMs: Long, onLocation: (LocationReading) -> Unit) {
         callback = onLocation
+        this.maxDelayMs = maxDelayMs
     }
     override fun stop() {
         callback = null

@@ -10,6 +10,8 @@ import dev.satotek.cellscope.data.storage.SampleRecord
 import dev.satotek.cellscope.data.telephony.SimInfo
 import dev.satotek.cellscope.data.telephony.SimSummary
 import dev.satotek.cellscope.engine.HistoryStore
+import dev.satotek.cellscope.engine.LOCATION_BATCH_MS
+import dev.satotek.cellscope.engine.MAX_PENDING_MS
 import dev.satotek.cellscope.engine.SamplingEngine
 import dev.satotek.cellscope.fakes.FakeLocationSource
 import dev.satotek.cellscope.fakes.FakeMotionTrigger
@@ -149,6 +151,66 @@ class SamplingEngineTest {
     )
 
     private fun fix(lat: Double = 35.0, lon: Double = 139.0) = LocationReading(lat to lon, accuracyM = 5f)
+
+    private fun fixAt(elapsedMs: Long, lat: Double) = LocationReading(lat to 139.0, accuracyM = 5f, atElapsedMs = elapsedMs)
+
+    @Test
+    fun screenOffBatchesFixesAndGivesEachSampleTheFixOfItsMoment() = runTest {
+        val h = Harness(this, listOf(sim(1, dds = true)), gpsEnabled = true)
+        try {
+            h.repo(1).cells.value = listOf(servingCell(pci = 42))
+            h.start()
+            assertEquals(0L, h.locationSource.maxDelayMs)
+
+            h.engine.setScreenOn(false)
+            assertEquals(LOCATION_BATCH_MS, h.locationSource.maxDelayMs)
+            repeat(3) { h.tick() }
+            assertTrue("samples wait for their fixes", h.engine.history.value.samples.isEmpty())
+
+            listOf(1_000L to 35.1, 2_000L to 35.2, 3_000L to 35.3).forEach { (at, lat) -> h.locationSource.emit(fixAt(at, lat)) }
+            assertEquals(listOf(35.1, 35.2, 35.3), h.engine.history.value.samples.map { it.lat })
+            assertEquals(listOf(1_001_000L, 1_002_000L, 1_003_000L), h.engine.history.value.samples.map { it.t })
+
+            h.engine.setScreenOn(true)
+            assertEquals(0L, h.locationSource.maxDelayMs)
+        } finally {
+            h.close()
+        }
+    }
+
+    @Test
+    fun turningTheScreenOnStoresWaitingSamplesAtOnce() = runTest {
+        val h = Harness(this, listOf(sim(1, dds = true)), gpsEnabled = true)
+        try {
+            h.repo(1).cells.value = listOf(servingCell(pci = 42))
+            h.start()
+            h.engine.setScreenOn(false)
+            h.locationSource.emit(fixAt(0L, 35.0))
+            repeat(2) { h.tick() }
+            assertTrue(h.engine.history.value.samples.isEmpty())
+
+            h.engine.setScreenOn(true)
+            assertEquals("the latest fix stands in for the batch still on its way", listOf(35.0, 35.0), h.engine.history.value.samples.map { it.lat })
+            h.tick()
+            assertEquals(3, h.engine.history.value.samples.size)
+        } finally {
+            h.close()
+        }
+    }
+
+    @Test
+    fun aBatchThatNeverComesDoesNotHoldSamplesForever() = runTest {
+        val h = Harness(this, listOf(sim(1, dds = true)), gpsEnabled = true)
+        try {
+            h.repo(1).cells.value = listOf(servingCell(pci = 42))
+            h.start()
+            h.engine.setScreenOn(false)
+            repeat((MAX_PENDING_MS / INTERVAL_MS).toInt() + 2) { h.tick() }
+            assertTrue(h.engine.history.value.samples.isNotEmpty())
+        } finally {
+            h.close()
+        }
+    }
 
     private fun Harness.stayPut() = repeat((STILL_WINDOW_MS / INTERVAL_MS).toInt()) { tick() }
 

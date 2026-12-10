@@ -3,9 +3,11 @@ package dev.satotek.cellscope.engine
 import android.net.TrafficStats
 import android.os.SystemClock
 import dev.satotek.cellscope.data.Pinger
+import dev.satotek.cellscope.data.location.LocationReading
 import dev.satotek.cellscope.data.location.LocationSource
 import dev.satotek.cellscope.data.location.MotionTrigger
 import dev.satotek.cellscope.data.location.StillnessGate
+import dev.satotek.cellscope.data.model.CellEntry
 import dev.satotek.cellscope.data.model.HistoryWindow
 import dev.satotek.cellscope.data.model.NbSample
 import dev.satotek.cellscope.data.model.NetworkState
@@ -32,6 +34,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.channels.BufferOverflow
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -43,6 +46,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import java.io.File
+import kotlin.math.abs
 
 /** The SIM list is event-driven; this is only the fallback re-read interval for a DDS switch. */
 private const val SIM_REFRESH_MS = 10_000L
@@ -58,6 +62,36 @@ private const val STANDBY_SCAN_MS = 5_000L
  * physical-channel evidence counts as current for 30 s, so a third of that keeps it fresh.
  */
 private const val ROOT_BACKGROUND_MS = 10_000L
+
+/**
+ * How long the platform may hold GPS fixes while the screen is off. The app then wakes once per
+ * batch instead of every 2 s; samples wait for the fixes of their moment before they are stored.
+ */
+internal const val LOCATION_BATCH_MS = 30_000L
+
+/** A sample waits at most this long for a fix after it; a late batch must not stall the history. */
+internal const val MAX_PENDING_MS = 2 * LOCATION_BATCH_MS
+
+/** Everything one tick measured, kept apart from the location until a fix near its time is known. */
+private class Tick(
+    val s: Snapshot,
+    val wallMs: Long,
+    val elapsedMs: Long,
+    val subId: Int,
+    val nr: CellEntry?,
+    val rxBps: Long?,
+    val txBps: Long?,
+    val ccLte: Int,
+    val ccNr: Int,
+    val rttMs: Double?,
+)
+
+private class Fix(val elapsedMs: Long, val reading: LocationReading)
+
+private class VisitInput(val s: Snapshot, val elapsedNanos: Long, val wallMs: Long)
+
+/** Room for one batch of samples plus slack; visit upserts are quick, so it rarely fills. */
+private const val VISIT_QUEUE = 128
 
 /**
  * Process-wide measurement engine owning telephony subscriptions, polling, traffic deltas, ping,
@@ -108,6 +142,22 @@ class SamplingEngine(
     fun setMapVisible(visible: Boolean) {
         mapVisible = visible
     }
+
+    // With the screen off nobody watches the position move, so fixes may come in batches.
+    private var screenOn = true
+
+    fun setScreenOn(on: Boolean) {
+        if (screenOn == on) return
+        screenOn = on
+        if (gpsRunning) requestLocation()
+        // Whoever turned the screen on may open the history next; it should not lag behind.
+        if (on) resolvePending(force = true)
+    }
+
+    private val batching: Boolean get() = !screenOn && !mapVisible
+
+    private val pending = ArrayDeque<Tick>()
+    private val fixes = ArrayDeque<Fix>()
     private val repoJobs = ArrayList<Job>()
 
     private val _state = MutableStateFlow(Snapshot())
@@ -116,7 +166,8 @@ class SamplingEngine(
     private val _history = MutableStateFlow(historyStore.window(_selectedSub.value))
     val history: StateFlow<HistoryWindow> = _history
 
-    private val visitSamples = Channel<Snapshot>(Channel.CONFLATED)
+    // A batch resolves many samples at once; each still counts toward the visit ledger.
+    private val visitSamples = Channel<VisitInput>(VISIT_QUEUE, BufferOverflow.DROP_OLDEST)
 
     private var pollJob: Job? = null
     private var rootJob: Job? = null
@@ -147,7 +198,7 @@ class SamplingEngine(
         if (visits != null) {
             scope.launch {
                 visits.reload()
-                for (sample in visitSamples) visits.observe(sample)
+                for (v in visitSamples) visits.observe(v.s, v.elapsedNanos, v.wallMs)
             }
         }
     }
@@ -409,6 +460,29 @@ class SamplingEngine(
             val all = listOfNotNull(c) + s.secondaries
             all.count { it.rat != Rat.NR } to all.count { it.rat == Rat.NR }
         }
+        val tick = Tick(s, now, elapsedRealtime(), repo.subId, nr, rxBps, txBps, ccLte, ccNr, if (pingEnabled()) lastRtt else null)
+        if (batching || pending.isNotEmpty()) {
+            pending.addLast(tick)
+            resolvePending(force = false)
+        } else {
+            commit(tick, null)
+        }
+        _state.update { it.copy(lastUpdate = now, updateCount = it.updateCount + 1).nrChecked() }
+    }
+
+    /**
+     * Stores [tick] with [fix] as its position, or with the snapshot's own position when no fix
+     * was matched. Keeping this separate from [onTick] lets a sample wait for a batched fix.
+     */
+    private fun commit(tick: Tick, fix: LocationReading?) {
+        val s = if (fix == null) tick.s else tick.s.copy(location = fix.coordinates, locationAccuracyM = fix.accuracyM)
+        val c = s.serving
+        val now = tick.wallMs
+        val nr = tick.nr
+        val rxBps = tick.rxBps
+        val txBps = tick.txBps
+        val ccLte = tick.ccLte
+        val ccNr = tick.ccNr
         val cc = (ccLte + ccNr).coerceAtLeast(1)
         val sample = SignalSample(
             t = now, rat = c?.rat ?: Rat.UNKNOWN, band = c?.bandLabel ?: "—", pci = c?.pci,
@@ -416,10 +490,10 @@ class SamplingEngine(
             nrRsrp = nr?.rsrp, nrRsrq = nr?.rsrq, nrSinr = nr?.sinr, nrPci = nr?.pci,
             rxBps = rxBps, txBps = txBps, ccCount = cc, ccLte = ccLte, ccNr = ccNr,
             neighbours = (s.secondaries + s.neighbours).map { NbSample(it.rat, it.bandLabel, it.pci, it.arfcn, it.rsrp, it.rsrq, it.sinr) },
-            rttMs = if (pingEnabled()) lastRtt else null,
+            rttMs = tick.rttMs,
             lat = s.location?.first, lon = s.location?.second, accM = s.locationAccuracyM,
         )
-        val sub = repo.subId
+        val sub = tick.subId
         val record = SampleRecord.fromSnapshot(s, sample, subId = sub, slot = s.sim?.slotIndex, simLabel = s.sim?.label)
         historyStore.addRecord(sub, record, sample)
         // Standby SIMs get a signal-only sample so switching to one shows its recent past.
@@ -445,12 +519,35 @@ class SamplingEngine(
             )
             historyStore.addRecord(sim.subId, passiveRecord, passiveSample)
         }
-        _history.value = historyStore.window(sub)
-        _state.update { it.copy(lastUpdate = now, updateCount = it.updateCount + 1).nrChecked() }
-        if (visits != null) visitSamples.trySend(_state.value)
+        _history.value = historyStore.window(repo.subId)
+        if (visits != null) visitSamples.trySend(VisitInput(s, tick.elapsedMs * 1_000_000L, now))
     }
 
-    fun flushStorage() = storage.flush()
+    /**
+     * Stores waiting samples in order, each with the fix nearest its time. A sample is held until a
+     * fix taken after it is known, so the choice is not made on one side only; when GPS is off or
+     * the wait runs past [MAX_PENDING_MS], or when [force]d, the closest fix so far is used.
+     */
+    private fun resolvePending(force: Boolean) {
+        val now = elapsedRealtime()
+        while (pending.isNotEmpty()) {
+            val t = pending.first()
+            val after = fixes.firstOrNull { it.elapsedMs >= t.elapsedMs }
+            if (after == null && !force && gpsRunning && now - t.elapsedMs < MAX_PENDING_MS) break
+            val before = fixes.lastOrNull { it.elapsedMs <= t.elapsedMs }
+            val nearest = listOfNotNull(before, after).minByOrNull { abs(it.elapsedMs - t.elapsedMs) }
+            commit(pending.removeFirst(), nearest?.reading)
+        }
+        // Only the last fix before the oldest waiting sample can still be chosen; older ones go.
+        val oldest = pending.firstOrNull()?.elapsedMs ?: Long.MAX_VALUE
+        while (fixes.size > 1 && fixes[1].elapsedMs <= oldest) fixes.removeFirst()
+        if (pending.isEmpty() && !batching) fixes.clear()
+    }
+
+    fun flushStorage() {
+        resolvePending(force = true)
+        storage.flush()
+    }
 
     fun clearHistory() {
         historyStore.clear()
@@ -546,8 +643,17 @@ class SamplingEngine(
         if (fresh) stillness.clear(now) else stillness.restart(now)
         gpsPaused = false
         gpsRunning = true
-        locationSource.start { location ->
-            stillness.onFix(location, elapsedRealtime())
+        requestLocation()
+    }
+
+    private fun requestLocation() {
+        locationSource.start(if (batching) LOCATION_BATCH_MS else 0L) { location ->
+            val at = location.atElapsedMs ?: elapsedRealtime()
+            stillness.onFix(location, at)
+            if (batching || pending.isNotEmpty()) {
+                fixes.addLast(Fix(at, location))
+                resolvePending(force = false)
+            }
             _state.update {
                 it.copy(
                     location = location.coordinates,
@@ -594,6 +700,7 @@ class SamplingEngine(
 
     /** Stops all sampling loops, listeners, and flushes pending storage writes. */
     fun shutdown() {
+        resolvePending(force = true)
         pollJob?.cancel()
         rootJob?.cancel()
         pingJob?.cancel()

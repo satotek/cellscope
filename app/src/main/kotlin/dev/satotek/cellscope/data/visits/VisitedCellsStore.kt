@@ -14,7 +14,12 @@ import kotlinx.coroutines.withContext
 /** The live-visit feed the engine writes into; fakes keep the engine tests off SQLite. */
 interface VisitedCellsSink {
     suspend fun reload()
-    suspend fun observe(s: Snapshot)
+
+    /**
+     * Records [s] as seen at [elapsedNanos] and [wallMs]. A sample held back for its location
+     * passes the time it was taken, so its cell does not look stale for having waited.
+     */
+    suspend fun observe(s: Snapshot, elapsedNanos: Long? = null, wallMs: Long? = null)
 }
 
 /**
@@ -55,12 +60,12 @@ class VisitedCellsStore(
     }
 
     /** Only the selected SIM's fresh, registered cell is recorded; neighbours are not visits. */
-    override suspend fun observe(s: Snapshot): Unit = withContext(ioDispatcher) {
+    override suspend fun observe(s: Snapshot, elapsedNanos: Long?, wallMs: Long?): Unit = withContext(ioDispatcher) {
         mutex.withLock {
             runCatching {
                 loadLocked()
                 val c = s.serving
-                val age = c?.let { elapsedRealtimeNanos() - it.timestampNanos }
+                val age = c?.let { (elapsedNanos ?: elapsedRealtimeNanos()) - it.timestampNanos }
                 if (c?.cellId == null || s.sim == null || s.network.serviceState != "IN_SERVICE" ||
                     age == null || age !in 0L until 30_000_000_000L || c.timestampNanos <= 0 || c.mcc == null || c.mnc == null
                 ) {
@@ -71,7 +76,7 @@ class VisitedCellsStore(
                 val key = "$plmn:${c.rat.name}:${c.cellId}"
                 val token = key to c.timestampNanos
                 if (lastSample == token && lastKey == key) return@runCatching
-                val now = clock()
+                val now = wallMs ?: clock()
                 val old = _entries.value.firstOrNull { it.key == key }
                 val next = VisitedCell(
                     key = key,

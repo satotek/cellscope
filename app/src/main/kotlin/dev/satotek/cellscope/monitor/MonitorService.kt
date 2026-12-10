@@ -74,10 +74,13 @@ class MonitorService : Service() {
     private var lastPostedKey: PostedKey? = null
     private var lastPostAt = 0L
 
-    // Posts held back while the screen was off go out as soon as it is on again.
-    private val screenOn = object : BroadcastReceiver() {
+    // Posts held back while the screen was off go out as soon as it is on again, and the engine
+    // batches GPS fixes only while it is off.
+    private val screenState = object : BroadcastReceiver() {
         override fun onReceive(context: Context, intent: Intent) {
-            applyInputs(currentInputs(), forceStartForeground = false)
+            val on = intent.action == Intent.ACTION_SCREEN_ON
+            vm.setScreenOn(on)
+            if (on) applyInputs(currentInputs(), forceStartForeground = false)
         }
     }
 
@@ -119,7 +122,9 @@ class MonitorService : Service() {
             return
         }
         vm.ensureSampling()
-        registerReceiver(screenOn, IntentFilter(Intent.ACTION_SCREEN_ON), RECEIVER_NOT_EXPORTED)
+        val screenFilter = IntentFilter(Intent.ACTION_SCREEN_ON).apply { addAction(Intent.ACTION_SCREEN_OFF) }
+        registerReceiver(screenState, screenFilter, RECEIVER_NOT_EXPORTED)
+        vm.setScreenOn(power.isInteractive)
 
         val keeper = IdleKeeper(this) { vm.refreshTelephony() }
         idleKeeper = keeper
@@ -194,7 +199,9 @@ class MonitorService : Service() {
     }
 
     override fun onDestroy() {
-        runCatching { unregisterReceiver(screenOn) }
+        runCatching { unregisterReceiver(screenState) }
+        // Without the service nothing reports the screen, so fixes must not stay batched.
+        vm.setScreenOn(true)
         idleKeeper?.stop()
         idleKeeper = null
         vm.flushStorage()
