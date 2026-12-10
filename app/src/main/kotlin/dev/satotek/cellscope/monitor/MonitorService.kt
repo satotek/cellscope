@@ -6,13 +6,16 @@ import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
 import android.app.Service
+import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
+import android.content.IntentFilter
 import android.content.pm.PackageManager
 import android.content.pm.ServiceInfo
 import android.content.res.Configuration
 import android.os.Build
 import android.os.IBinder
+import android.os.PowerManager
 import android.os.SystemClock
 import android.provider.Settings
 import android.util.Log
@@ -56,6 +59,7 @@ class MonitorService : Service() {
     private lateinit var nmCompat: NotificationManagerCompat
     private lateinit var iconRenderer: StatusBarIconRenderer
     private lateinit var labels: MonitorLabels
+    private lateinit var power: PowerManager
 
     private var hudOverlay: HudOverlay? = null
     private var idleKeeper: IdleKeeper? = null
@@ -68,6 +72,14 @@ class MonitorService : Service() {
     private var lastDemotionCheckAt = 0L
     private var dismissedInSession = false
     private var lastPostedKey: PostedKey? = null
+    private var lastPostAt = 0L
+
+    // Posts held back while the screen was off go out as soon as it is on again.
+    private val screenOn = object : BroadcastReceiver() {
+        override fun onReceive(context: Context, intent: Intent) {
+            applyInputs(currentInputs(), forceStartForeground = false)
+        }
+    }
 
     private data class ServiceInputs(
         val snapshot: Snapshot,
@@ -96,6 +108,7 @@ class MonitorService : Service() {
         nmCompat = NotificationManagerCompat.from(this)
         iconRenderer = StatusBarIconRenderer(this)
         labels = monitorLabels(resources)
+        power = getSystemService(PowerManager::class.java)
         ensureChannel()
         running = true
 
@@ -106,6 +119,7 @@ class MonitorService : Service() {
             return
         }
         vm.ensureSampling()
+        registerReceiver(screenOn, IntentFilter(Intent.ACTION_SCREEN_ON), RECEIVER_NOT_EXPORTED)
 
         val keeper = IdleKeeper(this) { vm.refreshTelephony() }
         idleKeeper = keeper
@@ -180,6 +194,7 @@ class MonitorService : Service() {
     }
 
     override fun onDestroy() {
+        runCatching { unregisterReceiver(screenOn) }
         idleKeeper?.stop()
         idleKeeper = null
         vm.flushStorage()
@@ -297,11 +312,13 @@ class MonitorService : Service() {
             }
             nm.cancel(RESUME_NOTIF_ID)
             lastPostedKey = key
-        } else if (!dismissedInSession && key != lastPostedKey) {
+            lastPostAt = SystemClock.elapsedRealtime()
+        } else if (!dismissedInSession && key != lastPostedKey && !heldWhileScreenOff()) {
             if (hasNotificationPermission()) {
                 val notif = buildNotification(content, requestPromoted, useDynamicIcon)
                 nm.notify(NOTIF_ID, notif)
                 lastPostedKey = key
+                lastPostAt = SystemClock.elapsedRealtime()
             } else {
                 // Keep null so granting POST_NOTIFICATIONS later posts immediately.
                 lastPostedKey = null
@@ -311,6 +328,14 @@ class MonitorService : Service() {
         syncOverlay(overlayActive)
         return true
     }
+
+    /**
+     * The figures change every sample, and each post wakes system UI and redraws the status-bar
+     * icon for a screen nobody is looking at. The always-on display still shows the notification,
+     * so it is refreshed now and then rather than left frozen until the screen comes on.
+     */
+    private fun heldWhileScreenOff(): Boolean =
+        !power.isInteractive && SystemClock.elapsedRealtime() - lastPostAt < SCREEN_OFF_POST_MS
 
     private fun detectSystemOrUserDemotion() {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.BAKLAVA || demotedInSession || dismissedInSession) return
@@ -548,6 +573,7 @@ class MonitorService : Service() {
         private const val ACTION_CLOSE_HUD = "dev.satotek.cellscope.monitor.CLOSE_HUD"
         private const val DEMOTION_STRIKES = 3
         private const val DEMOTION_CHECK_MS = 10_000L
+        private const val SCREEN_OFF_POST_MS = 60_000L
         private const val ACTION_NOTIFICATION_DISMISSED = "dev.satotek.cellscope.monitor.NOTIF_DISMISSED"
 
         private const val REQ_OPEN = 1
