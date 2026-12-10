@@ -128,7 +128,10 @@ internal fun rememberPendingDeletes(
     return pd
 }
 
-/** End-to-start swipe reveals a red bin; the row itself is opaque so it covers the background while at rest. */
+/**
+ * End-to-start swipe reveals a red bin. The bin is drawn only once a swipe has started: the rows have
+ * rounded corners, and a full-size red layer behind them at rest shows through at every corner.
+ */
 @Composable
 internal fun SwipeToDelete(onDelete: () -> Unit, content: @Composable () -> Unit) {
     val state = rememberSwipeToDismissBoxState(positionalThreshold = { it * 0.45f })
@@ -137,6 +140,7 @@ internal fun SwipeToDelete(onDelete: () -> Unit, content: @Composable () -> Unit
         enableDismissFromStartToEnd = false,
         onDismiss = { if (it == SwipeToDismissBoxValue.EndToStart) onDelete() },
         backgroundContent = {
+            if (state.dismissDirection != SwipeToDismissBoxValue.EndToStart) return@SwipeToDismissBox
             Box(
                 Modifier.fillMaxSize().background(Palette.poor).padding(end = 24.dp),
                 contentAlignment = Alignment.CenterEnd,
