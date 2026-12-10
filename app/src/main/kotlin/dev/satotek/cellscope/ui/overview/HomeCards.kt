@@ -86,6 +86,7 @@ import dev.satotek.cellscope.ui.components.Panel
 import dev.satotek.cellscope.ui.components.RatChip
 import dev.satotek.cellscope.ui.components.RollingNumber
 import dev.satotek.cellscope.ui.components.Tag
+import dev.satotek.cellscope.ui.components.cellAgeSeconds
 import dev.satotek.cellscope.ui.components.fmt
 import dev.satotek.cellscope.ui.components.fmtBw
 import dev.satotek.cellscope.ui.components.fmtMhz
@@ -145,43 +146,41 @@ private fun ReadingBlock(c: CellEntry, s: Snapshot, history: HistoryWindow, patt
     val ground = quality?.let { lerp(Palette.surface, Palette.quality(it), 0.07f) } ?: Palette.surface
     Box(Modifier.fillMaxWidth().clip(groupShape(top = true, bottom = closed)).background(ground)) {
         Column(Modifier.padding(18.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Box(Modifier.size(8.dp).clip(CircleShape).background(Palette.rat(rat)))
-                Spacer(Modifier.width(8.dp))
-                Text(stringResource(R.string.dashboard_serving), style = MaterialTheme.typography.labelSmall, color = Palette.textDim, modifier = Modifier.weight(1f))
-                CellFreshness(c, standby = s.sim?.isDds == false, compact = true, noService = s.network.noService)
+            // The RAT chip names what this block is, so it takes the header's place instead of a
+            // "Serving cell" caption on a line of its own.
+            Row(Modifier.semantics(mergeDescendants = true) {}, verticalAlignment = Alignment.CenterVertically) {
+                RatChip(rat)
+                val override = s.network.overrideNetworkType
+                if (override != "NONE") {
+                    Spacer(Modifier.width(8.dp))
+                    Tag(override.replace("_", " "), Palette.accent)
+                }
             }
-            Spacer(Modifier.height(10.dp))
+            Spacer(Modifier.height(6.dp))
+            // Unit and quality sit beside the number rather than under it, filling the gap that
+            // used to run between the reading and the badge.
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Column(Modifier.weight(1f)) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        RatChip(rat)
-                        val override = s.network.overrideNetworkType
-                        if (override != "NONE") {
-                            Spacer(Modifier.width(8.dp))
-                            Tag(override.replace("_", " "), Palette.accent)
-                        }
-                    }
-                    RollingNumber(
-                        value = c.rsrp,
-                        text = fmt(c.rsrp),
-                        style = TextStyle(fontFamily = Readout, fontWeight = FontWeight.SemiBold, fontSize = 72.sp, lineHeight = 72.sp),
-                        color = Palette.rsrp(c.rsrp),
-                    )
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text("RSRP dBm", style = MaterialTheme.typography.bodySmall, color = Palette.textDim)
-                        quality?.let {
-                            Spacer(Modifier.width(8.dp))
-                            QualityPill(it)
-                        }
-                    }
+                RollingNumber(
+                    value = c.rsrp,
+                    text = fmt(c.rsrp),
+                    style = TextStyle(fontFamily = Readout, fontWeight = FontWeight.SemiBold, fontSize = 72.sp, lineHeight = 72.sp),
+                    color = Palette.rsrp(c.rsrp),
+                )
+                Spacer(Modifier.width(10.dp))
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Text("RSRP dBm", style = MaterialTheme.typography.bodySmall, color = Palette.textDim, maxLines = 1)
+                    quality?.let { QualityPill(it) }
+                    // Only an old or undated sample earns a caption, next to the figure it qualifies;
+                    // the top-right corner belongs to the badge's arcs.
+                    val age = cellAgeSeconds(c)
+                    if (age == null || age >= 30) CellFreshness(c, standby = s.sim?.isDds == false, compact = true, noService = s.network.noService)
                 }
                 BandBadge(c, arcs = if (pattern) MonitorFormatter.signalLevel(c.rsrp, LocalSignalThresholds.current) else null)
             }
             // The trend under the reading instead of a gauge: the quality bands behind the line
             // already show where the value sits, and the line adds where it has been.
             if (trend) {
-                Spacer(Modifier.height(12.dp))
+                Spacer(Modifier.height(10.dp))
                 RsrpTrend(history.samples, Modifier.fillMaxWidth().height(64.dp))
             }
         }
@@ -327,10 +326,14 @@ private fun RsrpTrend(history: List<SignalSample>, modifier: Modifier) {
             val labels = listOf(thresholds.rsrpGood, thresholds.rsrpFair).map { it to measurer.measure(fmt(it), labelStyle) }
             // The threshold values get a gutter of their own so the newest reading never sits on them.
             val plotWidth = size.width - (labels.maxOf { it.second.size.width } + 8.dp.toPx())
+            var lastLabelY: Float? = null
             for ((t, label) in labels) {
                 val ty = y(t.toFloat())
                 drawLine(guide.copy(alpha = 0.35f), Offset(0f, ty), Offset(plotWidth, ty), strokeWidth = 1.dp.toPx(), pathEffect = dash)
+                // At large font scales the two values can meet; the line still shows, the lower value goes.
+                if (lastLabelY != null && ty - lastLabelY < label.size.height * 0.85f) continue
                 drawText(label, topLeft = Offset(size.width - label.size.width, ty - label.size.height / 2))
+                lastLabelY = ty
             }
             if (lastT == null) return@Canvas
             val t0 = lastT - TREND_WINDOW_MS
