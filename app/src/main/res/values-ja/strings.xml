@@ -719,4 +719,14 @@
     <string name="home_edit_show">追加</string>
     <string name="home_edit_open">ホームを編集</string>
     <string name="home_edit_open_summary">ホームを開いて、カードの並べ替え・非表示・追加をします。ホームでカードを長押ししても同じです。</string>
+    <string name="home_edit_configure">%1$sの表示項目を選ぶ</string>
+    <string name="home_opt_tiles">大きな数値の下に出す項目</string>
+    <string name="home_opt_tiles_hint">モデムが報告した値だけが出るので、選んでいても表示されないことがあります。</string>
+    <string name="home_opt_trend">RSRP の推移</string>
+    <string name="home_opt_identity">セルの識別情報</string>
+    <string name="home_opt_chips">チップ</string>
+    <string name="home_opt_chips_hint">圏外と切断の警告はいつも表示します。</string>
+    <string name="home_opt_neighbour_count">表示する件数</string>
+    <string name="home_opt_distance">距離（TA）</string>
+    <string name="home_opt_data_rat">データの RAT</string>
 </resources>

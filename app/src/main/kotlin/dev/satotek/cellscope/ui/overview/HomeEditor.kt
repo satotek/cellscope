@@ -11,39 +11,50 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.DragIndicator
+import androidx.compose.material.icons.outlined.Tune
 import androidx.compose.material.icons.outlined.VisibilityOff
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.CustomAccessibilityAction
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
@@ -85,6 +96,7 @@ internal fun ReorderableCollectionItemScope.EditableCard(
     card: HomeCard,
     dragging: Boolean,
     onHide: () -> Unit,
+    onConfigure: (() -> Unit)?,
     onMoveUp: (() -> Unit)?,
     onMoveDown: (() -> Unit)?,
     content: (@Composable () -> Unit)?,
@@ -127,6 +139,9 @@ internal fun ReorderableCollectionItemScope.EditableCard(
                         .size(24.dp),
                 )
                 Text(label, style = MaterialTheme.typography.titleSmall, color = Palette.text, modifier = Modifier.weight(1f))
+                onConfigure?.let { open ->
+                    IconButton(onClick = open) { Icon(Icons.Outlined.Tune, stringResource(R.string.home_edit_configure, label), tint = Palette.textDim) }
+                }
                 if (card.canHide) {
                     IconButton(onClick = onHide) { Icon(Icons.Outlined.VisibilityOff, stringResource(R.string.home_edit_hide, label), tint = Palette.textDim) }
                 } else {
@@ -209,4 +224,94 @@ internal fun Modifier.onLongPressAnywhere(onLongPress: () -> Unit): Modifier = p
         }
         if (ended == null) onLongPress()
     }
+}
+
+/**
+ * One card's options in a sheet over the editor. The sheet is short and the card stays visible
+ * above it, so each switch shows its effect on the real card straight away.
+ */
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
+@Composable
+internal fun CardOptionsSheet(card: HomeCard, options: HomeCardOptions, onChange: (HomeCardOptions) -> Unit, onDismiss: () -> Unit) {
+    ModalBottomSheet(onDismissRequest = onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true), scrimColor = Color.Transparent) {
+        Column(Modifier.padding(start = 24.dp, end = 24.dp, bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Text(stringResource(card.labelRes), style = MaterialTheme.typography.titleLarge, color = Palette.text)
+            when (card) {
+                HomeCard.SERVING -> {
+                    OptionLabel(stringResource(R.string.home_opt_tiles))
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        for (t in ServingTile.entries) {
+                            val on = t in options.servingTiles
+                            FilterChip(on, onClick = { onChange(options.copy(servingTiles = if (on) options.servingTiles - t else options.servingTiles + t)) }, label = { Text(servingTileLabel(t)) })
+                        }
+                    }
+                    OptionSwitch(stringResource(R.string.home_opt_trend), options.servingTrend) { onChange(options.copy(servingTrend = it)) }
+                    OptionSwitch(stringResource(R.string.home_opt_identity), options.servingIdentity) { onChange(options.copy(servingIdentity = it)) }
+                    Text(stringResource(R.string.home_opt_tiles_hint), style = MaterialTheme.typography.bodySmall, color = Palette.textDim)
+                }
+
+                HomeCard.NETWORK -> {
+                    OptionLabel(stringResource(R.string.home_opt_chips))
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        for (c in NetworkChip.entries) {
+                            val on = c in options.networkChips
+                            FilterChip(on, onClick = { onChange(options.copy(networkChips = if (on) options.networkChips - c else options.networkChips + c)) }, label = { Text(networkChipLabel(c)) })
+                        }
+                    }
+                    Text(stringResource(R.string.home_opt_chips_hint), style = MaterialTheme.typography.bodySmall, color = Palette.textDim)
+                }
+
+                HomeCard.NEIGHBOURS -> {
+                    OptionLabel(stringResource(R.string.home_opt_neighbour_count))
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        for (n in HomeCardOptions.NEIGHBOUR_COUNTS) {
+                            FilterChip(options.neighbourCount == n, onClick = { onChange(options.copy(neighbourCount = n)) }, label = { Text("$n") })
+                        }
+                    }
+                }
+
+                else -> {}
+            }
+        }
+    }
+}
+
+@Composable
+private fun OptionLabel(text: String) = Text(text, style = MaterialTheme.typography.titleSmall, color = Palette.accent)
+
+@Composable
+private fun OptionSwitch(text: String, checked: Boolean, onChange: (Boolean) -> Unit) {
+    Row(
+        Modifier.fillMaxWidth().toggleable(checked, role = Role.Switch, onValueChange = onChange),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(text, color = Palette.text, modifier = Modifier.weight(1f))
+        Switch(checked, onCheckedChange = null)
+    }
+}
+
+@Composable
+private fun servingTileLabel(t: ServingTile): String = when (t) {
+    ServingTile.RSRQ -> "RSRQ"
+    ServingTile.SINR -> "SINR"
+    ServingTile.RSSI -> "RSSI"
+    ServingTile.FREQUENCY -> stringResource(R.string.dashboard_frequency)
+    ServingTile.BANDWIDTH -> stringResource(R.string.dashboard_bandwidth)
+    ServingTile.DISTANCE -> stringResource(R.string.home_opt_distance)
+    ServingTile.CQI -> "CQI"
+    ServingTile.CSI -> "CSI"
+}
+
+@Composable
+private fun networkChipLabel(c: NetworkChip): String = when (c) {
+    NetworkChip.DATA_RAT -> stringResource(R.string.home_opt_data_rat)
+    NetworkChip.NR -> "NR"
+    NetworkChip.CA -> "CA"
+    NetworkChip.ENDC -> "EN-DC"
+    NetworkChip.VOPS -> "VoPS"
+    NetworkChip.IMS -> "IMS"
+    NetworkChip.VONR -> "VoNR"
+    NetworkChip.BANDWIDTH -> stringResource(R.string.dashboard_bandwidth)
+    NetworkChip.ANCHOR -> stringResource(R.string.dashboard_nr_anchor)
+    NetworkChip.ROAMING -> stringResource(R.string.home_roaming)
 }

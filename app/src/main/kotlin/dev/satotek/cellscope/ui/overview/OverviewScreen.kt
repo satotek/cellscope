@@ -123,6 +123,8 @@ fun OverviewScreen(
     editing: Boolean = false,
     onEditingChange: (Boolean) -> Unit = {},
     onLayoutChange: (List<HomeCardSlot>) -> Unit = {},
+    options: HomeCardOptions = HomeCardOptions.DEFAULT,
+    onOptionsChange: (HomeCardOptions) -> Unit = {},
 ) {
     val serving = s.serving
     val cc = s.root.physicalChannels
@@ -146,21 +148,24 @@ fun OverviewScreen(
         HomeCard.NEIGHBOURS -> serving != null
     }
 
-    val body: @Composable (HomeCard) -> Unit = { card ->
+    val body: @Composable (HomeCard, HomeCardOptions) -> Unit = { card, opts ->
         when (card) {
             HomeCard.SIMS -> SimSummaries(s, onSelectSub)
-            HomeCard.SERVING -> ServingHero(serving, s, history, pattern)
-            HomeCard.NETWORK -> NetworkChips(s)
+            HomeCard.SERVING -> ServingHero(serving, s, history, pattern, opts)
+            HomeCard.NETWORK -> NetworkChips(s, opts.networkChips)
             HomeCard.TICKER -> EventTicker(history)
             HomeCard.SITE -> if (site != null && here != null) SiteCompassCard(site, here, hereFromLastFix)
             HomeCard.CA -> if (cc.isNotEmpty()) CarrierAggregationCard(cc, s.privilege) else SecondaryCard(s.secondaries)
-            HomeCard.NEIGHBOURS -> NeighboursCard(s, onShowAllCells)
+            HomeCard.NEIGHBOURS -> NeighboursCard(s, onShowAllCells, opts.neighbourCount)
         }
     }
 
     val padding = androidx.compose.foundation.layout.PaddingValues(start = 16.dp, top = 16.dp, end = 16.dp, bottom = 16.dp + LocalFabClearance.current)
     if (editing) {
-        HomeEditList(layout, padding, ::available, body, onLayoutChange) { onEditingChange(false) }
+        HomeEditList(layout, options, padding, ::available, body, onSave = { l, o ->
+            onLayoutChange(l)
+            onOptionsChange(o)
+        }) { onEditingChange(false) }
         return
     }
     val haptics = LocalHapticFeedback.current
@@ -173,7 +178,7 @@ fun OverviewScreen(
         for (slot in layout) {
             if (!slot.visible || !available(slot.card)) continue
             // CA and the ticker come and go with load and events; animating keeps the cards below from jumping.
-            item(key = slot.card.id) { Box(Modifier.animateItem().onLongPressAnywhere(startEditing)) { body(slot.card) } }
+            item(key = slot.card.id) { Box(Modifier.animateItem().onLongPressAnywhere(startEditing)) { body(slot.card, options) } }
         }
     }
 }
@@ -185,15 +190,18 @@ fun OverviewScreen(
 @Composable
 private fun HomeEditList(
     layout: List<HomeCardSlot>,
+    options: HomeCardOptions,
     padding: androidx.compose.foundation.layout.PaddingValues,
     available: (HomeCard) -> Boolean,
-    body: @Composable (HomeCard) -> Unit,
-    onSave: (List<HomeCardSlot>) -> Unit,
+    body: @Composable (HomeCard, HomeCardOptions) -> Unit,
+    onSave: (List<HomeCardSlot>, HomeCardOptions) -> Unit,
     onClose: () -> Unit,
 ) {
     var draft by remember { mutableStateOf(layout) }
+    var draftOptions by remember { mutableStateOf(options) }
+    var configuring by remember { mutableStateOf<HomeCard?>(null) }
     val finish = {
-        onSave(draft)
+        onSave(draft, draftOptions)
         onClose()
     }
     BackHandler(onBack = finish)
@@ -205,7 +213,12 @@ private fun HomeEditList(
     }
     val shown = draft.filter { it.visible }
     LazyColumn(Modifier.fillMaxSize(), state = list, contentPadding = padding, verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        item(key = "edit_bar") { HomeEditBar(onReset = { draft = HomeLayout.DEFAULT }, onDone = finish) }
+        item(key = "edit_bar") {
+            HomeEditBar(onReset = {
+                draft = HomeLayout.DEFAULT
+                draftOptions = HomeCardOptions.DEFAULT
+            }, onDone = finish)
+        }
         itemsIndexed(shown, key = { _, slot -> slot.card.id }) { i, slot ->
             ReorderableItem(reorder, key = slot.card.id) { dragging ->
                 fun moveTo(j: Int) {
@@ -215,9 +228,10 @@ private fun HomeEditList(
                     card = slot.card,
                     dragging = dragging,
                     onHide = { draft = HomeLayout.toggle(draft, slot.card) },
+                    onConfigure = if (slot.card.configurable) ({ configuring = slot.card }) else null,
                     onMoveUp = if (i > 0) ({ moveTo(i - 1) }) else null,
                     onMoveDown = if (i < shown.lastIndex) ({ moveTo(i + 1) }) else null,
-                    content = if (available(slot.card)) ({ body(slot.card) }) else null,
+                    content = if (available(slot.card)) ({ body(slot.card, draftOptions) }) else null,
                 )
             }
         }
@@ -227,6 +241,10 @@ private fun HomeEditList(
                 draft = draft.filterNot { it.card == card } + HomeCardSlot(card, true)
             }
         }
+    }
+    configuring?.let { card ->
+        // Changes show at once on the card behind the sheet; like the layout, they save on Done.
+        CardOptionsSheet(card, draftOptions, onChange = { draftOptions = it }) { configuring = null }
     }
 }
 

@@ -107,7 +107,7 @@ private const val TREND_WINDOW_MS = 5 * 60_000L
  * of filling the card with dashes, since which ones exist differs a lot between chipsets.
  */
 @Composable
-internal fun ServingHero(c: CellEntry?, s: Snapshot, history: HistoryWindow = HistoryWindow.EMPTY, pattern: Boolean = true) {
+internal fun ServingHero(c: CellEntry?, s: Snapshot, history: HistoryWindow = HistoryWindow.EMPTY, pattern: Boolean = true, options: HomeCardOptions = HomeCardOptions.DEFAULT) {
     if (c == null) {
         Panel(
             title = stringResource(R.string.dashboard_serving),
@@ -118,23 +118,26 @@ internal fun ServingHero(c: CellEntry?, s: Snapshot, history: HistoryWindow = Hi
         return
     }
     Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-        ReadingBlock(c, s, history, pattern)
-        MetricTiles(reportedDetails(c, s))
-        Column(Modifier.fillMaxWidth().clip(groupShape(top = false, bottom = true)).background(Palette.surface).padding(horizontal = 18.dp)) {
-            IdentitySection(c, c.rat)
+        val tiles = reportedDetails(c, s, options.servingTiles)
+        ReadingBlock(c, s, history, pattern, trend = options.servingTrend, closed = tiles.isEmpty() && !options.servingIdentity)
+        MetricTiles(tiles, last = !options.servingIdentity)
+        if (options.servingIdentity) {
+            Column(Modifier.fillMaxWidth().clip(groupShape(top = false, bottom = true)).background(Palette.surface).padding(horizontal = 18.dp)) {
+                IdentitySection(c, c.rat)
+            }
         }
     }
 }
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-private fun ReadingBlock(c: CellEntry, s: Snapshot, history: HistoryWindow, pattern: Boolean) {
+private fun ReadingBlock(c: CellEntry, s: Snapshot, history: HistoryWindow, pattern: Boolean, trend: Boolean, closed: Boolean) {
     val rat = c.rat
     val quality = c.rsrp?.let { LocalSignalThresholds.current.rsrpQuality(it) }
     // A breath of the quality colour, enough to tell good from poor across a room and not so much
     // that the reading on top of it has to compete with its own background.
     val ground = quality?.let { lerp(Palette.surface, Palette.quality(it), 0.07f) } ?: Palette.surface
-    Box(Modifier.fillMaxWidth().clip(groupShape(top = true, bottom = false)).background(ground)) {
+    Box(Modifier.fillMaxWidth().clip(groupShape(top = true, bottom = closed)).background(ground)) {
         if (pattern) SignalPattern(c.pci, s.neighbours.size, quality, Modifier.matchParentSize())
         Column(Modifier.padding(18.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -172,8 +175,10 @@ private fun ReadingBlock(c: CellEntry, s: Snapshot, history: HistoryWindow, patt
             }
             // The trend under the reading instead of a gauge: the quality bands behind the line
             // already show where the value sits, and the line adds where it has been.
-            Spacer(Modifier.height(12.dp))
-            RsrpTrend(history.samples, Modifier.fillMaxWidth().height(64.dp))
+            if (trend) {
+                Spacer(Modifier.height(12.dp))
+                RsrpTrend(history.samples, Modifier.fillMaxWidth().height(64.dp))
+            }
         }
     }
 }
@@ -250,13 +255,14 @@ private fun QualityPill(q: SignalQuality) {
 }
 
 /**
- * Every reported figure as a tile, three to a row (two at large font scales). Tiles are the middle
+ * Every reported figure the card is set to show as a tile, three to a row (two at large font scales). Tiles are the middle
  * of the serving group, so all their corners stay tight.
  */
 @Composable
-private fun MetricTiles(values: List<MeasurementValue>) {
+private fun MetricTiles(values: List<MeasurementValue>, last: Boolean = false) {
     if (values.isEmpty()) return
-    BoxWithConstraints {
+    // With the identity section switched off the tiles end the card, so they take its round bottom.
+    BoxWithConstraints(if (last) Modifier.clip(groupShape(top = false, bottom = true)) else Modifier) {
         // Three tiles need about 110dp each for "1815.0 MHz"; below that, or at large font scales,
         // two wider tiles read better than three clipped ones.
         val columns = if (maxWidth / LocalDensity.current.fontScale >= 340.dp) 3 else 2
@@ -364,28 +370,29 @@ private fun RsrpTrend(history: List<SignalSample>, modifier: Modifier) {
 }
 
 @Composable
-private fun reportedDetails(c: CellEntry, s: Snapshot): List<MeasurementValue> {
+private fun reportedDetails(c: CellEntry, s: Snapshot, shown: Set<ServingTile>): List<MeasurementValue> {
     val rat = c.rat
     val bw = c.bandwidthKhz ?: s.network.cellBandwidthsKhz.firstOrNull()
+    fun <T> T?.ifShown(tile: ServingTile): T? = this?.takeIf { tile in shown }
     return listOfNotNull(
-        c.rsrq?.let { MeasurementValue("RSRQ", fmt(it), "dB", Palette.rsrq(it)) },
-        c.sinr?.let { MeasurementValue(if (rat == Rat.LTE) "RSSNR" else "SINR", fmt(it), "dB", Palette.sinr(it)) },
-        c.rssi?.let { MeasurementValue("RSSI", fmt(it), "dBm") },
-        c.dlMhz?.let { MeasurementValue(stringResource(R.string.dashboard_frequency), fmtMhz(it), "MHz") },
-        bw?.let { MeasurementValue(stringResource(R.string.dashboard_bandwidth), fmtBw(it).removeSuffix(" MHz"), "MHz") },
-        c.taDistanceMeters?.let {
+        c.rsrq.ifShown(ServingTile.RSRQ)?.let { MeasurementValue("RSRQ", fmt(it), "dB", Palette.rsrq(it)) },
+        c.sinr.ifShown(ServingTile.SINR)?.let { MeasurementValue(if (rat == Rat.LTE) "RSSNR" else "SINR", fmt(it), "dB", Palette.sinr(it)) },
+        c.rssi.ifShown(ServingTile.RSSI)?.let { MeasurementValue("RSSI", fmt(it), "dBm") },
+        c.dlMhz.ifShown(ServingTile.FREQUENCY)?.let { MeasurementValue(stringResource(R.string.dashboard_frequency), fmtMhz(it), "MHz") },
+        bw.ifShown(ServingTile.BANDWIDTH)?.let { MeasurementValue(stringResource(R.string.dashboard_bandwidth), fmtBw(it).removeSuffix(" MHz"), "MHz") },
+        c.taDistanceMeters.ifShown(ServingTile.DISTANCE)?.let {
             MeasurementValue(
                 listOfNotNull(stringResource(R.string.dashboard_distance), c.ta?.let { ta -> "TA $ta" }).joinToString(" · "),
                 if (it >= 1000) String.format(Locale.US, "%.2f", it / 1000) else it.toInt().toString(),
                 if (it >= 1000) "km" else "m",
             )
         },
-        c.cqi?.let { MeasurementValue("CQI", fmt(it)) },
-        c.csiRsrp?.let { MeasurementValue("CSI-RSRP", fmt(it), "dBm") },
-        c.csiRsrq?.let { MeasurementValue("CSI-RSRQ", fmt(it), "dB") },
-        c.csiSinr?.let { MeasurementValue("CSI-SINR", fmt(it), "dB") },
+        c.cqi.ifShown(ServingTile.CQI)?.let { MeasurementValue("CQI", fmt(it)) },
+        c.csiRsrp.ifShown(ServingTile.CSI)?.let { MeasurementValue("CSI-RSRP", fmt(it), "dBm") },
+        c.csiRsrq.ifShown(ServingTile.CSI)?.let { MeasurementValue("CSI-RSRQ", fmt(it), "dB") },
+        c.csiSinr.ifShown(ServingTile.CSI)?.let { MeasurementValue("CSI-SINR", fmt(it), "dB") },
         // Without a distance estimate, TA still deserves its own tile.
-        c.ta?.takeIf { c.taDistanceMeters == null }?.let { MeasurementValue("TA", fmt(it), if (rat == Rat.NR) "µs" else null) },
+        c.ta?.takeIf { c.taDistanceMeters == null }.ifShown(ServingTile.DISTANCE)?.let { MeasurementValue("TA", fmt(it), if (rat == Rat.NR) "µs" else null) },
     )
 }
 
@@ -443,7 +450,7 @@ private fun IdentitySection(c: CellEntry, rat: Rat) {
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-internal fun NetworkChips(s: Snapshot) {
+internal fun NetworkChips(s: Snapshot, shown: Set<NetworkChip> = NetworkChip.entries.toSet()) {
     val n = s.network
     FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         n.noService?.let {
@@ -451,20 +458,20 @@ internal fun NetworkChips(s: Snapshot) {
             return@FlowRow
         }
         // The NR chip already says "NR SA" or "NR NSA"; the data RAT only adds something otherwise.
-        n.dataNetworkType.takeIf { it != "—" && it != "NR" }?.let { StatusChip(it, on = null) }
-        StatusChip("NR ${nrStatusLabel(n.nrState, short = true)}", on = n.nrState == "CONNECTED" || n.nrState == "SA")
-        n.usingCarrierAggregation?.let { StatusChip("CA", on = it) }
-        n.isEnDcAvailable?.let { StatusChip("EN-DC", on = it) }
-        n.vopsSupported?.let { StatusChip("VoPS", on = it) }
-        n.imsRegistered?.let { reg -> StatusChip(listOfNotNull("IMS", n.imsTransport.takeIf { reg }).joinToString(" · "), on = reg) }
-        n.voNrEnabled?.let { StatusChip("VoNR", on = it) }
-        n.cellBandwidthsKhz.takeIf { it.isNotEmpty() }?.let { bws ->
+        n.dataNetworkType.takeIf { it != "—" && it != "NR" && NetworkChip.DATA_RAT in shown }?.let { StatusChip(it, on = null) }
+        if (NetworkChip.NR in shown) StatusChip("NR ${nrStatusLabel(n.nrState, short = true)}", on = n.nrState == "CONNECTED" || n.nrState == "SA")
+        n.usingCarrierAggregation?.takeIf { NetworkChip.CA in shown }?.let { StatusChip("CA", on = it) }
+        n.isEnDcAvailable?.takeIf { NetworkChip.ENDC in shown }?.let { StatusChip("EN-DC", on = it) }
+        n.vopsSupported?.takeIf { NetworkChip.VOPS in shown }?.let { StatusChip("VoPS", on = it) }
+        n.imsRegistered?.takeIf { NetworkChip.IMS in shown }?.let { reg -> StatusChip(listOfNotNull("IMS", n.imsTransport.takeIf { reg }).joinToString(" · "), on = reg) }
+        n.voNrEnabled?.takeIf { NetworkChip.VONR in shown }?.let { StatusChip("VoNR", on = it) }
+        n.cellBandwidthsKhz.takeIf { it.isNotEmpty() && NetworkChip.BANDWIDTH in shown }?.let { bws ->
             StatusChip("${bws.joinToString("+") { fmtBw(it).removeSuffix(" MHz") }} MHz", on = null)
         }
         // Root and priv-app only; without them there is no chip rather than a permanent dash.
-        n.nrAnchorPci?.let { StatusChip("${stringResource(R.string.dashboard_nr_anchor)} $it", on = null) }
+        n.nrAnchorPci?.takeIf { NetworkChip.ANCHOR in shown }?.let { StatusChip("${stringResource(R.string.dashboard_nr_anchor)} $it", on = null) }
         if (n.dataState != "CONNECTED" && n.dataState != "—") StatusChip(stringResource(R.string.dashboard_disconnected), on = false, warn = true)
-        if (n.roaming) StatusChip(stringResource(R.string.home_roaming), on = null)
+        if (n.roaming && NetworkChip.ROAMING in shown) StatusChip(stringResource(R.string.home_roaming), on = null)
     }
 }
 
@@ -494,8 +501,8 @@ private fun StatusChip(label: String, on: Boolean?, warn: Boolean = false) {
 
 /** The strongest few neighbours fill the space under the cards and hint at the next handover. */
 @Composable
-internal fun NeighboursCard(s: Snapshot, onShowAll: () -> Unit) {
-    val top = s.neighbours.filter { it.rsrp != null }.sortedByDescending { it.rsrp }.take(3)
+internal fun NeighboursCard(s: Snapshot, onShowAll: () -> Unit, count: Int = 3) {
+    val top = s.neighbours.filter { it.rsrp != null }.sortedByDescending { it.rsrp }.take(count)
     val servingRsrp = s.serving?.rsrp
     Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
         Row(

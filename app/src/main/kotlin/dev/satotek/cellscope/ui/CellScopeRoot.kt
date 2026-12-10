@@ -99,6 +99,7 @@ import dev.satotek.cellscope.ui.hud.PipHud
 import dev.satotek.cellscope.ui.map.MapScreen
 import dev.satotek.cellscope.ui.more.MoreScreen
 import dev.satotek.cellscope.ui.overview.HomeCard
+import dev.satotek.cellscope.ui.overview.HomeCardOptions
 import dev.satotek.cellscope.ui.overview.HomeLayout
 import dev.satotek.cellscope.ui.overview.OverviewScreen
 import dev.satotek.cellscope.ui.signal.SignalScreen
@@ -337,6 +338,8 @@ fun CellScopeRoot(
                                                 val homePattern by vm.homePattern.collectAsStateWithLifecycle()
                                                 val homeCards by vm.homeCards.collectAsStateWithLifecycle()
                                                 val layout = remember(homeCards) { HomeLayout.parse(homeCards) }
+                                                val homeCardOptions by vm.homeCardOptions.collectAsStateWithLifecycle()
+                                                val cardOptions = remember(homeCardOptions) { HomeCardOptions.parse(homeCardOptions) }
                                                 val siteShown = layout.any { it.card == HomeCard.SITE && it.visible }
                                                 val visitedCells by vm.visitedCells.collectAsStateWithLifecycle()
                                                 val visitedSites by vm.visitedSites.collectAsStateWithLifecycle()
@@ -383,6 +386,8 @@ fun CellScopeRoot(
                                                     editing = homeEditing,
                                                     onEditingChange = vm::setHomeEditing,
                                                     onLayoutChange = { vm.setHomeCards(HomeLayout.format(it)) },
+                                                    options = cardOptions,
+                                                    onOptionsChange = { vm.setHomeCardOptions(it.format()) },
                                                 )
                                             }
 

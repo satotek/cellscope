@@ -757,4 +757,14 @@
     <string name="home_edit_show">Add</string>
     <string name="home_edit_open">Arrange Home</string>
     <string name="home_edit_open_summary">Opens Home to move, hide and add cards. Long-pressing a card on Home does the same.</string>
+    <string name="home_edit_configure">Choose what %1$s shows</string>
+    <string name="home_opt_tiles">Figures under the reading</string>
+    <string name="home_opt_tiles_hint">Only figures the modem reports appear, so a chosen one can still be missing.</string>
+    <string name="home_opt_trend">RSRP trend</string>
+    <string name="home_opt_identity">Cell identity</string>
+    <string name="home_opt_chips">Chips</string>
+    <string name="home_opt_chips_hint">No service and disconnected warnings always show.</string>
+    <string name="home_opt_neighbour_count">How many to show</string>
+    <string name="home_opt_distance">Distance (TA)</string>
+    <string name="home_opt_data_rat">Data RAT</string>
 </resources>

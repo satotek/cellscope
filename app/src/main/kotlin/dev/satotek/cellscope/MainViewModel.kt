@@ -310,6 +310,11 @@ class MainViewModel(private val dependencies: AppDependencies) : ViewModel() {
         settings.homeCards.value = stored
     }
 
+    val homeCardOptions: StateFlow<String> = settings.homeCardOptions.flow
+    fun setHomeCardOptions(stored: String) {
+        settings.homeCardOptions.value = stored
+    }
+
     // Held here rather than on Home so settings can open the editor: Root follows it to the Home tab.
     private val _homeEditing = MutableStateFlow(false)
     val homeEditing: StateFlow<Boolean> = _homeEditing
