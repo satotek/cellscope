@@ -48,6 +48,12 @@ import java.io.File
 private const val SIM_REFRESH_MS = 10_000L
 
 /**
+ * How often standby SIMs are rescanned. Each scan wakes the modem for that SIM, so they are spaced
+ * further apart than the selected SIM's; a camped standby SIM rarely changes faster than this.
+ */
+private const val STANDBY_SCAN_MS = 5_000L
+
+/**
  * Root re-read with no screen open. It only feeds carrier counts and the NR state, whose
  * physical-channel evidence counts as current for 30 s, so a third of that keeps it fresh.
  */
@@ -119,6 +125,7 @@ class SamplingEngine(
     private var lastTx = -1L
     private var lastTrafficT = 0L
     private var lastSimRefresh = 0L
+    private var lastStandbyScan = 0L
 
     @Volatile private var lastRtt: Double? = null
 
@@ -347,6 +354,10 @@ class SamplingEngine(
                     simsRepo.refresh()
                 }
                 repo.refresh()
+                if (_state.value.sims.size > 1 && now - lastStandbyScan >= maxOf(STANDBY_SCAN_MS, pollIntervalMs())) {
+                    lastStandbyScan = now
+                    summaryMonitor.refreshCells(except = repo.subId)
+                }
                 deadline += pollIntervalMs()
                 val wait = deadline - elapsedRealtime()
                 // Behind schedule (Doze, a long stall): restart the cadence instead of firing a burst.
@@ -420,6 +431,7 @@ class SamplingEngine(
                 band = sum.cell?.bandLabel ?: "—", pci = sum.cell?.pci, rsrp = sum.rsrp, rsrq = sum.rsrq, sinr = sum.sinr,
                 nrRsrp = sum.nrRsrp, nrRsrq = sum.nrRsrq, nrSinr = sum.nrSinr,
                 rxBps = rxBps, txBps = txBps, rttMs = sample.rttMs, passive = true, lat = sample.lat, lon = sample.lon,
+                neighbours = sum.neighbours.map { NbSample(it.rat, it.bandLabel, it.pci, it.arfcn, it.rsrp, it.rsrq, it.sinr) },
             )
             val passiveRecord = SampleRecord.fromPassive(
                 sample = passiveSample,

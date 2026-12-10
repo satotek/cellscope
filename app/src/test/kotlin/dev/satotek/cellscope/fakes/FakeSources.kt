@@ -79,8 +79,14 @@ class FakeSimSummarySource(
     var stopCount = 0
         private set
 
+    var refreshedExcept: List<Int> = emptyList()
+        private set
+
     override fun sync(sims: List<SimInfo>) {
         synced = sims
+    }
+    override fun refreshCells(except: Int) {
+        refreshedExcept = refreshedExcept + except
     }
     override fun stop() {
         stopCount++

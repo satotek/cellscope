@@ -150,7 +150,7 @@ data class SampleRecord(
             rat = sample.rat,
             overrideType = overrideType,
             nrState = nrState,
-            // Identity of the registered cell only: a standby SIM reports no TA, CQI or bandwidth worth keeping.
+            // A scanned standby cell carries TA and bandwidth; an identity-only one leaves them null.
             mcc = cell?.mcc,
             mnc = cell?.mnc,
             operator = cell?.operator,
@@ -160,8 +160,10 @@ data class SampleRecord(
             tac = cell?.tac,
             arfcn = cell?.arfcn,
             dlMhz = cell?.dlMhz?.takeIf { it.isFinite() },
+            bwKhz = cell?.bandwidthKhz,
             band = sample.band,
             pci = sample.pci,
+            ta = cell?.ta,
             rsrp = sample.rsrp,
             rsrq = sample.rsrq,
             sinr = sample.sinr,

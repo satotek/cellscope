@@ -471,6 +471,38 @@ class SamplingEngineTest {
     }
 
     @Test
+    fun standbySimsAreRescannedLessOftenThanTheSelectedOne() = runTest {
+        val neighbour = servingCell(pci = 77, rsrp = -112).copy(registered = false, isPrimary = false)
+        val h = Harness(
+            this,
+            sims = listOf(sim(1, dds = true), sim(2)),
+            summaries = mapOf(2 to SimSummary(subId = 2, rat = "LTE", rsrp = -105, neighbours = listOf(neighbour))),
+        )
+        try {
+            h.start()
+            repeat(6) { h.tick() }
+
+            // The first poll and the one five seconds later, each leaving the selected SIM to its repository.
+            assertEquals(listOf(1, 1), h.summarySource.refreshedExcept)
+            assertEquals(77, h.history.window(2).samples.last().neighbours.single().pci)
+        } finally {
+            h.close()
+        }
+    }
+
+    @Test
+    fun aSingleSimIsNeverRescannedAsStandby() = runTest {
+        val h = Harness(this, listOf(sim(1, dds = true)))
+        try {
+            h.start()
+            repeat(6) { h.tick() }
+            assertTrue(h.summarySource.refreshedExcept.isEmpty())
+        } finally {
+            h.close()
+        }
+    }
+
+    @Test
     fun pciChangeIsRecordedAsCellEvent() = runTest {
         val h = Harness(this, listOf(sim(1, dds = true)))
         try {
