@@ -99,6 +99,10 @@
     <string name="privapp_reboot">Reboot</string>
     <string name="privapp_remove">Remove</string>
     <string name="check_su">Check su</string>
+    <string name="check_su_summary">Ask the root manager again, for example after granting access</string>
+    <string name="check_su_running">Checking…</string>
+    <string name="check_su_ok">su is available · checked at %1$s</string>
+    <string name="check_su_missing">su not found or not granted · checked at %1$s</string>
 
     <!-- settings: recording -->
     <string name="group_record">Recording &amp; storage</string>

@@ -90,6 +90,10 @@
     <string name="privapp_reboot">再起動</string>
     <string name="privapp_remove">解除</string>
     <string name="check_su">su を確認</string>
+    <string name="check_su_summary">root の許可を出したあとなどに、もう一度確かめます</string>
+    <string name="check_su_running">確認しています…</string>
+    <string name="check_su_ok">su を使えます · %1$s に確認</string>
+    <string name="check_su_missing">su が見つからないか、許可されていません · %1$s に確認</string>
 
     <string name="group_record">記録と保存</string>
     <string name="group_recording">記録</string>

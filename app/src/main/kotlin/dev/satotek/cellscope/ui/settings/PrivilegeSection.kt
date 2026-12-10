@@ -3,10 +3,12 @@ package dev.satotek.cellscope.ui.settings
 import android.content.Intent
 import android.net.Uri
 import android.provider.Settings
+import android.text.format.DateFormat
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.AdminPanelSettings
@@ -14,14 +16,22 @@ import androidx.compose.material.icons.outlined.Refresh
 import androidx.compose.material.icons.outlined.Terminal
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -40,6 +50,9 @@ import dev.satotek.cellscope.ui.components.UnderRow
 import dev.satotek.cellscope.ui.components.labelRes
 import dev.satotek.cellscope.ui.theme.Numeric
 import dev.satotek.cellscope.ui.theme.Palette
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import java.util.Date
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 internal fun LazyListScope.privilegeSection(
@@ -141,7 +154,50 @@ internal fun LazyListScope.privilegeSection(
                     }
                 }
             }
-            SettingRow(stringResource(R.string.check_su), Icons.Outlined.Refresh, onClick = { vm.probeRoot() })
+            CheckSuRow(vm, s.root.available)
         }
     }
+}
+
+/**
+ * Asking for su can take seconds (the root manager may show its own prompt) and usually changes
+ * nothing visible, so the row says that it is checking and then what it found and when.
+ */
+@Composable
+private fun CheckSuRow(vm: MainViewModel, available: Boolean?) {
+    val scope = rememberCoroutineScope()
+    val haptics = LocalHapticFeedback.current
+    var checking by remember { mutableStateOf(false) }
+    var checkedAt by rememberSaveable { mutableStateOf<Long?>(null) }
+    val time = checkedAt?.let { DateFormat.getTimeFormat(LocalContext.current).format(Date(it)) }
+    SettingRow(
+        stringResource(R.string.check_su),
+        Icons.Outlined.Refresh,
+        subtitle = {
+            when {
+                checking -> Text(stringResource(R.string.check_su_running), color = Palette.textDim)
+                time == null -> Text(stringResource(R.string.check_su_summary), color = Palette.textDim)
+                available == true -> Text(stringResource(R.string.check_su_ok, time), color = Palette.nr)
+                else -> Text(stringResource(R.string.check_su_missing, time), color = Palette.poor)
+            }
+        },
+        onClick = {
+            if (checking) return@SettingRow
+            scope.launch {
+                checking = true
+                // A floor on the spinner: a quick "no" would otherwise flash past unseen.
+                val shown = launch { delay(600) }
+                vm.probeRoot().join()
+                shown.join()
+                checking = false
+                checkedAt = System.currentTimeMillis()
+                haptics.performHapticFeedback(if (vm.state.value.root.available == true) HapticFeedbackType.Confirm else HapticFeedbackType.Reject)
+            }
+        },
+        trailing = if (checking) {
+            { CircularProgressIndicator(Modifier.padding(end = 16.dp).size(20.dp), strokeWidth = 2.dp) }
+        } else {
+            null
+        },
+    )
 }
