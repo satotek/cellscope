@@ -100,7 +100,9 @@ private fun ThresholdBar(metric: ThresholdMetric, good: Int, fair: Int, now: Int
                         CustomAccessibilityAction("$fairLabel −1") { onCommit(g, f - 1).let { true } },
                     )
                 }
-                .pointerInput(metric) {
+                // Keyed like g and f: a gesture block outlives recomposition, and after a commit
+                // replaces those states it would otherwise drag the discarded ones.
+                .pointerInput(metric, good, fair) {
                     fun valueAt(x: Float) = (metric.min + x / size.width * span).roundToInt().coerceIn(metric.min, metric.max)
                     var draggingGood = true
                     detectDragGestures(
@@ -118,7 +120,7 @@ private fun ThresholdBar(metric: ThresholdMetric, good: Int, fair: Int, now: Int
                         if (before != (g to f)) haptics.performHapticFeedback(HapticFeedbackType.SegmentFrequentTick)
                     }
                 }
-                .pointerInput(metric) {
+                .pointerInput(metric, good, fair) {
                     detectTapGestures { o ->
                         val v = (metric.min + o.x / size.width * span).roundToInt().coerceIn(metric.min, metric.max)
                         if (abs(v - g) <= abs(v - f)) g = v.coerceIn(f + 1, metric.max) else f = v.coerceIn(metric.min, g - 1)
