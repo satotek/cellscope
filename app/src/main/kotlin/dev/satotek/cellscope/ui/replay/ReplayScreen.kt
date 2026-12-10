@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
@@ -167,7 +168,9 @@ private fun ReplayBody(
         item {
             // The file name is already the sub-screen title; this row is the data summary + current view.
             val zoomed = vs > dataStart || ve < dataEnd
-            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            // Sized for the "All" button even when it is absent, so a pinch that zooms in does not
+            // nudge the charts below while the fingers are still on them.
+            Row(Modifier.fillMaxWidth().heightIn(min = ButtonDefaults.MinHeight), verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
                     if (h.isNotEmpty()) {
                         Text(

@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.rememberScrollState
@@ -194,7 +195,9 @@ private fun InspectHeader(
     trailing: @Composable () -> Unit,
 ) {
     val time = SimpleDateFormat("HH:mm:ss", LocalConfiguration.current.locales[0]).format(Date(smp.t))
-    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+    // As tall as the step buttons whether or not they show: scrubbing pauses the sheet and brings
+    // them in, and the charts below should not move while the finger is on them.
+    Row(Modifier.fillMaxWidth().heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically) {
         Column(Modifier.weight(1f)) {
             Text(time, style = MaterialTheme.typography.titleLarge, fontFamily = Numeric, color = Palette.text)
             Text(
