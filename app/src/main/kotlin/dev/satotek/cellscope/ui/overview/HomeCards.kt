@@ -42,11 +42,14 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
@@ -58,7 +61,9 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.drawText
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
@@ -72,6 +77,7 @@ import dev.satotek.cellscope.data.model.SignalQuality
 import dev.satotek.cellscope.data.model.SignalSample
 import dev.satotek.cellscope.data.model.Snapshot
 import dev.satotek.cellscope.data.stats.pingPongRuns
+import dev.satotek.cellscope.monitor.MonitorFormatter
 import dev.satotek.cellscope.ui.components.CellFreshness
 import dev.satotek.cellscope.ui.components.GroupInner
 import dev.satotek.cellscope.ui.components.MeasurementGrid
@@ -138,7 +144,6 @@ private fun ReadingBlock(c: CellEntry, s: Snapshot, history: HistoryWindow, patt
     // that the reading on top of it has to compete with its own background.
     val ground = quality?.let { lerp(Palette.surface, Palette.quality(it), 0.07f) } ?: Palette.surface
     Box(Modifier.fillMaxWidth().clip(groupShape(top = true, bottom = closed)).background(ground)) {
-        if (pattern) SignalPattern(c.pci, s.neighbours.size, quality, Modifier.matchParentSize())
         Column(Modifier.padding(18.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Box(Modifier.size(8.dp).clip(CircleShape).background(Palette.rat(rat)))
@@ -171,7 +176,7 @@ private fun ReadingBlock(c: CellEntry, s: Snapshot, history: HistoryWindow, patt
                         }
                     }
                 }
-                BandBadge(c)
+                BandBadge(c, arcs = if (pattern) MonitorFormatter.signalLevel(c.rsrp, LocalSignalThresholds.current) else null)
             }
             // The trend under the reading instead of a gauge: the quality bands behind the line
             // already show where the value sits, and the line adds where it has been.
@@ -183,53 +188,40 @@ private fun ReadingBlock(c: CellEntry, s: Snapshot, history: HistoryWindow, patt
     }
 }
 
-/** Band and PCI in a scalloped badge: the one playful shape on the card, on the one thing that names the cell. */
+/**
+ * Band and PCI in a scalloped badge: the one playful shape on the card, on the one thing that names
+ * the cell. With [arcs] set, the badge stands for the site and four arcs fan out above it, as many
+ * lit as the signal level, the way a phone's bars are read.
+ */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-private fun BandBadge(c: CellEntry) {
+private fun BandBadge(c: CellEntry, arcs: Int? = null) {
     val color = Palette.rat(c.rat)
+    val lit = Palette.rsrp(c.rsrp).copy(alpha = 0.38f)
+    val unlit = Palette.text.copy(alpha = 0.08f)
     Box(
-        Modifier.size(84.dp).clip(MaterialShapes.Cookie9Sided.toShape()).background(color.copy(alpha = 0.18f)),
+        Modifier.size(84.dp).drawBehind {
+            // Drawn past the badge's bounds on purpose; the card's own clip keeps it inside.
+            if (arcs == null) return@drawBehind
+            val stroke = Stroke(width = 3.dp.toPx(), cap = StrokeCap.Round)
+            repeat(4) { i ->
+                val r = (50 + i * 8).dp.toPx()
+                drawArc(
+                    color = if (i < arcs) lit else unlit,
+                    startAngle = -125f,
+                    sweepAngle = 70f,
+                    useCenter = false,
+                    topLeft = Offset(center.x - r, center.y - r),
+                    size = Size(r * 2, r * 2),
+                    style = stroke,
+                )
+            }
+        }.clip(MaterialShapes.Cookie9Sided.toShape()).background(color.copy(alpha = 0.18f)),
         contentAlignment = Alignment.Center,
     ) {
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
             Text(c.bandLabel, fontFamily = Numeric, fontWeight = FontWeight.Bold, style = MaterialTheme.typography.titleLarge, color = color)
             Text("PCI ${fmt(c.pci)}", fontFamily = Numeric, style = MaterialTheme.typography.labelSmall, color = color)
-        }
-    }
-}
-
-/**
- * Decoration drawn from the cell itself, after the circuit art some Material apps use: rings for
- * how strong the signal is and a dot for each neighbour, routed back to the site. Seeded by the PCI
- * so the picture holds still while the readings change, and faint enough to sit under numbers.
- */
-@Composable
-private fun SignalPattern(pci: Int?, neighbours: Int, quality: SignalQuality?, modifier: Modifier) {
-    val ink = Palette.text.copy(alpha = 0.06f)
-    val dot = Palette.text.copy(alpha = 0.10f)
-    Canvas(modifier) {
-        val step = 30.dp.toPx()
-        val site = Offset(size.width - 2.6f * step, 1.4f * step)
-        val rings = when (quality) {
-            SignalQuality.GOOD -> 4
-            SignalQuality.FAIR -> 3
-            SignalQuality.POOR -> 2
-            null -> 1
-        }
-        val line = Stroke(width = 1.dp.toPx())
-        repeat(rings) { drawCircle(ink, radius = step * (it + 1), center = site, style = line) }
-        drawCircle(dot, radius = 4.dp.toPx(), center = site)
-        val seed = pci ?: 0
-        repeat(minOf(neighbours, 8)) { i ->
-            val angle = Math.toRadians(((seed * 37 + i * 83) % 360).toDouble())
-            val r = step * (1.4f + (i % 3) * 0.9f)
-            val p = Offset(site.x + (cos(angle) * r).toFloat(), site.y + (sin(angle) * r).toFloat())
-            // Right-angled runs, like traces on a board, rather than straight spokes.
-            val bend = Offset(p.x, site.y)
-            drawLine(ink, site, bend, strokeWidth = line.width)
-            drawLine(ink, bend, p, strokeWidth = line.width)
-            drawCircle(dot, radius = 3.dp.toPx(), center = p)
         }
     }
 }
@@ -303,16 +295,17 @@ private fun MetricTile(v: MeasurementValue, modifier: Modifier) {
 }
 
 /**
- * Five minutes of serving RSRP over bands for the active thresholds, so a glance shows both the
- * trend and which side of "good" it sits on. Gaps (no reading) break the line instead of joining
- * across them.
+ * Five minutes of serving RSRP against the active thresholds, drawn as two quiet lines with their
+ * values rather than tinted bands, which blur into one muddy colour on a dark card. Gaps (no
+ * reading) break the line instead of joining across them. Until five minutes have been recorded,
+ * a dotted lead-in fills the time before the first reading so the chart does not look empty.
  */
 @Composable
 private fun RsrpTrend(history: List<SignalSample>, modifier: Modifier) {
     val thresholds = LocalSignalThresholds.current
-    val good = Palette.good
-    val fair = Palette.fair
-    val poor = Palette.poor
+    val guide = Palette.textDim
+    val measurer = rememberTextMeasurer()
+    val labelStyle = MaterialTheme.typography.labelSmall.copy(color = Palette.textDim, fontFamily = Numeric)
     val lastT = history.lastOrNull()?.t
     val points = if (lastT == null) {
         emptyList()
@@ -323,42 +316,69 @@ private fun RsrpTrend(history: List<SignalSample>, modifier: Modifier) {
     }
     val lineColor = Palette.rsrp(points.lastOrNull { it.second != null }?.second)
     Column(modifier) {
-        Canvas(Modifier.fillMaxWidth().weight(1f).clip(RoundedCornerShape(8.dp))) {
-            // Fit the range to the readings but always keep both thresholds in view, so the bands
+        Canvas(Modifier.fillMaxWidth().weight(1f)) {
+            // Fit the range to the readings but always keep both thresholds in view, so the lines
             // stay meaningful whether the phone sits at -60 or -120.
             val values = points.mapNotNull { it.second }
             val minV = (minOf(values.minOrNull() ?: thresholds.rsrpFair, thresholds.rsrpFair) - 8).toFloat()
             val maxV = (maxOf(values.maxOrNull() ?: thresholds.rsrpGood, thresholds.rsrpGood) + 8).toFloat()
             fun y(v: Float) = size.height - ((v - minV) / (maxV - minV)).coerceIn(0f, 1f) * size.height
-            val yGood = y(thresholds.rsrpGood.toFloat())
-            val yFair = y(thresholds.rsrpFair.toFloat())
-            drawRect(good.copy(alpha = 0.08f), Offset.Zero, Size(size.width, yGood))
-            drawRect(fair.copy(alpha = 0.08f), Offset(0f, yGood), Size(size.width, yFair - yGood))
-            drawRect(poor.copy(alpha = 0.08f), Offset(0f, yFair), Size(size.width, size.height - yFair))
+            val dash = PathEffect.dashPathEffect(floatArrayOf(4.dp.toPx(), 4.dp.toPx()))
+            val labels = listOf(thresholds.rsrpGood, thresholds.rsrpFair).map { it to measurer.measure(fmt(it), labelStyle) }
+            // The threshold values get a gutter of their own so the newest reading never sits on them.
+            val plotWidth = size.width - (labels.maxOf { it.second.size.width } + 8.dp.toPx())
+            for ((t, label) in labels) {
+                val ty = y(t.toFloat())
+                drawLine(guide.copy(alpha = 0.35f), Offset(0f, ty), Offset(plotWidth, ty), strokeWidth = 1.dp.toPx(), pathEffect = dash)
+                drawText(label, topLeft = Offset(size.width - label.size.width, ty - label.size.height / 2))
+            }
             if (lastT == null) return@Canvas
             val t0 = lastT - TREND_WINDOW_MS
-            fun x(t: Long) = ((t - t0).toFloat() / TREND_WINDOW_MS) * size.width
-            val path = Path()
+            fun x(t: Long) = ((t - t0).toFloat() / TREND_WINDOW_MS) * plotWidth
+            // Each unbroken run becomes a line and a fill that fades to nothing at the bottom.
+            val runs = mutableListOf<MutableList<Offset>>()
             var open = false
             for ((t, v) in points) {
                 if (v == null) {
                     open = false
                     continue
                 }
-                val p = Offset(x(t), y(v.toFloat()))
-                if (open) path.lineTo(p.x, p.y) else path.moveTo(p.x, p.y)
+                if (!open) runs += mutableListOf<Offset>()
+                runs.last() += Offset(x(t), y(v.toFloat()))
                 open = true
             }
-            drawPath(path, lineColor, style = Stroke(width = 2.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round))
+            val first = runs.firstOrNull()?.firstOrNull()
+            if (first != null && first.x > 8.dp.toPx()) {
+                drawLine(guide.copy(alpha = 0.4f), Offset(0f, first.y), first, strokeWidth = 1.5.dp.toPx(), cap = StrokeCap.Round, pathEffect = PathEffect.dashPathEffect(floatArrayOf(1.dp.toPx(), 5.dp.toPx())))
+            }
+            val fill = Brush.verticalGradient(listOf(lineColor.copy(alpha = 0.28f), lineColor.copy(alpha = 0f)))
+            for (run in runs) {
+                val line = Path().apply { run.forEachIndexed { i, p -> if (i == 0) moveTo(p.x, p.y) else lineTo(p.x, p.y) } }
+                if (run.size > 1) {
+                    val area = Path().apply {
+                        addPath(line)
+                        lineTo(run.last().x, size.height)
+                        lineTo(run.first().x, size.height)
+                        close()
+                    }
+                    drawPath(area, fill)
+                }
+                drawPath(line, lineColor, style = Stroke(width = 2.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round))
+            }
+            runs.lastOrNull()?.lastOrNull()?.let { drawCircle(lineColor, radius = 3.5.dp.toPx(), center = it) }
         }
         Spacer(Modifier.height(4.dp))
         Row(Modifier.fillMaxWidth()) {
             val values = points.mapNotNull { it.second }
+            val span = if (points.size > 1) points.last().first - points.first().first else 0L
             Text(
-                if (values.isEmpty()) {
-                    stringResource(R.string.home_trend_window)
-                } else {
-                    stringResource(R.string.home_trend_summary, values.average().roundToInt(), values.min())
+                when {
+                    values.isEmpty() -> stringResource(R.string.home_trend_window)
+
+                    // Say how long the figures cover until they cover the whole window.
+                    span < TREND_WINDOW_MS - 10_000L -> stringResource(R.string.home_trend_summary_since, (span / 1000).toInt(), values.average().roundToInt(), values.min())
+
+                    else -> stringResource(R.string.home_trend_summary, values.average().roundToInt(), values.min())
                 },
                 style = MaterialTheme.typography.labelSmall,
                 color = Palette.textDim,

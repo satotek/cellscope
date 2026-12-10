@@ -672,8 +672,9 @@
     <string name="duration_s">%1$ds</string>
     <string name="map_last_fix">Last fix %1$s ago</string>
     <string name="home_trend_summary">5 min avg %1$d · min %2$d</string>
+    <string name="home_trend_summary_since">Last %1$ds avg %2$d · min %3$d</string>
     <string name="home_pattern">Pattern behind the reading</string>
-    <string name="home_pattern_summary">A faint drawing on Home made from the serving cell: rings for signal quality, dots for neighbours.</string>
+    <string name="home_pattern_summary">A faint drawing on Home behind the band badge: four arcs, lit as many as the signal bars.</string>
     <string name="nav_style">Navigation</string>
     <string name="nav_style_bar">Tab bar</string>
     <string name="nav_style_ball">Floating ball</string>

@@ -634,8 +634,9 @@
     <string name="duration_s">%1$d秒</string>
     <string name="map_last_fix">最後の測位 · %1$s前</string>
     <string name="home_trend_summary">5分平均 %1$d · 最小 %2$d</string>
+    <string name="home_trend_summary_since">直近%1$d秒 平均 %2$d · 最小 %3$d</string>
     <string name="home_pattern">電波の表示の背景に模様を出す</string>
-    <string name="home_pattern_summary">ホームの接続セルの背後に、セルから描いた薄い模様を表示します。円は電波品質、点は近隣セルです。</string>
+    <string name="home_pattern_summary">ホームの接続セルのバッジの上に、電波の段階の数だけ光る 4 本の弧を薄く表示します。</string>
     <string name="nav_style">ナビゲーション</string>
     <string name="nav_style_bar">タブバー</string>
     <string name="nav_style_ball">フローティング</string>
