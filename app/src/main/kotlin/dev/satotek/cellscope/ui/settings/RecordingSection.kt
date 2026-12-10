@@ -12,6 +12,7 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.size
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.outlined.Notes
 import androidx.compose.material.icons.outlined.Bedtime
 import androidx.compose.material.icons.outlined.CalendarToday
 import androidx.compose.material.icons.outlined.CropFree
@@ -214,6 +215,7 @@ internal fun MonitoringBlock(vm: MainViewModel) {
     val backgroundMonitoring by vm.backgroundMonitoring.collectAsStateWithLifecycle()
     val statusBarMetric by vm.statusBarMetric.collectAsStateWithLifecycle()
     val statusBarStyle by vm.statusBarStyle.collectAsStateWithLifecycle()
+    val notificationFields by vm.notificationFields.collectAsStateWithLifecycle()
     val context = LocalContext.current
     val prompt = rememberNotifPrompt(vm)
     Column {
@@ -253,6 +255,14 @@ internal fun MonitoringBlock(vm: MainViewModel) {
             statusBarMetric,
             { vm.setStatusBarMetric(it) },
         )
+        // Between the two sets of choices, so both show their effect without scrolling far.
+        NotificationPreview(vm)
+        SettingRow(
+            stringResource(R.string.notif_fields),
+            Icons.AutoMirrored.Outlined.Notes,
+            subtitle = { Text(stringResource(R.string.notif_fields_summary)) },
+        )
+        NotificationFieldsEditor(notificationFields) { vm.setNotificationFields(it) }
         if (!prompt.granted && (backgroundMonitoring || recording)) {
             SettingRow(
                 stringResource(R.string.notif_disabled_title),

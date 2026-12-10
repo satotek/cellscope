@@ -767,4 +767,13 @@
     <string name="home_opt_neighbour_count">How many to show</string>
     <string name="home_opt_distance">Distance (TA)</string>
     <string name="home_opt_data_rat">Data RAT</string>
+    <string name="notif_preview_status_bar">Status bar</string>
+    <string name="notif_preview_hint">A preview from the current reading. The shade itself looks a little different on each phone.</string>
+    <string name="notif_fields">Notification contents</string>
+    <string name="notif_fields_summary">What the line under the title and the lock-screen figures show</string>
+    <string name="notif_fields_body">Text line</string>
+    <string name="notif_fields_metrics">Lock screen figures</string>
+    <string name="notif_fields_hint">Figures appear in the order you pick them. Lock-screen figures: up to %1$d (Android 17 and later).</string>
+    <string name="notif_field_cell_id">Cell ID</string>
+    <string name="notif_field_other_sim">Other SIM</string>
 </resources>

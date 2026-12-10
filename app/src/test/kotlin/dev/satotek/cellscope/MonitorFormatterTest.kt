@@ -6,10 +6,15 @@ import dev.satotek.cellscope.data.model.Rat
 import dev.satotek.cellscope.data.model.SignalQuality
 import dev.satotek.cellscope.data.model.SignalThresholds
 import dev.satotek.cellscope.data.model.Snapshot
+import dev.satotek.cellscope.data.telephony.SimInfo
+import dev.satotek.cellscope.data.telephony.SimSummary
 import dev.satotek.cellscope.monitor.BadgeSpec
+import dev.satotek.cellscope.monitor.BodyField
 import dev.satotek.cellscope.monitor.MeterSpec
+import dev.satotek.cellscope.monitor.MetricField
 import dev.satotek.cellscope.monitor.MonitorFormatter
 import dev.satotek.cellscope.monitor.MonitorLabels
+import dev.satotek.cellscope.monitor.NotificationFields
 import dev.satotek.cellscope.monitor.StatusBarIconSpec
 import dev.satotek.cellscope.monitor.StatusBarMetric
 import dev.satotek.cellscope.monitor.StopAction
@@ -300,5 +305,38 @@ class MonitorFormatterTest {
         assertEquals("dBm", m[0].unit)
         assertEquals("B19", m[2].text)
         assertTrue(MonitorFormatter.formatMetrics(null, labels).isEmpty())
+    }
+
+    @Test
+    fun chosenFieldsAppearInTheOrderPicked() {
+        val snap = Snapshot(cells = listOf(cell(Rat.LTE, listOf(3), -95, 324)))
+        val fields = NotificationFields(body = listOf(BodyField.PCI, BodyField.RSRQ), metrics = listOf(MetricField.PCI, MetricField.RSRP))
+        val out = MonitorFormatter.format(snap, recording = false, recordingStartedAtMs = null, monitoring = true, metric = StatusBarMetric.RSRP, labels = labels, fields = fields)
+        assertEquals("PCI 324 · RSRQ −10 dB", out.text)
+        assertEquals(listOf("PCI", "RSRP"), out.metrics.map { it.label })
+    }
+
+    @Test
+    fun otherSimShowsTheStandbyLine() {
+        fun sim(id: Int, label: String) = SimInfo(id, id - 1, 0, label, isEmbedded = false, isDds = id == 1, isDefaultVoice = false)
+        val snap = Snapshot(
+            cells = listOf(cell(Rat.LTE, listOf(3), -95, 324)),
+            sim = sim(1, "povo"),
+            sims = listOf(sim(1, "povo"), sim(2, "IIJ")),
+            simSummaries = mapOf(2 to SimSummary(subId = 2, rsrp = -106)),
+        )
+        assertEquals("IIJ −106 dBm", MonitorFormatter.otherSim(snap))
+        assertNull(MonitorFormatter.otherSim(snap.copy(sims = listOf(sim(1, "povo")))))
+    }
+
+    @Test
+    fun notificationFieldsRoundTripAndCapMetrics() {
+        val f = NotificationFields(body = listOf(BodyField.OTHER_SIM, BodyField.PCI), metrics = listOf(MetricField.BAND))
+        assertEquals(f, NotificationFields.parse(f.format()))
+        assertEquals(NotificationFields.DEFAULT, NotificationFields.parse(""))
+        val full = NotificationFields.DEFAULT
+        assertEquals(full, full.toggle(MetricField.PCI))
+        assertEquals(listOf(MetricField.SINR, MetricField.BAND), full.toggle(MetricField.RSRP).metrics)
+        assertEquals(3, NotificationFields.parse("metrics=rsrp,sinr,rsrq,band").metrics.size)
     }
 }

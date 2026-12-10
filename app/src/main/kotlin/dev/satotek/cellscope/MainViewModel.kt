@@ -28,6 +28,7 @@ import dev.satotek.cellscope.data.storage.migration.LogImportSummary
 import dev.satotek.cellscope.data.storage.migration.MigrationState
 import dev.satotek.cellscope.data.storage.migration.StructuredMigrationState
 import dev.satotek.cellscope.data.telephony.RatLock
+import dev.satotek.cellscope.monitor.NotificationFields
 import dev.satotek.cellscope.monitor.StatusBarMetric
 import dev.satotek.cellscope.monitor.StatusBarStyle
 import dev.satotek.cellscope.overlay.HudSize
@@ -39,6 +40,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.drop
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -308,6 +310,14 @@ class MainViewModel(private val dependencies: AppDependencies) : ViewModel() {
     val homeCards: StateFlow<String> = settings.homeCards.flow
     fun setHomeCards(stored: String) {
         settings.homeCards.value = stored
+    }
+
+    /** What the ongoing notification shows under its title; the service and the settings preview both read it. */
+    val notificationFields: StateFlow<NotificationFields> = settings.notificationFields.flow
+        .map { NotificationFields.parse(it) }
+        .stateIn(viewModelScope, SharingStarted.Eagerly, NotificationFields.parse(settings.notificationFields.value))
+    fun setNotificationFields(fields: NotificationFields) {
+        settings.notificationFields.value = fields.format()
     }
 
     val homeCardOptions: StateFlow<String> = settings.homeCardOptions.flow

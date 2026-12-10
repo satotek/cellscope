@@ -56,6 +56,7 @@ val SETTINGS_INDEX = listOf(
     SettingsEntry(SettingsBlock.HUD, R.string.hud_opacity),
     SettingsEntry(SettingsBlock.MONITORING, R.string.bg_monitoring, R.string.bg_monitoring_summary, R.string.settings_alias_notification),
     SettingsEntry(SettingsBlock.MONITORING, R.string.status_bar_metric, R.string.status_bar_metric_summary, R.string.settings_alias_notification),
+    SettingsEntry(SettingsBlock.MONITORING, R.string.notif_fields, R.string.notif_fields_summary, R.string.settings_alias_notification),
     SettingsEntry(SettingsBlock.MEASURE, R.string.poll_interval),
     SettingsEntry(SettingsBlock.MEASURE, R.string.ping, R.string.ping_summary),
     SettingsEntry(SettingsBlock.MEASURE, R.string.ping_host),

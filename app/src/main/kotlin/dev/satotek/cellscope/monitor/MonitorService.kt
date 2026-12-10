@@ -79,6 +79,7 @@ class MonitorService : Service() {
         val thresholds: SignalThresholds,
         val style: StatusBarStyle,
         val rxBps: Long?,
+        val fields: NotificationFields,
     )
 
     private data class PostedKey(
@@ -94,21 +95,7 @@ class MonitorService : Service() {
         nm = getSystemService(NotificationManager::class.java)
         nmCompat = NotificationManagerCompat.from(this)
         iconRenderer = StatusBarIconRenderer(this)
-        labels = MonitorLabels(
-            appName = getString(R.string.app_name),
-            recording = getString(R.string.notif_recording),
-            monitoring = getString(R.string.notif_monitoring),
-            hud = getString(R.string.overlay_running),
-            waiting = getString(R.string.notif_waiting),
-            good = getString(R.string.quality_good),
-            fair = getString(R.string.quality_fair),
-            poor = getString(R.string.quality_poor),
-            band = getString(R.string.status_bar_band),
-            outOfService = getString(R.string.dashboard_out_of_service),
-            emergencyOnly = getString(R.string.dashboard_emergency),
-            radioOff = getString(R.string.no_service_radio_off_short),
-            noServiceChip = getString(R.string.no_service_chip),
-        )
+        labels = monitorLabels(resources)
         ensureChannel()
         running = true
 
@@ -135,6 +122,7 @@ class MonitorService : Service() {
                 vm.appearance,
                 vm.statusBarStyle,
                 vm.history.map { it.lastSample?.rxBps }.distinctUntilChanged(),
+                vm.notificationFields,
             ) { values ->
                 ServiceInputs(
                     snapshot = values[0] as Snapshot,
@@ -146,6 +134,7 @@ class MonitorService : Service() {
                     thresholds = (values[6] as dev.satotek.cellscope.ui.theme.Appearance).thresholds,
                     style = values[7] as StatusBarStyle,
                     rxBps = values[8] as Long?,
+                    fields = values[9] as NotificationFields,
                 )
             }.collect { inputs ->
                 applyInputs(inputs, forceStartForeground = false)
@@ -243,6 +232,7 @@ class MonitorService : Service() {
         thresholds = vm.appearance.value.thresholds,
         style = vm.statusBarStyle.value,
         rxBps = vm.history.value.lastSample?.rxBps,
+        fields = vm.notificationFields.value,
     )
 
     /** Returns true while the service remains active; false when it has stopped itself. */
@@ -280,6 +270,7 @@ class MonitorService : Service() {
             labels = labels,
             thresholds = inputs.thresholds,
             rxBps = inputs.rxBps,
+            fields = inputs.fields,
         )
 
         val canPromote = Build.VERSION.SDK_INT >= Build.VERSION_CODES.BAKLAVA &&
@@ -624,3 +615,20 @@ class MonitorService : Service() {
         else -> R.drawable.ic_stat_hud
     }
 }
+
+/** The notification's words from resources; shared with the settings preview so both read the same. */
+internal fun monitorLabels(res: android.content.res.Resources) = MonitorLabels(
+    appName = res.getString(R.string.app_name),
+    recording = res.getString(R.string.notif_recording),
+    monitoring = res.getString(R.string.notif_monitoring),
+    hud = res.getString(R.string.overlay_running),
+    waiting = res.getString(R.string.notif_waiting),
+    good = res.getString(R.string.quality_good),
+    fair = res.getString(R.string.quality_fair),
+    poor = res.getString(R.string.quality_poor),
+    band = res.getString(R.string.status_bar_band),
+    outOfService = res.getString(R.string.dashboard_out_of_service),
+    emergencyOnly = res.getString(R.string.dashboard_emergency),
+    radioOff = res.getString(R.string.no_service_radio_off_short),
+    noServiceChip = res.getString(R.string.no_service_chip),
+)

@@ -95,6 +95,7 @@ object MonitorFormatter {
         labels: MonitorLabels,
         thresholds: SignalThresholds = SignalThresholds.STANDARD,
         rxBps: Long? = null,
+        fields: NotificationFields = NotificationFields.DEFAULT,
     ): MonitorNotificationContent {
         val cell = snapshot.serving
         val sessionActive = recording || monitoring
@@ -104,7 +105,7 @@ object MonitorFormatter {
         val noService = snapshot.network.noService.takeIf { cell == null }
         val title = noService?.let { formatNoServiceTitle(it, snapshot.network.operatorName, labels) }
             ?: formatTitle(cell, snapshot.network.operatorName, quality, labels)
-        val text = if (noService != null) "" else formatBody(cell, rxBps, recording, monitoring, labels)
+        val text = if (noService != null) "" else formatBody(cell, rxBps, recording, monitoring, labels, fields.body, otherSim(snapshot))
         val shortCriticalText = when {
             !sessionActive -> null
             noService != null -> labels.noServiceChip
@@ -129,7 +130,7 @@ object MonitorFormatter {
             shortCriticalText = shortCriticalText,
             iconSpec = iconSpec,
             signalLevel = signalLevel(cell?.rsrp, thresholds),
-            metrics = formatMetrics(cell, labels),
+            metrics = formatMetrics(cell, labels, fields.metrics, rxBps),
             recordingStartedAtMs = if (recording) recordingStartedAtMs else null,
             stopAction = stopAction,
             requestLiveUpdate = sessionActive,
@@ -182,25 +183,55 @@ object MonitorFormatter {
         recording: Boolean,
         monitoring: Boolean,
         labels: MonitorLabels,
+        fields: List<BodyField>,
+        otherSim: String?,
     ): String {
         if (cell == null) {
             return if (recording || monitoring) labels.waiting else labels.hud
         }
-        return listOfNotNull(
-            cell.pci?.let { "PCI $it" },
-            cell.sinr?.let { "SINR ${fmtSigned(it)} dB" },
-            rxBps?.takeIf { it > 0 }?.let { "↓ ${String.format(java.util.Locale.US, "%.1f", it / 1_000_000.0)} Mbps" },
-        ).joinToString(" · ")
+        return fields.mapNotNull { f ->
+            when (f) {
+                BodyField.PCI -> cell.pci?.let { "PCI $it" }
+                BodyField.SINR -> cell.sinr?.let { "SINR ${fmtSigned(it)} dB" }
+                BodyField.RSRQ -> cell.rsrq?.let { "RSRQ ${fmtSigned(it)} dB" }
+                BodyField.DOWNLINK -> rxBps?.takeIf { it > 0 }?.let { "↓ ${String.format(java.util.Locale.US, "%.1f", it / 1_000_000.0)} Mbps" }
+                BodyField.CELL_ID -> cell.cellId?.let { "CID $it" }
+                BodyField.TAC -> cell.tac?.let { "TAC $it" }
+                BodyField.ARFCN -> cell.arfcn?.let { "ARFCN $it" }
+                BodyField.OTHER_SIM -> otherSim
+            }
+        }.joinToString(" · ")
     }
 
-    /** RSRP, SINR and band: what a glance at the lock screen should answer. */
-    internal fun formatMetrics(cell: CellEntry?, labels: MonitorLabels): List<MetricSpec> {
-        if (cell == null) return emptyList()
+    /** The SIM not on show, as "operator band RSRP", for a dual-SIM phone; null with one SIM. */
+    internal fun otherSim(snapshot: Snapshot): String? {
+        val other = snapshot.sims.firstOrNull { it.subId != snapshot.sim?.subId } ?: return null
+        val sum = snapshot.simSummaries[other.subId] ?: return null
         return listOfNotNull(
-            cell.rsrp?.let { MetricSpec("RSRP", intValue = it, unit = "dBm") },
-            cell.sinr?.let { MetricSpec("SINR", intValue = it, unit = "dB") },
-            primaryBand(cell)?.let { MetricSpec(labels.band, text = it) },
-        )
+            other.label,
+            sum.cell?.bandLabel?.takeIf { it != "—" },
+            sum.rsrp?.let { "${fmtSigned(it)} dBm" },
+        ).joinToString(" ").takeIf { sum.rsrp != null || sum.cell != null }
+    }
+
+    /** The chosen figures for the lock screen, RSRP, SINR and band unless changed. */
+    internal fun formatMetrics(
+        cell: CellEntry?,
+        labels: MonitorLabels,
+        fields: List<MetricField> = NotificationFields.DEFAULT.metrics,
+        rxBps: Long? = null,
+    ): List<MetricSpec> {
+        if (cell == null) return emptyList()
+        return fields.mapNotNull { f ->
+            when (f) {
+                MetricField.RSRP -> cell.rsrp?.let { MetricSpec("RSRP", intValue = it, unit = "dBm") }
+                MetricField.SINR -> cell.sinr?.let { MetricSpec("SINR", intValue = it, unit = "dB") }
+                MetricField.RSRQ -> cell.rsrq?.let { MetricSpec("RSRQ", intValue = it, unit = "dB") }
+                MetricField.BAND -> primaryBand(cell)?.let { MetricSpec(labels.band, text = it) }
+                MetricField.PCI -> cell.pci?.let { MetricSpec("PCI", text = "$it") }
+                MetricField.DOWNLINK -> MetricSpec("↓", text = compactRate(rxBps) + "bps")
+            }
+        }
     }
 
     /** Splits the fair band in half so four bars carry more than the three quality colours do. */
