@@ -8,7 +8,7 @@
 
     <!-- permission gate -->
     <string name="perm_title">Phone and location permissions are required</string>
-    <string name="perm_body">Android only exposes cell identifiers (cell ID, PCI, …) when both Phone and Location are granted. Location is used solely to read cell information and never leaves the device.</string>
+    <string name="perm_body">Android only exposes cell identifiers (cell ID, PCI, …) when both Phone and Location are granted. Location is also used for maps, tracks and site estimates. Recorded data stays on the device; the map looks up place names and loads map tiles over the network.</string>
     <string name="perm_denied_forever">Permission is set to “Don’t allow”. Change it in Settings.</string>
     <string name="perm_open_settings">Open Settings</string>
     <string name="perm_grant">Grant permissions</string>
@@ -31,7 +31,7 @@
     <string name="ping">Ping</string>
     <string name="ping_host">Ping host</string>
     <string name="ping_p1">Sends one ICMP echo per interval via /system/bin/ping. Falls back to TCP connect time to port 443 when ICMP is unavailable.</string>
-    <string name="ping_p2">The Traffic tab shows the RTT trend with min / avg / max / jitter / loss.</string>
+    <string name="ping_p2">The Signal tab shows the RTT trend with min / avg / max / jitter / loss.</string>
     <string name="gnb_bits">gNB ID length</string>
     <string name="gnb_bits_p1">The NR NCI (36 bit) is gNB ID + cell ID; operators choose a gNB ID length between 22 and 32 bits.</string>
     <string name="gnb_bits_p2">24 is common in Japan and Europe, 22 in the US. A wrong value only shifts the gNB / cell split; the NCI itself is unaffected.</string>
@@ -53,7 +53,7 @@
     <string name="group_display">Display</string>
     <string name="pip_auto">PiP on Home</string>
     <string name="pip_auto_p1">Leaving with Home keeps the serving HUD in a picture-in-picture window.</string>
-    <string name="pip_auto_p2">The header icon still opens PiP when this is off. Overlay on disables auto-enter so the two do not stack. While the PiP window is showing, Android counts the app as on screen and hides its status-bar chip.</string>
+    <string name="pip_auto_p2">The menu on Home still opens PiP when this is off. Overlay on disables auto-enter so the two do not stack. While the PiP window is showing, Android counts the app as on screen and hides its status-bar chip.</string>
     <string name="overlay">Overlay</string>
     <string name="overlay_p1">A draggable HUD stays above other apps. Android will ask for “Display over other apps”.</string>
     <string name="overlay_p2">Tap the HUD to switch between the serving view and the throughput / history view. Drag to move; its position is remembered. Overlay on turns off auto-PiP.</string>
@@ -106,14 +106,14 @@
     <string name="session_recording">Record session</string>
     <string name="csv_recording">recording</string>
     <string name="csv_stopped">stopped</string>
-    <string name="session_recording_p1">Measurements are written to the database continuously. Recording marks a session range so it stays protected from automatic cleanup.</string>
+    <string name="session_recording_p1">Recording saves the range as a session in the database and protects it from automatic cleanup. With Always record on, the data is already stored and recording marks it as a session.</string>
     <string name="session_recording_p2">Export any session to CSV, JSONL, or GPX from Logs.</string>
     <string name="session_start_title">Start recording</string>
     <string name="session_retroactive_desc">Choose where the session starts. Picking a past time includes what was already measured.</string>
     <string name="session_retroactive_now">From now</string>
     <string name="session_start_confirm">Start</string>
     <string name="session_save_recent">Save recent</string>
-    <string name="session_save_recent_summary">Save the last 5–60 minutes as a session.</string>
+    <string name="session_save_recent_summary">Save a recent time range as a session.</string>
     <string name="session_export_csv">CSV</string>
     <string name="session_export_jsonl">JSONL (replay format)</string>
     <string name="session_export_gpx">GPX track</string>
@@ -325,8 +325,8 @@
     <string name="backup_import">Restore</string>
     <string name="backup_restore_settings">Restore settings too</string>
     <string name="backup_working">Working…</string>
-    <string name="backup_exported">Exported: %1$s, %2$s</string>
-    <string name="backup_imported">Restored: %1$s, %2$s</string>
+    <string name="backup_exported">Exported: %1$s · %2$s</string>
+    <string name="backup_imported">Restored: %1$s · %2$s</string>
     <plurals name="backup_sessions">
         <item quantity="one">%d session</item>
         <item quantity="other">%d sessions</item>
@@ -356,7 +356,7 @@
     <string name="cell_pending">Cell information not received yet.</string>
     <string name="cell_pending_standby">No cell information received for this SIM. Standby measurements may be unavailable.</string>
     <string name="no_service_out">Out of service. The phone is not connected to any cell.</string>
-    <string name="no_service_emergency">Emergency calls only. The phone is not registered to a cell.</string>
+    <string name="no_service_emergency">Emergency calls only. The phone is not registered to a network.</string>
     <string name="no_service_radio_off">The cellular radio is off (airplane mode or similar).</string>
     <string name="no_service_radio_off_short">Radio off</string>
     <string name="no_service_chip">No svc</string>
@@ -471,7 +471,7 @@
     <string name="nr_unknown">5G state unknown</string>
     <string name="more_visits">Visited cells</string>
     <string name="visits_scope">Serving cells seen on the selected SIM, counted once per cell change. Tap a cell to add a note.</string>
-    <string name="visits_search">Search SIM, PLMN, band, cell ID or note</string>
+    <string name="visits_search">Search SIM, band, cell ID…</string>
     <string name="visits_failed">Could not read or save the cell ledger. Existing files have been preserved.</string>
     <string name="visits_empty">Waiting for a serving-cell observation</string>
     <string name="visits_note">Cell note</string>
@@ -505,7 +505,7 @@
     <string name="visits_method_ta">TA multilateration</string>
     <string name="visits_method_centroid_short">Centroid</string>
     <string name="visits_method_ta_short">TA</string>
-    <string name="visits_site_confidence">Confidence</string>
+    <string name="visits_site_confidence">Error radius</string>
     <string name="visits_site_observations">Observations</string>
     <string name="visits_site_obs_progress">%1$d / %2$d (need %2$d to estimate)</string>
     <string name="visits_site_no_gps">No usable GPS fixes yet</string>
@@ -611,7 +611,7 @@
     <string name="group_monitoring">Background monitoring</string>
     <string name="bg_monitoring">Background monitoring</string>
     <string name="bg_monitoring_summary">Keeps cell and GPS sampling alive when the app is in the background.</string>
-    <string name="bg_monitoring_p1">Runs a location foreground service so Android does not throttle cell scans or GPS updates after you leave the app. CSV recording starts the same service automatically.</string>
+    <string name="bg_monitoring_p1">Runs a location foreground service so Android does not throttle cell scans or GPS updates after you leave the app. Session recording starts the same service automatically.</string>
     <string name="bg_monitoring_p2">Shares one notification with the HUD overlay when both are active. If notification permission is denied, background sampling still runs without a status-bar readout.</string>
     <string name="status_bar_metric">Status-bar readout</string>
     <string name="status_bar_metric_summary">How the readout appears while monitoring or recording, and what it shows.</string>
@@ -703,15 +703,15 @@
         <item>NW</item>
     </string-array>
     <string name="home_cards_always">Always</string>
-    <string name="idle_mode">While idle</string>
+    <string name="idle_mode">While the screen is off</string>
     <string name="idle_mode_summary">Recording while the phone lies still with the screen off (Doze).</string>
     <string name="idle_mode_pause">Pause</string>
     <string name="idle_mode_sparse">Every 10 min</string>
     <string name="idle_mode_keep">Keep on</string>
     <string name="idle_mode_p1">Left still with the screen off, Android puts the phone into Doze and stops the CPU, so recording stops too. Pause leaves it so: no battery cost, and the chart shows the time as unrecorded.</string>
-    <string name="idle_mode_p2">Every 10 min wakes the phone briefly about every ten minutes to take a few readings. Keep on holds the phone awake and records every second; it needs CellScope exempt from battery optimisation and costs noticeably more battery overnight.</string>
+    <string name="idle_mode_p2">Every 10 min wakes the phone briefly about every ten minutes to take a few readings. Keep on holds the phone awake and records at the update interval; it needs CellScope exempt from battery optimisation and costs noticeably more battery overnight.</string>
     <string name="idle_mode_keep_needs_exemption">Doze ignores CellScope until it is exempt from battery optimisation.</string>
-    <string name="idle_mode_exempt_button">Exempt from battery optimisation</string>
+    <string name="idle_mode_exempt_button">Disable battery optimisation</string>
     <string name="chart_gap">Not recorded</string>
     <string name="map_view">View</string>
     <string name="map_view_line">Track</string>
@@ -720,5 +720,5 @@
     <string name="map_hex_all_bands">All bands</string>
     <string name="map_hex_play">Play</string>
     <string name="map_hex_pause">Pause</string>
-    <string name="map_hex_status">Up to %1$s · %2$s cells · %3$d</string>
+    <string name="map_hex_status">Up to %1$s · %2$s hexagons · %3$d</string>
 </resources>
