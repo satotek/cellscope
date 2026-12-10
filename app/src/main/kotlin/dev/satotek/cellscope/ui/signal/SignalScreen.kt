@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
@@ -108,10 +109,16 @@ fun SignalScreen(
     val windowMs = minutes * 60_000L
     // Right edge of a panned view; null follows the newest sample. Pinning an absolute time keeps
     // the view still while new samples keep arriving.
-    var pinnedEnd by rememberSaveable(s.sim?.subId) { mutableStateOf<Long?>(null) }
+    var pinnedEnd by rememberSaveable(s.sim?.subId) {
+        // A cursor handed in holds the view still, as one placed by a tap does.
+        mutableStateOf(initialCursorT?.let { t -> h.lastOrNull()?.t?.let { newest -> if (t < newest - windowMs) (t + windowMs / 2).coerceAtMost(newest) else newest } })
+    }
     // The gesture hint pushed the charts down on every visit; once a tap or pan shows the gestures
     // are known, it is retired for good.
     val usedGestures = cursorT != null || pinnedEnd != null
+    // Decided once per visit: hiding the hint the moment a drag starts would shift the charts under
+    // the finger, so it goes on the next visit instead.
+    val hintThisVisit = remember { showGestureHint }
     LaunchedEffect(usedGestures, showGestureHint) { if (usedGestures && showGestureHint) onGestureLearned() }
     val latest = h.lastOrNull()?.t ?: 0L
     val viewEnd = pinnedEnd ?: latest
@@ -149,7 +156,11 @@ fun SignalScreen(
         detailsOpen = false
         pinnedEnd = null
     }
-    val pan = Modifier.timePan(h, windowMs, pinnedEnd, blocked = { scrubbing.value }, onPan = { pinnedEnd = it }, onZoom = { step ->
+    val pan = Modifier.timePan(h, windowMs, pinnedEnd, blocked = { scrubbing.value }, onPan = { end ->
+        // A placed cursor holds the view still, so reaching the newest sample parks there instead
+        // of resuming the live window that would slide the cursor away.
+        pinnedEnd = end ?: if (cursorT != null) samplesNow.lastOrNull()?.t else null
+    }, onZoom = { step ->
         val i = ChartWindows.minutes.indexOf(minutes) + step
         if (i in ChartWindows.minutes.indices) minutes = ChartWindows.minutes[i]
     })
@@ -226,22 +237,28 @@ fun SignalScreen(
                             ) { Text(stringResource(R.string.signal_minutes, m), style = MaterialTheme.typography.labelMedium) }
                         }
                     }
-                    pinnedEnd?.let { end ->
+                    // Always present, live or not: a row that appeared and vanished with panning
+                    // shifted every chart under the finger the moment a drag reached the newest sample.
+                    if (latest > 0L) {
                         val fmt = remember { java.text.SimpleDateFormat("HH:mm:ss", java.util.Locale.getDefault()) }
-                        Row(Modifier.fillMaxWidth().padding(top = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Row(Modifier.fillMaxWidth().padding(top = 6.dp).heightIn(min = ButtonDefaults.MinHeight), verticalAlignment = Alignment.CenterVertically) {
                             Text(
-                                stringResource(R.string.signal_viewing, fmt.format(java.util.Date(end - windowMs)), fmt.format(java.util.Date(end))),
+                                stringResource(R.string.signal_viewing, fmt.format(java.util.Date(viewEnd - windowMs)), fmt.format(java.util.Date(viewEnd))),
                                 fontFamily = Numeric,
                                 style = MaterialTheme.typography.bodySmall,
-                                color = Palette.accent,
+                                color = if (pinnedEnd != null) Palette.accent else Palette.textDim,
                                 modifier = Modifier.weight(1f),
                             )
-                            TextButton(onClick = { clearCursor() }, contentPadding = ButtonDefaults.ExtraSmallContentPadding) {
-                                Text(stringResource(R.string.signal_go_live))
+                            if (pinnedEnd != null) {
+                                TextButton(onClick = { clearCursor() }, contentPadding = ButtonDefaults.ExtraSmallContentPadding) {
+                                    Text(stringResource(R.string.signal_go_live))
+                                }
+                            } else {
+                                Text(stringResource(R.string.signal_live), style = MaterialTheme.typography.labelMedium, color = Palette.good, modifier = Modifier.padding(horizontal = 12.dp))
                             }
                         }
                     }
-                    if (pinnedEnd == null && showGestureHint) {
+                    if (hintThisVisit) {
                         Text(stringResource(R.string.signal_pan_hint), fontSize = 11.sp, color = Palette.textDim, modifier = Modifier.padding(top = 4.dp))
                     }
                 }
