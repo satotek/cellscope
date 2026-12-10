@@ -16,14 +16,15 @@ enum class SettingsBlock { APPEARANCE, HOME_CARDS, HUD, MONITORING, MEASURE, REC
 /**
  * The settings pages, grouped by what someone opens settings to do rather than by which part of the
  * app implements it: the floating HUD sits with Home and the notification because all three are
- * about what stays on screen, not with the theme.
+ * about what stays on screen, not with the theme. The radio controls sit with the privilege level
+ * because none of them works without root or priv-app, so why one is greyed out is on the same page.
  */
 enum class SettingsGroup(val id: String, @param:StringRes val title: Int, @param:StringRes val summary: Int, val icon: ImageVector, val blocks: List<SettingsBlock>) {
     LOOK("look", R.string.settings_group_look, R.string.settings_group_look_summary, Icons.Outlined.Palette, listOf(SettingsBlock.APPEARANCE)),
     HOME("home", R.string.settings_group_home, R.string.settings_group_home_summary, Icons.Outlined.Dashboard, listOf(SettingsBlock.HOME_CARDS, SettingsBlock.HUD, SettingsBlock.MONITORING)),
-    MEASURE("measure", R.string.group_measure, R.string.settings_group_measure_summary, Icons.Outlined.Tune, listOf(SettingsBlock.MEASURE)),
+    MEASURE("measure", R.string.group_measure, R.string.settings_group_measure_summary, Icons.Outlined.Tune, listOf(SettingsBlock.MEASURE, SettingsBlock.CELL_ID)),
     RECORD("record", R.string.group_record, R.string.settings_group_record_summary, Icons.Outlined.Storage, listOf(SettingsBlock.RECORDING, SettingsBlock.SNAPSHOTS_STORAGE)),
-    ADVANCED("advanced", R.string.settings_group_advanced, R.string.settings_group_advanced_summary, Icons.Outlined.AdminPanelSettings, listOf(SettingsBlock.PRIVILEGE, SettingsBlock.RADIO, SettingsBlock.CELL_ID)),
+    PRIVILEGE("privilege", R.string.settings_group_advanced, R.string.settings_group_advanced_summary, Icons.Outlined.AdminPanelSettings, listOf(SettingsBlock.PRIVILEGE, SettingsBlock.RADIO)),
     ;
 
     companion object {

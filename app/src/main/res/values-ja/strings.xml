@@ -696,10 +696,10 @@
     <string name="settings_group_look_summary">テーマ・言語・電波の色分け・ナビゲーション</string>
     <string name="settings_group_home">ホームと通知</string>
     <string name="settings_group_home_summary">ホームのカード・HUD・常駐通知</string>
-    <string name="settings_group_measure_summary">更新間隔・Ping・速度測定サーバー</string>
+    <string name="settings_group_measure_summary">更新間隔・Ping・速度測定サーバー・セル ID の形式</string>
     <string name="settings_group_record_summary">記録・GPS・画面オフ中の記録・スナップショット・保存</string>
-    <string name="settings_group_advanced">権限と高度な設定</string>
-    <string name="settings_group_advanced_summary">権限レベル・RAT 固定・接続・セル ID の形式</string>
+    <string name="settings_group_advanced">権限と無線の操作</string>
+    <string name="settings_group_advanced_summary">権限レベル・RAT 固定・Wi-Fi・機内モード・再登録</string>
     <string name="settings_alias_theme">ダーク ライト アクセント 色 dark light</string>
     <string name="settings_alias_thresholds">しきい値 色 良好 普通 カスタム threshold</string>
     <string name="settings_alias_notification">通知 notification</string>

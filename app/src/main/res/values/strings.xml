@@ -734,10 +734,10 @@
     <string name="settings_group_look_summary">Theme, language, signal colours, navigation</string>
     <string name="settings_group_home">Home and notifications</string>
     <string name="settings_group_home_summary">Home cards, HUD, ongoing notification</string>
-    <string name="settings_group_measure_summary">Update interval, ping, speed test server</string>
+    <string name="settings_group_measure_summary">Update interval, ping, speed test server, cell ID format</string>
     <string name="settings_group_record_summary">Recording, GPS, screen-off behaviour, snapshots, storage</string>
-    <string name="settings_group_advanced">Privileges and advanced</string>
-    <string name="settings_group_advanced_summary">Privilege level, RAT lock, connectivity, cell ID format</string>
+    <string name="settings_group_advanced">Privileges and radio control</string>
+    <string name="settings_group_advanced_summary">Privilege level, RAT lock, Wi-Fi, airplane mode, re-registration</string>
     <string name="settings_alias_theme">dark light accent colour</string>
     <string name="settings_alias_thresholds">threshold colour good fair poor custom</string>
     <string name="settings_alias_notification">notification</string>
