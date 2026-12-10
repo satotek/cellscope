@@ -70,10 +70,15 @@
     <string name="hud_opacity">Overlay opacity</string>
     <string name="signal_colours">Signal colours</string>
     <string name="signal_colours_p1">Sets the good / fair / poor boundaries used to colour RSRP, RSRQ and SINR across values, charts, the drive map and stats.</string>
-    <string name="signal_colours_p2">Strict suits urban 5G throughput checks; Lenient suits rural or indoor reception. RTT thresholds stay fixed at 50 / 120 ms.</string>
+    <string name="signal_colours_p2">Strict suits urban 5G throughput checks; Lenient suits rural or indoor reception. Custom lets you set each bound yourself. RTT thresholds stay fixed at 50 / 120 ms.</string>
     <string name="signal_preset_standard">Standard</string>
     <string name="signal_preset_strict">Strict</string>
     <string name="signal_preset_lenient">Lenient</string>
+    <string name="signal_preset_custom">Custom</string>
+    <string name="threshold_good_edge">Good from</string>
+    <string name="threshold_fair_edge">Fair from</string>
+    <string name="threshold_now">Now %1$s %2$s</string>
+    <string name="threshold_custom_hint">Drag the handles on each bar. The ▼ marks the current reading.</string>
 
     <!-- settings: privilege -->
     <string name="group_privilege">Privilege</string>

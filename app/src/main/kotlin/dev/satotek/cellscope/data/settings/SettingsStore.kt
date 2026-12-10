@@ -211,10 +211,18 @@ class SettingsStore internal constructor(
     val signalThresholds = observe(
         Pref(
             key = "signal_thresholds",
-            read = { SignalThresholds.fromKey(prefs.getString("signal_thresholds", SignalThresholds.STANDARD.key)) },
-            write = { value -> prefs.edit { putString("signal_thresholds", value.key) } },
+            read = { SignalThresholds.read(prefs.getString("signal_thresholds", SignalThresholds.STANDARD.key), prefs.getString(KEY_CUSTOM_THRESHOLDS, null)) },
+            write = { value ->
+                prefs.edit {
+                    putString("signal_thresholds", value.key)
+                    if (value.key == SignalThresholds.CUSTOM_KEY) putString(KEY_CUSTOM_THRESHOLDS, value.encodeBounds())
+                }
+            },
         ),
     )
+
+    /** The custom bounds last saved, kept while a preset is chosen so picking "custom" again restores them. */
+    fun savedCustomThresholds(): SignalThresholds? = SignalThresholds.decodeBounds(prefs.getString(KEY_CUSTOM_THRESHOLDS, null))
 
     val hudSize = observe(
         Pref(
@@ -385,6 +393,7 @@ class SettingsStore internal constructor(
         private const val PREFS_FILE = "settings"
         private const val LEGACY_PANEL_PREFS = "inspector"
         private const val KEY_STACKED_PANELS = "stack_panels"
+        private const val KEY_CUSTOM_THRESHOLDS = "signal_thresholds_custom"
         private val DEFAULT_STACKED_PANELS = listOf("RSRP", "SINR", "SPEED", "RTT")
     }
 }

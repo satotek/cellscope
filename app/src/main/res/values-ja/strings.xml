@@ -62,10 +62,15 @@
     <string name="hud_opacity">オーバーレイの不透明度</string>
     <string name="signal_colours">電波の色分け基準</string>
     <string name="signal_colours_p1">数値・グラフ・走行マップ・統計で RSRP / RSRQ / SINR を良好・可・不良に色分けするしきい値を選びます。</string>
-    <string name="signal_colours_p2">「厳しめ」は都市部の 5G 速度確認向き、「緩め」は屋内や郊外の圏内確認向きです。RTT のしきい値は 50 / 120 ms で固定です。</string>
+    <string name="signal_colours_p2">「厳しめ」は都市部の 5G 速度確認向き、「緩め」は屋内や郊外の圏内確認向きです。「カスタム」では境目を自分で決められます。RTT のしきい値は 50 / 120 ms で固定です。</string>
     <string name="signal_preset_standard">標準</string>
     <string name="signal_preset_strict">厳しめ</string>
     <string name="signal_preset_lenient">緩め</string>
+    <string name="signal_preset_custom">カスタム</string>
+    <string name="threshold_good_edge">良好の下限</string>
+    <string name="threshold_fair_edge">普通の下限</string>
+    <string name="threshold_now">今の値 %1$s %2$s</string>
+    <string name="threshold_custom_hint">バーのつまみをドラッグして決めます。▼ は今の値です。</string>
 
     <string name="group_privilege">権限レベル</string>
     <string name="root_mode">root モード</string>

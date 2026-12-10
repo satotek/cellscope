@@ -264,6 +264,13 @@ class MainViewModel(private val dependencies: AppDependencies) : ViewModel() {
         settings.signalThresholds.value = thresholds
     }
 
+    /** Switches to custom bounds, starting from the last custom set or else from the current preset. */
+    fun useCustomThresholds() {
+        val current = settings.signalThresholds.value
+        if (current.key == SignalThresholds.CUSTOM_KEY) return
+        settings.signalThresholds.value = settings.savedCustomThresholds() ?: current.copy(key = SignalThresholds.CUSTOM_KEY)
+    }
+
     /** Home gesture enters PiP. Default on; the header icon still works when this is off. */
     val pipAuto: StateFlow<Boolean> = settings.pipAuto.flow
     fun setPipAuto(on: Boolean) {

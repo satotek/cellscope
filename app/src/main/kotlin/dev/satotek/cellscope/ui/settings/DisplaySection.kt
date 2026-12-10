@@ -66,6 +66,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.satotek.cellscope.MainViewModel
 import dev.satotek.cellscope.R
 import dev.satotek.cellscope.data.model.SignalThresholds
+import dev.satotek.cellscope.data.model.ThresholdMetric
 import dev.satotek.cellscope.overlay.HudSize
 import dev.satotek.cellscope.ui.components.ChoiceChips
 import dev.satotek.cellscope.ui.components.GroupDivider
@@ -174,24 +175,42 @@ internal fun LazyListScope.displaySection(vm: MainViewModel) {
             SettingHeading(stringResource(R.string.signal_colours), Icons.Outlined.SignalCellularAlt) {
                 InfoButton(stringResource(R.string.signal_colours), stringResource(R.string.signal_colours_p1), stringResource(R.string.signal_colours_p2))
             }
+            val custom = appearance.thresholds.key == SignalThresholds.CUSTOM_KEY
             ChoiceChips(
                 listOf(
-                    SignalThresholds.STANDARD to stringResource(R.string.signal_preset_standard),
-                    SignalThresholds.STRICT to stringResource(R.string.signal_preset_strict),
-                    SignalThresholds.LENIENT to stringResource(R.string.signal_preset_lenient),
+                    SignalThresholds.STANDARD.key to stringResource(R.string.signal_preset_standard),
+                    SignalThresholds.STRICT.key to stringResource(R.string.signal_preset_strict),
+                    SignalThresholds.LENIENT.key to stringResource(R.string.signal_preset_lenient),
+                    SignalThresholds.CUSTOM_KEY to stringResource(R.string.signal_preset_custom),
                 ),
-                appearance.thresholds,
-                { vm.setSignalThresholds(it) },
+                appearance.thresholds.key,
+                { key -> if (key == SignalThresholds.CUSTOM_KEY) vm.useCustomThresholds() else vm.setSignalThresholds(SignalThresholds.fromKey(key)) },
             )
-            UnderRow {
-                val t = appearance.thresholds
-                fun fmtDb(v: Int) = if (v < 0) "−${-v}" else "$v"
+            if (custom) {
+                val snapshot by vm.state.collectAsStateWithLifecycle()
+                val serving = snapshot.serving
                 Text(
-                    "RSRP ${fmtDb(t.rsrpGood)} / ${fmtDb(t.rsrpFair)} dBm · RSRQ ${fmtDb(t.rsrqGood)} / ${fmtDb(t.rsrqFair)} dB · SINR ${fmtDb(t.sinrGood)} / ${fmtDb(t.sinrFair)} dB",
-                    fontFamily = Numeric,
+                    stringResource(R.string.threshold_custom_hint),
                     style = MaterialTheme.typography.bodySmall,
                     color = Palette.textDim,
+                    modifier = Modifier.padding(start = SettingTextStart, end = 16.dp, bottom = 4.dp),
                 )
+                ThresholdEditor(
+                    appearance.thresholds,
+                    mapOf(ThresholdMetric.RSRP to serving?.rsrp, ThresholdMetric.RSRQ to serving?.rsrq, ThresholdMetric.SINR to serving?.sinr),
+                    { vm.setSignalThresholds(it) },
+                )
+            } else {
+                UnderRow {
+                    val t = appearance.thresholds
+                    fun fmtDb(v: Int) = if (v < 0) "−${-v}" else "$v"
+                    Text(
+                        "RSRP ${fmtDb(t.rsrpGood)} / ${fmtDb(t.rsrpFair)} dBm · RSRQ ${fmtDb(t.rsrqGood)} / ${fmtDb(t.rsrqFair)} dB · SINR ${fmtDb(t.sinrGood)} / ${fmtDb(t.sinrFair)} dB",
+                        fontFamily = Numeric,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = Palette.textDim,
+                    )
+                }
             }
             GroupDivider()
             SettingHeading(stringResource(R.string.nav_style), Icons.Outlined.Explore)
