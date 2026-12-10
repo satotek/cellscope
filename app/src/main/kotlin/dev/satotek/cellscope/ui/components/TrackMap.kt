@@ -19,6 +19,7 @@ import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.MyLocation
@@ -40,6 +41,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.toArgb
@@ -675,10 +677,12 @@ fun TrackMap(
 
 @Composable
 private fun MapModeButton(selected: Boolean, label: String, icon: ImageVector, onClick: () -> Unit) {
+    // On the pale light map a flat tonal button blends in; a small shadow lifts it off the tiles.
+    val lift = if (MaterialTheme.colorScheme.background.luminance() >= 0.5f) Modifier.shadow(3.dp, CircleShape, clip = false) else Modifier
     if (selected) {
-        FilledIconButton(onClick = onClick, modifier = Modifier.size(36.dp)) { Icon(icon, label, Modifier.size(18.dp)) }
+        FilledIconButton(onClick = onClick, modifier = lift.size(36.dp)) { Icon(icon, label, Modifier.size(18.dp)) }
     } else {
-        FilledTonalIconButton(onClick = onClick, modifier = Modifier.size(36.dp)) { Icon(icon, label, Modifier.size(18.dp)) }
+        FilledTonalIconButton(onClick = onClick, modifier = lift.size(36.dp)) { Icon(icon, label, Modifier.size(18.dp)) }
     }
 }
 

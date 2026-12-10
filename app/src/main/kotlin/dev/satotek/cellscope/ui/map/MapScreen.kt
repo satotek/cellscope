@@ -24,6 +24,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Pause
@@ -64,7 +65,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.layout.onSizeChanged
@@ -404,103 +407,110 @@ fun MapScreen(vm: MainViewModel, s: Snapshot, history: HistoryWindow = HistoryWi
             controller = mapController,
             hexes = hexGeo,
             actions = {
-                FilledTonalIconButton(
-                    onClick = { showLayersSheet = true },
-                    modifier = Modifier.size(36.dp),
-                    colors = IconButtonDefaults.filledTonalIconButtonColors(
-                        containerColor = if (showSites || hexMode || metric != TrackMetric.RSRP) {
-                            MaterialTheme.colorScheme.secondaryContainer
-                        } else {
-                            MaterialTheme.colorScheme.surfaceContainerHigh
-                        },
-                    ),
-                ) {
-                    Icon(Icons.Outlined.Layers, stringResource(R.string.map_layers), Modifier.size(20.dp))
-                }
-                FilledTonalIconButton(
-                    onClick = shareMap,
-                    enabled = !sharing,
-                    modifier = Modifier.size(36.dp),
-                    colors = IconButtonDefaults.filledTonalIconButtonColors(
-                        containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
-                    ),
-                ) {
-                    Icon(Icons.Outlined.Share, stringResource(R.string.map_share), Modifier.size(19.dp))
+                MapOverlayTheme {
+                    FilledTonalIconButton(
+                        onClick = { showLayersSheet = true },
+                        modifier = Modifier.mapOverlayShadow(CircleShape).size(36.dp),
+                        colors = IconButtonDefaults.filledTonalIconButtonColors(
+                            containerColor = if (showSites || hexMode || metric != TrackMetric.RSRP) {
+                                MaterialTheme.colorScheme.secondaryContainer
+                            } else {
+                                MaterialTheme.colorScheme.surfaceContainerHigh
+                            },
+                        ),
+                    ) {
+                        Icon(Icons.Outlined.Layers, stringResource(R.string.map_layers), Modifier.size(20.dp))
+                    }
+                    FilledTonalIconButton(
+                        onClick = shareMap,
+                        enabled = !sharing,
+                        modifier = Modifier.mapOverlayShadow(CircleShape).size(36.dp),
+                        colors = IconButtonDefaults.filledTonalIconButtonColors(
+                            containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                        ),
+                    ) {
+                        Icon(Icons.Outlined.Share, stringResource(R.string.map_share), Modifier.size(19.dp))
+                    }
                 }
             },
             accuracy = if (isLiveRange) s.location?.let { (lat, lon) -> s.locationAccuracyM?.let { Triple(lat, lon, it) } } else null,
         )
-        Column(
-            Modifier
-                .fillMaxWidth()
-                .padding(12.dp)
-                .onSizeChanged { overlayHeight = with(density) { it.height.toDp() } },
-        ) {
-            HeaderCard(s, placeName, servingSiteDistanceM, lastFix)
-            Spacer(Modifier.height(8.dp))
-            // The period chips get the full width; the map's own actions live in the right-hand stack.
-            Row(
-                Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
+        MapOverlayTheme {
+            Column(
+                Modifier
+                    .fillMaxWidth()
+                    .padding(12.dp)
+                    .onSizeChanged { overlayHeight = with(density) { it.height.toDp() } },
             ) {
-                MapWindows.forEach { m ->
-                    val label = if (m == 60) {
-                        stringResource(R.string.map_period_1h)
-                    } else {
-                        stringResource(R.string.signal_minutes, m)
+                HeaderCard(s, placeName, servingSiteDistanceM, lastFix)
+                Spacer(Modifier.height(8.dp))
+                // The period chips get the full width; the map's own actions live in the right-hand stack.
+                Row(
+                    Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    MapWindows.forEach { m ->
+                        val label = if (m == 60) {
+                            stringResource(R.string.map_period_1h)
+                        } else {
+                            stringResource(R.string.signal_minutes, m)
+                        }
+                        FilterChip(
+                            selected = periodKind == PERIOD_MIN && minutes == m,
+                            onClick = {
+                                periodKind = PERIOD_MIN
+                                minutes = m
+                                selectedT = null
+                            },
+                            label = { Text(label) },
+                            colors = overlayChipColors(),
+                            elevation = overlayChipElevation(),
+                        )
                     }
                     FilterChip(
-                        selected = periodKind == PERIOD_MIN && minutes == m,
+                        selected = periodKind == PERIOD_TODAY,
                         onClick = {
-                            periodKind = PERIOD_MIN
-                            minutes = m
+                            periodKind = PERIOD_TODAY
                             selectedT = null
                         },
-                        label = { Text(label) },
+                        label = { Text(stringResource(R.string.map_period_today)) },
                         colors = overlayChipColors(),
+                        elevation = overlayChipElevation(),
+                    )
+                    val sessionChipLabel = if (periodKind == PERIOD_SESSION && pickedSessionName.isNotBlank()) {
+                        pickedSessionName
+                    } else {
+                        stringResource(R.string.map_period_session)
+                    }
+                    FilterChip(
+                        selected = periodKind == PERIOD_SESSION,
+                        onClick = { showSessionSheet = true },
+                        leadingIcon = { Icon(Icons.Outlined.History, null, Modifier.size(16.dp)) },
+                        label = { Text(sessionChipLabel, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                        colors = overlayChipColors(),
+                        elevation = overlayChipElevation(),
                     )
                 }
-                FilterChip(
-                    selected = periodKind == PERIOD_TODAY,
-                    onClick = {
-                        periodKind = PERIOD_TODAY
-                        selectedT = null
-                    },
-                    label = { Text(stringResource(R.string.map_period_today)) },
-                    colors = overlayChipColors(),
-                )
-                val sessionChipLabel = if (periodKind == PERIOD_SESSION && pickedSessionName.isNotBlank()) {
-                    pickedSessionName
-                } else {
-                    stringResource(R.string.map_period_session)
-                }
-                FilterChip(
-                    selected = periodKind == PERIOD_SESSION,
-                    onClick = { showSessionSheet = true },
-                    leadingIcon = { Icon(Icons.Outlined.History, null, Modifier.size(16.dp)) },
-                    label = { Text(sessionChipLabel, maxLines = 1, overflow = TextOverflow.Ellipsis) },
-                    colors = overlayChipColors(),
-                )
-            }
-            if (loadingRange) {
-                Spacer(Modifier.height(8.dp))
-                Panel {
-                    Text(
-                        stringResource(R.string.map_range_loading),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = Palette.textDim,
-                    )
-                }
-            } else if (points.isEmpty()) {
-                Spacer(Modifier.height(8.dp))
-                Panel {
-                    Text(
-                        stringResource(
-                            if (periodKind == PERIOD_MIN) R.string.signal_map_empty else R.string.map_range_empty,
-                        ),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = Palette.textDim,
-                    )
+                if (loadingRange) {
+                    Spacer(Modifier.height(8.dp))
+                    Panel {
+                        Text(
+                            stringResource(R.string.map_range_loading),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = Palette.textDim,
+                        )
+                    }
+                } else if (points.isEmpty()) {
+                    Spacer(Modifier.height(8.dp))
+                    Panel {
+                        Text(
+                            stringResource(
+                                if (periodKind == PERIOD_MIN) R.string.signal_map_empty else R.string.map_range_empty,
+                            ),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = Palette.textDim,
+                        )
+                    }
                 }
             }
         }
@@ -512,11 +522,13 @@ fun MapScreen(vm: MainViewModel, s: Snapshot, history: HistoryWindow = HistoryWi
                     .fillMaxWidth()
                     .padding(start = 12.dp, end = 12.dp, bottom = 22.dp),
             ) {
-                SelectedSitePanel(
-                    s = selectedSite,
-                    distanceMeters = selectedSiteDistanceM,
-                    onDismiss = { selectedSiteKey = null },
-                )
+                MapOverlayTheme {
+                    SelectedSitePanel(
+                        s = selectedSite,
+                        distanceMeters = selectedSiteDistanceM,
+                        onDismiss = { selectedSiteKey = null },
+                    )
+                }
             }
         } else {
             Column(
@@ -526,23 +538,27 @@ fun MapScreen(vm: MainViewModel, s: Snapshot, history: HistoryWindow = HistoryWi
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 if (hexMode && hexSpan != null) {
-                    HexControls(
-                        bands = hexBands,
-                        band = hexBand,
-                        onBand = { hexBand = it },
-                        span = hexSpan,
-                        until = hexUntil,
-                        onUntil = { hexUntil = it },
-                        sizeM = hexSize,
-                        cells = hexGeo?.features()?.size ?: 0,
-                    )
+                    MapOverlayTheme {
+                        HexControls(
+                            bands = hexBands,
+                            band = hexBand,
+                            onBand = { hexBand = it },
+                            span = hexSpan,
+                            until = hexUntil,
+                            onUntil = { hexUntil = it },
+                            sizeM = hexSize,
+                            cells = hexGeo?.features()?.size ?: 0,
+                        )
+                    }
                 }
                 // Bottom metric legend pill; sits above the bottom-end attribution and opens the metric sheet on tap.
-                MapMetricLegendBar(
-                    metric = metric,
-                    legend = legend,
-                    onClick = { showLayersSheet = true },
-                )
+                MapOverlayTheme {
+                    MapMetricLegendBar(
+                        metric = metric,
+                        legend = legend,
+                        onClick = { showLayersSheet = true },
+                    )
+                }
             }
         }
     }
@@ -602,6 +618,30 @@ private fun overlayChipColors() = FilterChipDefaults.filterChipColors(
     containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
 )
 
+/** Lifts a chip off the map in light theme, where its ground alone does not set it apart. */
+@Composable
+private fun overlayChipElevation() = FilterChipDefaults.filterChipElevation(elevation = if (mapIsLight()) 3.dp else 0.dp)
+
+@Composable
+private fun mapIsLight() = MaterialTheme.colorScheme.background.luminance() >= 0.5f
+
+/**
+ * Everything drawn over the map. The light map is painted from the same pale surface containers
+ * the cards use, so cards over it lost their edges; in light theme they become white instead. Dark
+ * keeps its tonal surfaces, which already stand off the dark tiles.
+ */
+@Composable
+private fun MapOverlayTheme(content: @Composable () -> Unit) {
+    val cs = MaterialTheme.colorScheme
+    if (!mapIsLight()) return content()
+    val white = cs.surfaceContainerLowest
+    MaterialTheme(colorScheme = cs.copy(surfaceContainer = white, surfaceContainerHigh = white), content = content)
+}
+
+/** A soft shadow under a card on the light map, the other half of what sets it apart. */
+@Composable
+private fun Modifier.mapOverlayShadow(shape: Shape): Modifier = if (mapIsLight()) shadow(4.dp, shape, clip = false) else this
+
 @StringRes
 internal fun metricLabelRes(metric: TrackMetric): Int = when (metric) {
     TrackMetric.RSRP -> R.string.map_metric_rsrp
@@ -632,8 +672,9 @@ private fun MapMetricLegendBar(
             .clip(RoundedCornerShape(12.dp))
             .clickable(onClick = onClick),
         shape = RoundedCornerShape(12.dp),
-        color = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.90f),
+        color = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = if (mapIsLight()) 1f else 0.90f),
         tonalElevation = 2.dp,
+        shadowElevation = if (mapIsLight()) 3.dp else 0.dp,
     ) {
         FlowRow(
             modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
@@ -928,7 +969,7 @@ private fun HeaderCard(s: Snapshot, placeName: String?, servingSiteDistanceM: Do
     // line moves up into that space instead of sitting alone underneath.
     val stale = lastFix?.takeIf { s.location == null }
     val detailOnTop = placeName == null && s.location == null && stale == null
-    Panel(padding = 14.dp) {
+    Panel(modifier = Modifier.mapOverlayShadow(MaterialTheme.shapes.extraLarge), padding = 14.dp) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
                 if (detailOnTop) {
