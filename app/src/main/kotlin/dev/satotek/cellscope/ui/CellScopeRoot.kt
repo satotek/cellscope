@@ -153,6 +153,10 @@ fun CellScopeRoot(
     val snapshotState by vm.snapshotState.collectAsStateWithLifecycle()
     val snapshotRender by vm.snapshotRender.collectAsStateWithLifecycle()
     var tab by rememberSaveable { mutableIntStateOf(0) }
+    val homeEditing by vm.homeEditing.collectAsStateWithLifecycle()
+    // Settings can ask for the Home editor; follow it there, and drop it if the user leaves Home.
+    LaunchedEffect(homeEditing) { if (homeEditing) tab = Tab.OVERVIEW.ordinal }
+    LaunchedEffect(tab) { if (tab != Tab.OVERVIEW.ordinal) vm.setHomeEditing(false) }
     val snackbarHostState = remember { SnackbarHostState() }
     val context = LocalContext.current
     val resources = LocalResources.current
@@ -376,6 +380,9 @@ fun CellScopeRoot(
                                                         }
                                                     },
                                                     onSaveRecent = { showSaveRecentDialog = true },
+                                                    editing = homeEditing,
+                                                    onEditingChange = vm::setHomeEditing,
+                                                    onLayoutChange = { vm.setHomeCards(HomeLayout.format(it)) },
                                                 )
                                             }
 

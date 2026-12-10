@@ -745,4 +745,16 @@
     <string name="settings_alias_notification">notification</string>
     <string name="settings_alias_location">location</string>
     <string name="settings_alias_doze">doze sleep battery screen off</string>
+    <string name="home_edit_title">Edit Home</string>
+    <string name="home_edit_reset">Reset</string>
+    <string name="home_edit_done">Done</string>
+    <string name="home_edit_hint">Drag a card by its grip, or long-press it, to move it.</string>
+    <string name="home_edit_drag">Move %1$s</string>
+    <string name="home_edit_hide">Hide %1$s</string>
+    <string name="home_edit_empty">Nothing to show right now. The card appears here once it has something.</string>
+    <string name="home_edit_hidden">Hidden cards</string>
+    <string name="home_edit_hidden_none">Cards you hide with the crossed-out eye move here.</string>
+    <string name="home_edit_show">Add</string>
+    <string name="home_edit_open">Arrange Home</string>
+    <string name="home_edit_open_summary">Opens Home to move, hide and add cards. Long-pressing a card on Home does the same.</string>
 </resources>

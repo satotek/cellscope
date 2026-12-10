@@ -1,5 +1,6 @@
 package dev.satotek.cellscope.ui.overview
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -17,12 +18,15 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.FiberManualRecord
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Stop
+import androidx.compose.material.icons.outlined.Dashboard
 import androidx.compose.material.icons.outlined.PhotoCamera
 import androidx.compose.material.icons.outlined.PictureInPictureAlt
 import androidx.compose.material.icons.outlined.Save
@@ -47,7 +51,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -83,6 +89,8 @@ import dev.satotek.cellscope.ui.components.tickingState
 import dev.satotek.cellscope.ui.theme.Numeric
 import dev.satotek.cellscope.ui.theme.Palette
 import kotlinx.coroutines.delay
+import sh.calvin.reorderable.ReorderableItem
+import sh.calvin.reorderable.rememberReorderableLazyListState
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -111,39 +119,112 @@ fun OverviewScreen(
     /** Where the phone is, or was last seen when [hereFromLastFix]. */
     here: Pair<Double, Double>? = null,
     hereFromLastFix: Boolean = false,
+    /** Home is being arranged: cards get grips and hide buttons, and the header becomes a Done bar. */
+    editing: Boolean = false,
+    onEditingChange: (Boolean) -> Unit = {},
+    onLayoutChange: (List<HomeCardSlot>) -> Unit = {},
 ) {
     val serving = s.serving
-    LazyColumn(Modifier.fillMaxSize(), contentPadding = androidx.compose.foundation.layout.PaddingValues(start = 16.dp, top = 16.dp, end = 16.dp, bottom = 16.dp + LocalFabClearance.current), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        item(key = "header") { Header(s, capturing, onEnterPip, onTakeSnapshot, recording, recordingSince, onToggleRecording, onSaveRecent, nowMillis) }
+    val cc = s.root.physicalChannels
+
+    // Whether each card has something to show now; a card without stays out of Home but keeps its
+    // place in the editor.
+    fun available(card: HomeCard): Boolean = when (card) {
+        HomeCard.SIMS -> s.sims.size >= 2
+
+        HomeCard.SERVING -> true
+
+        HomeCard.NETWORK -> true
+
+        HomeCard.TICKER -> history.events.isNotEmpty()
+
+        HomeCard.SITE -> site?.estimate != null && here != null
+
+        // With nothing to list, the "CA" field under network details already says enough.
+        HomeCard.CA -> cc.isNotEmpty() || s.secondaries.isNotEmpty()
+
+        HomeCard.NEIGHBOURS -> serving != null
+    }
+
+    val body: @Composable (HomeCard) -> Unit = { card ->
+        when (card) {
+            HomeCard.SIMS -> SimSummaries(s, onSelectSub)
+            HomeCard.SERVING -> ServingHero(serving, s, history, pattern)
+            HomeCard.NETWORK -> NetworkChips(s)
+            HomeCard.TICKER -> EventTicker(history)
+            HomeCard.SITE -> if (site != null && here != null) SiteCompassCard(site, here, hereFromLastFix)
+            HomeCard.CA -> if (cc.isNotEmpty()) CarrierAggregationCard(cc, s.privilege) else SecondaryCard(s.secondaries)
+            HomeCard.NEIGHBOURS -> NeighboursCard(s, onShowAllCells)
+        }
+    }
+
+    val padding = androidx.compose.foundation.layout.PaddingValues(start = 16.dp, top = 16.dp, end = 16.dp, bottom = 16.dp + LocalFabClearance.current)
+    if (editing) {
+        HomeEditList(layout, padding, ::available, body, onLayoutChange) { onEditingChange(false) }
+        return
+    }
+    val haptics = LocalHapticFeedback.current
+    val startEditing = {
+        haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+        onEditingChange(true)
+    }
+    LazyColumn(Modifier.fillMaxSize(), contentPadding = padding, verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        item(key = "header") { Header(s, capturing, onEnterPip, onTakeSnapshot, recording, recordingSince, onToggleRecording, onSaveRecent, nowMillis, onEdit = { onEditingChange(true) }) }
         for (slot in layout) {
-            if (!slot.visible) continue
-            when (slot.card) {
-                HomeCard.SIMS -> if (s.sims.size >= 2) item(key = "sim_summaries") { Box(Modifier.animateItem()) { SimSummaries(s, onSelectSub) } }
+            if (!slot.visible || !available(slot.card)) continue
+            // CA and the ticker come and go with load and events; animating keeps the cards below from jumping.
+            item(key = slot.card.id) { Box(Modifier.animateItem().onLongPressAnywhere(startEditing)) { body(slot.card) } }
+        }
+    }
+}
 
-                HomeCard.SERVING -> item(key = "serving") { Box(Modifier.animateItem()) { ServingHero(serving, s, history, pattern) } }
-
-                HomeCard.NETWORK -> item(key = "network") { Box(Modifier.animateItem()) { NetworkChips(s) } }
-
-                HomeCard.TICKER -> if (history.events.isNotEmpty()) item(key = "ticker") { Box(Modifier.animateItem()) { EventTicker(history) } }
-
-                HomeCard.SITE -> if (site?.estimate != null && here != null) {
-                    item(key = "site") { Box(Modifier.animateItem()) { SiteCompassCard(site, here, hereFromLastFix) } }
+/**
+ * Home's cards as a reorderable list. Edits apply to a draft and are saved on Done (or back), so a
+ * card dragged by mistake halfway down the page can be put back without Home redrawing under it.
+ */
+@Composable
+private fun HomeEditList(
+    layout: List<HomeCardSlot>,
+    padding: androidx.compose.foundation.layout.PaddingValues,
+    available: (HomeCard) -> Boolean,
+    body: @Composable (HomeCard) -> Unit,
+    onSave: (List<HomeCardSlot>) -> Unit,
+    onClose: () -> Unit,
+) {
+    var draft by remember { mutableStateOf(layout) }
+    val finish = {
+        onSave(draft)
+        onClose()
+    }
+    BackHandler(onBack = finish)
+    val list = rememberLazyListState()
+    val reorder = rememberReorderableLazyListState(list) { from, to ->
+        val a = draft.indexOfFirst { it.card.id == from.key }
+        val b = draft.indexOfFirst { it.card.id == to.key }
+        if (a >= 0 && b >= 0) draft = HomeLayout.move(draft, a, b)
+    }
+    val shown = draft.filter { it.visible }
+    LazyColumn(Modifier.fillMaxSize(), state = list, contentPadding = padding, verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        item(key = "edit_bar") { HomeEditBar(onReset = { draft = HomeLayout.DEFAULT }, onDone = finish) }
+        itemsIndexed(shown, key = { _, slot -> slot.card.id }) { i, slot ->
+            ReorderableItem(reorder, key = slot.card.id) { dragging ->
+                fun moveTo(j: Int) {
+                    draft = HomeLayout.move(draft, draft.indexOf(slot), draft.indexOf(shown[j]))
                 }
-
-                HomeCard.CA -> {
-                    val cc = s.root.physicalChannels
-                    // With nothing to list, the "CA" field under network details already says enough.
-                    // CA comes and goes with load and coverage; animating it keeps the cards below from jumping.
-                    if (cc.isNotEmpty() || s.secondaries.isNotEmpty()) {
-                        item(key = "ca") {
-                            Box(Modifier.animateItem()) {
-                                if (cc.isNotEmpty()) CarrierAggregationCard(cc, s.privilege) else SecondaryCard(s.secondaries)
-                            }
-                        }
-                    }
-                }
-
-                HomeCard.NEIGHBOURS -> if (serving != null) item(key = "neighbours") { Box(Modifier.animateItem()) { NeighboursCard(s, onShowAllCells) } }
+                EditableCard(
+                    card = slot.card,
+                    dragging = dragging,
+                    onHide = { draft = HomeLayout.toggle(draft, slot.card) },
+                    onMoveUp = if (i > 0) ({ moveTo(i - 1) }) else null,
+                    onMoveDown = if (i < shown.lastIndex) ({ moveTo(i + 1) }) else null,
+                    content = if (available(slot.card)) ({ body(slot.card) }) else null,
+                )
+            }
+        }
+        item(key = "hidden") {
+            HiddenCards(draft.filterNot { it.visible }.map { it.card }) { card ->
+                // Back at the end of the page, where it is easy to see and drag up.
+                draft = draft.filterNot { it.card == card } + HomeCardSlot(card, true)
             }
         }
     }
@@ -151,7 +232,7 @@ fun OverviewScreen(
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-private fun Header(s: Snapshot, capturing: Boolean, onEnterPip: () -> Unit, onTakeSnapshot: () -> Unit, recording: Boolean, recordingSince: Long?, onToggleRecording: () -> Unit, onSaveRecent: () -> Unit, nowMillis: Long?) {
+private fun Header(s: Snapshot, capturing: Boolean, onEnterPip: () -> Unit, onTakeSnapshot: () -> Unit, recording: Boolean, recordingSince: Long?, onToggleRecording: () -> Unit, onSaveRecent: () -> Unit, nowMillis: Long?, onEdit: () -> Unit) {
     var menuOpen by remember { mutableStateOf(false) }
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
@@ -203,6 +284,14 @@ private fun Header(s: Snapshot, capturing: Boolean, onEnterPip: () -> Unit, onTa
                             onEnterPip()
                         },
                         leadingIcon = { Icon(Icons.Outlined.PictureInPictureAlt, null) },
+                    )
+                    DropdownMenuItem(
+                        text = { Text(stringResource(R.string.home_edit_title)) },
+                        onClick = {
+                            menuOpen = false
+                            onEdit()
+                        },
+                        leadingIcon = { Icon(Icons.Outlined.Dashboard, null) },
                     )
                 }
             }

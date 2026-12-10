@@ -49,7 +49,7 @@ val SETTINGS_INDEX = listOf(
     SettingsEntry(SettingsBlock.APPEARANCE, R.string.signal_colours, R.string.signal_colours_p1, R.string.settings_alias_thresholds),
     SettingsEntry(SettingsBlock.APPEARANCE, R.string.nav_style, R.string.nav_style_summary),
     SettingsEntry(SettingsBlock.APPEARANCE, R.string.keep_screen_on, R.string.keep_screen_on_summary),
-    SettingsEntry(SettingsBlock.HOME_CARDS, R.string.home_cards_title),
+    SettingsEntry(SettingsBlock.HOME_CARDS, R.string.home_edit_open, R.string.home_edit_open_summary, R.string.home_cards_title),
     SettingsEntry(SettingsBlock.HUD, R.string.pip_auto, R.string.pip_auto_summary),
     SettingsEntry(SettingsBlock.HUD, R.string.overlay, R.string.overlay_summary),
     SettingsEntry(SettingsBlock.HUD, R.string.hud_size),

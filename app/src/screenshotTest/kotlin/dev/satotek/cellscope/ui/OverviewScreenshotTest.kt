@@ -124,3 +124,17 @@ fun OverviewCustomLayoutWithCompass() {
         )
     }
 }
+
+@PreviewTest
+@DarkLightPhonePreviews
+@Composable
+fun OverviewEditing() {
+    ScreenshotFrame {
+        OverviewScreen(
+            s = PreviewData.snapshot,
+            history = PreviewData.historyWindow,
+            nowMillis = ScreenshotFixtures.nowMillis,
+            editing = true,
+        )
+    }
+}

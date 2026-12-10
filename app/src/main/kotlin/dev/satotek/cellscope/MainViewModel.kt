@@ -310,6 +310,13 @@ class MainViewModel(private val dependencies: AppDependencies) : ViewModel() {
         settings.homeCards.value = stored
     }
 
+    // Held here rather than on Home so settings can open the editor: Root follows it to the Home tab.
+    private val _homeEditing = MutableStateFlow(false)
+    val homeEditing: StateFlow<Boolean> = _homeEditing
+    fun setHomeEditing(on: Boolean) {
+        _homeEditing.value = on
+    }
+
     val overlayEnabled: StateFlow<Boolean> = settings.overlayEnabled.flow
     fun setOverlayEnabled(on: Boolean) {
         settings.overlayEnabled.value = on

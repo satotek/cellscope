@@ -707,4 +707,16 @@
     <string name="settings_alias_notification">通知 notification</string>
     <string name="settings_alias_location">位置 位置情報 location</string>
     <string name="settings_alias_doze">Doze スリープ 電池 バッテリー 画面オフ</string>
+    <string name="home_edit_title">ホームを編集</string>
+    <string name="home_edit_reset">元に戻す</string>
+    <string name="home_edit_done">完了</string>
+    <string name="home_edit_hint">つまみをドラッグするか、カードを長押しして動かします。</string>
+    <string name="home_edit_drag">%1$sを動かす</string>
+    <string name="home_edit_hide">%1$sを非表示</string>
+    <string name="home_edit_empty">今は表示する内容がありません。内容が出るとこの位置に表示されます。</string>
+    <string name="home_edit_hidden">非表示のカード</string>
+    <string name="home_edit_hidden_none">斜線の目のボタンで隠したカードは、ここに入ります。</string>
+    <string name="home_edit_show">追加</string>
+    <string name="home_edit_open">ホームを編集</string>
+    <string name="home_edit_open_summary">ホームを開いて、カードの並べ替え・非表示・追加をします。ホームでカードを長押ししても同じです。</string>
 </resources>

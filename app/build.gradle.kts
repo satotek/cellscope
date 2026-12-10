@@ -193,6 +193,7 @@ dependencies {
     implementation(libs.okhttp)
     implementation(libs.material.color.utilities)
     implementation(libs.maplibre)
+    implementation(libs.reorderable)
 }
 
 // Robolectric loads app classes through its own class loader, which JaCoCo skips unless it is told
