@@ -24,9 +24,10 @@ data class LocationReading(
 interface LocationSource {
     /**
      * Starts or restarts the feed. A [maxDelayMs] above zero lets the platform hold fixes and hand
-     * them over together, so the app is woken once per batch instead of once per fix.
+     * them over together, so the app is woken once per batch instead of once per fix. [lowPower]
+     * asks for a coarse position without GNSS, for places where satellites give nothing usable.
      */
-    fun start(maxDelayMs: Long = 0L, onLocation: (LocationReading) -> Unit)
+    fun start(maxDelayMs: Long = 0L, lowPower: Boolean = false, onLocation: (LocationReading) -> Unit)
     fun stop()
 }
 
@@ -35,7 +36,7 @@ class LocationRepository(context: Context) : LocationSource {
     private val manager = app.getSystemService(LocationManager::class.java)
     private var listener: LocationListener? = null
 
-    override fun start(maxDelayMs: Long, onLocation: (LocationReading) -> Unit) {
+    override fun start(maxDelayMs: Long, lowPower: Boolean, onLocation: (LocationReading) -> Unit) {
         stop()
         if (app.checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) != PackageManager.PERMISSION_GRANTED) return
         fun deliver(location: Location) = onLocation(
@@ -56,8 +57,8 @@ class LocationRepository(context: Context) : LocationSource {
         // it fall back to GPS. Every reading carries its accuracy, so vague ones can be told apart.
         val provider = if (manager.hasProvider(LocationManager.FUSED_PROVIDER)) LocationManager.FUSED_PROVIDER else LocationManager.GPS_PROVIDER
         try {
-            val request = LocationRequest.Builder(UPDATE_MS)
-                .setQuality(LocationRequest.QUALITY_HIGH_ACCURACY)
+            val request = LocationRequest.Builder(if (lowPower) LOW_POWER_UPDATE_MS else UPDATE_MS)
+                .setQuality(if (lowPower) LocationRequest.QUALITY_BALANCED_POWER_ACCURACY else LocationRequest.QUALITY_HIGH_ACCURACY)
                 .setMaxUpdateDelayMillis(maxDelayMs)
                 .build()
             manager.requestLocationUpdates(provider, request, app.mainExecutor, next)
@@ -80,6 +81,9 @@ class LocationRepository(context: Context) : LocationSource {
 
     private companion object {
         const val UPDATE_MS = 2_000L
+
+        // A coarse fix only keeps samples roughly placed; Wi-Fi scans are throttled below this anyway.
+        const val LOW_POWER_UPDATE_MS = 10_000L
         const val LAST_FIX_MAX_AGE_NS = 60_000_000_000L
     }
 }

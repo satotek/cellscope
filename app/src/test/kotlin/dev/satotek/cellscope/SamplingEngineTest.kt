@@ -1,6 +1,9 @@
 package dev.satotek.cellscope
 
 import dev.satotek.cellscope.data.location.LocationReading
+import dev.satotek.cellscope.data.location.POOR_FIX_PROBE_EVERY_MS
+import dev.satotek.cellscope.data.location.POOR_FIX_PROBE_MS
+import dev.satotek.cellscope.data.location.POOR_FIX_WINDOW_MS
 import dev.satotek.cellscope.data.location.STILL_WINDOW_MS
 import dev.satotek.cellscope.data.model.CellEntry
 import dev.satotek.cellscope.data.model.CellEventKind
@@ -316,6 +319,60 @@ class SamplingEngineTest {
             assertTrue(h.locationSource.running)
         } finally {
             h.close()
+        }
+    }
+
+    @Test
+    fun gpsDropsToLowPowerWhileOnlyVagueFixesComeAndProbesAgain() = runTest {
+        val h = Harness(this, listOf(sim(1, dds = true)), gpsEnabled = true, motion = FakeMotionTrigger())
+        try {
+            h.start()
+            // Walking a hall: every fix moves beyond its own error, so stillness never pauses.
+            var lat = 35.0
+            fun walk(ms: Long, accuracyM: Float = 100f) = repeat((ms / INTERVAL_MS).toInt()) {
+                lat += 0.002
+                h.locationSource.emit(LocationReading(lat to 139.0, accuracyM))
+                h.tick()
+            }
+            walk(POOR_FIX_WINDOW_MS)
+            assertTrue(h.locationSource.running)
+            assertTrue(h.locationSource.lowPower)
+
+            walk(POOR_FIX_PROBE_EVERY_MS)
+            assertFalse("probing with GNSS again", h.locationSource.lowPower)
+            walk(POOR_FIX_PROBE_MS)
+            assertTrue("nothing usable: back to low power", h.locationSource.lowPower)
+
+            walk(POOR_FIX_PROBE_EVERY_MS)
+            walk(5_000, accuracyM = 8f)
+            walk(POOR_FIX_PROBE_MS)
+            assertFalse("outside again: stays on GNSS", h.locationSource.lowPower)
+        } finally {
+            h.close()
+        }
+    }
+
+    @Test
+    fun vagueFixesKeepGnssWhenAlwaysOnOrTheMapIsOpen() = runTest {
+        val always = Harness(this, listOf(sim(1, dds = true)), gpsEnabled = true, motion = FakeMotionTrigger()).apply { pauseWhenStill = false }
+        val map = Harness(this, listOf(sim(1, dds = true)), gpsEnabled = true, motion = FakeMotionTrigger())
+        try {
+            map.engine.setMapVisible(true)
+            for (h in listOf(always, map)) {
+                h.start()
+                repeat((POOR_FIX_WINDOW_MS / INTERVAL_MS).toInt() + 1) {
+                    h.locationSource.emit(LocationReading(35.0 + it * 0.002 to 139.0, 100f))
+                    h.tick()
+                }
+                assertTrue(h.locationSource.running)
+                assertFalse(h.locationSource.lowPower)
+            }
+            map.engine.setMapVisible(false)
+            map.tick()
+            assertTrue("closing the map lets it drop", map.locationSource.lowPower)
+        } finally {
+            always.close()
+            map.close()
         }
     }
 

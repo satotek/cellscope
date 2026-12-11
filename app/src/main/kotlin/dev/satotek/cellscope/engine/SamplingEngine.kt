@@ -6,6 +6,7 @@ import dev.satotek.cellscope.data.Pinger
 import dev.satotek.cellscope.data.location.LocationReading
 import dev.satotek.cellscope.data.location.LocationSource
 import dev.satotek.cellscope.data.location.MotionTrigger
+import dev.satotek.cellscope.data.location.PoorFixGate
 import dev.satotek.cellscope.data.location.StillnessGate
 import dev.satotek.cellscope.data.model.CellEntry
 import dev.satotek.cellscope.data.model.HistoryWindow
@@ -181,8 +182,10 @@ class SamplingEngine(
     @Volatile private var lastRtt: Double? = null
 
     private val stillness = StillnessGate()
+    private val fixQuality = PoorFixGate()
     private var gpsRunning = false
     private var gpsPaused = false
+    private var gpsLowPower = false
 
     // The NR check compares cell timestamps with "now"; taking it from the injected clock keeps it testable.
     private fun Snapshot.nrChecked() = withNrConnection(elapsedRealtime() * 1_000_000L)
@@ -641,15 +644,18 @@ class SamplingEngine(
         motionTrigger?.disarm()
         val now = elapsedRealtime()
         if (fresh) stillness.clear(now) else stillness.restart(now)
+        fixQuality.reset(now)
+        gpsLowPower = false
         gpsPaused = false
         gpsRunning = true
         requestLocation()
     }
 
     private fun requestLocation() {
-        locationSource.start(if (batching) LOCATION_BATCH_MS else 0L) { location ->
+        locationSource.start(if (batching) LOCATION_BATCH_MS else 0L, gpsLowPower) { location ->
             val at = location.atElapsedMs ?: elapsedRealtime()
             stillness.onFix(location, at)
+            fixQuality.onFix(location.accuracyM, at)
             if (batching || pending.isNotEmpty()) {
                 fixes.addLast(Fix(at, location))
                 resolvePending(force = false)
@@ -672,6 +678,7 @@ class SamplingEngine(
         locationSource.stop()
         gpsRunning = false
         gpsPaused = false
+        gpsLowPower = false
     }
 
     /**
@@ -679,20 +686,31 @@ class SamplingEngine(
      * motion or on a serving cell not seen at this spot. The motion sensor can miss a smooth ride,
      * and the cell is already read every tick, so it is a free second hint. The last fix stays on
      * the snapshot while paused: the phone has not left it.
+     *
+     * While running, GPS also drops to low power where it yields no usable fix ([PoorFixGate]).
      */
     private fun gateGps() {
-        val trigger = motionTrigger ?: return
+        val trigger = motionTrigger
         val cell = _state.value.serving?.cellId
         when {
             gpsPaused -> if (mapVisible || !gpsPauseWhenStill() || stillness.isNewCell(cell)) startLocation(fresh = false)
 
             gpsRunning -> {
                 stillness.onServingCell(cell)
-                if (!mapVisible && gpsPauseWhenStill() && trigger.available && stillness.isStill(elapsedRealtime())) {
+                val now = elapsedRealtime()
+                if (trigger != null && !mapVisible && gpsPauseWhenStill() && trigger.available && stillness.isStill(now)) {
                     locationSource.stop()
                     gpsRunning = false
                     gpsPaused = true
                     trigger.arm { scope.launch { if (gpsPaused) startLocation(fresh = false) } }
+                    return
+                }
+                fixQuality.update(now)
+                // Whoever chose "always on" or is watching the map wants GNSS even when it is poor.
+                val lowPower = fixQuality.lowPower && !mapVisible && gpsPauseWhenStill()
+                if (lowPower != gpsLowPower) {
+                    gpsLowPower = lowPower
+                    requestLocation()
                 }
             }
         }
