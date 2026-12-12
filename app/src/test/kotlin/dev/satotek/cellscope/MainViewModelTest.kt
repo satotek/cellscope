@@ -757,6 +757,33 @@ class MainViewModelTest {
         }
     }
 
+    @Test
+    fun aPastRangeIsPreviewedAndSavedWithoutWhatCameAfter() = runTest {
+        val h = Harness(this)
+        try {
+            val day = 24 * 60 * 60_000L
+            fun sample(t: Long, pci: Int) = SampleRecord(t = t, subId = 1, rat = Rat.LTE, band = "B3", pci = pci, rsrp = -85)
+            val start = h.nowMs - 2 * day
+            val end = h.nowMs - day
+            h.db.insertBatch(
+                listOf(sample(start - 1_000L, 1), sample(start + 60_000L, 2), sample(end - 60_000L, 3), sample(end + 1_000L, 4)),
+                emptyList(),
+            )
+
+            val preview = h.vm.previewFrom(start, end)
+            assertEquals(2, preview.sampleCount)
+            assertEquals(start + 60_000L, preview.fromT)
+            assertEquals("a past end is trimmed to the last measurement", end - 60_000L, preview.toT)
+
+            val saved = h.vm.saveFrom(preview.fromT, preview.toT)
+            h.settle()
+            assertEquals(end - 60_000L, saved.endT)
+            assertEquals(listOf(2, 3), h.vm.loadSessionSamples(saved.id).second.map { it.pci })
+        } finally {
+            h.close()
+        }
+    }
+
     // ---- appearance StateFlow -------------------------------------------------------------------
 
     @Test

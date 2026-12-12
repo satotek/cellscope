@@ -450,11 +450,11 @@ fun CellScopeRoot(
                             alwaysRecord = alwaysRecord,
                             loadPreview = vm::previewFrom,
                             onDismiss = { showSaveRecentDialog = false },
-                            onSave = { startAt ->
+                            onSave = { startAt, endAt ->
                                 showSaveRecentDialog = false
                                 haptics.performHapticFeedback(HapticFeedbackType.Confirm)
                                 scope.launch {
-                                    val saved = vm.saveFrom(startAt)
+                                    val saved = vm.saveFrom(startAt, endAt)
                                     snackbarHostState.currentSnackbarData?.dismiss()
                                     snackbarHostState.showSnackbar(savedRangeMessage(resources, saved))
                                 }

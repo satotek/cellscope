@@ -442,10 +442,10 @@ internal fun LogsPane(
             alwaysRecord = alwaysRecord,
             loadPreview = vm::previewFrom,
             onDismiss = { showSaveRecent = false },
-            onSave = { startAt ->
+            onSave = { startAt, endAt ->
                 showSaveRecent = false
                 scope.launch {
-                    val saved = vm.saveFrom(startAt)
+                    val saved = vm.saveFrom(startAt, endAt)
                     snackbar.currentSnackbarData?.dismiss()
                     snackbar.showSnackbar(savedRangeMessage(resources, saved))
                 }

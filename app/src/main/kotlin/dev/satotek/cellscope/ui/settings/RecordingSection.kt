@@ -175,10 +175,10 @@ internal fun RecordingBlock(vm: MainViewModel) {
                 alwaysRecord = alwaysRecord,
                 loadPreview = vm::previewFrom,
                 onDismiss = { showSaveRecentDialog = false },
-                onSave = { startAt ->
+                onSave = { startAt, endAt ->
                     showSaveRecentDialog = false
                     scope.launch {
-                        val saved = vm.saveFrom(startAt)
+                        val saved = vm.saveFrom(startAt, endAt)
                         android.widget.Toast.makeText(
                             context,
                             savedRangeMessage(resources, saved),

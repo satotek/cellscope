@@ -759,13 +759,13 @@ class MainViewModel(private val dependencies: AppDependencies) : ViewModel() {
     suspend fun saveRecent(minutes: Int): SessionRecord =
         saveFrom(dependencies.clock() - minutes.coerceAtLeast(1) * 60_000L)
 
-    /** Saves everything from [startAt] up to now as a `saved` session. */
-    suspend fun saveFrom(startAt: Long): SessionRecord {
-        val now = dependencies.clock()
-        val (backfillSamples, backfillEvents) = historyStore.takeUnpersistedInRange(startAt, now)
+    /** Saves everything from [startAt] up to [endAt], or up to now, as a `saved` session. */
+    suspend fun saveFrom(startAt: Long, endAt: Long? = null): SessionRecord {
+        val end = endAt?.coerceAtMost(dependencies.clock()) ?: dependencies.clock()
+        val (backfillSamples, backfillEvents) = historyStore.takeUnpersistedInRange(startAt, end)
         return storage.saveRange(
             startT = startAt,
-            nowMs = now,
+            nowMs = end,
             backfillSamples = backfillSamples,
             backfillEvents = backfillEvents,
         )
@@ -777,18 +777,21 @@ class MainViewModel(private val dependencies: AppDependencies) : ViewModel() {
      * call can be the very first thing that wakes the app) and would trim the range to seconds.
      * Without always-record, memory is the only copy.
      */
-    suspend fun previewFrom(startAt: Long): RangePreview {
+    suspend fun previewFrom(startAt: Long, endAt: Long? = null): RangePreview {
         val now = dependencies.clock()
+        val end = endAt?.coerceAtMost(now) ?: now
         val sub = selectedSub.value
         val samples = if (settings.alwaysRecord.value) {
-            storage.loadRangeSamples(startAt, now, sub)
+            storage.loadRangeSamples(startAt, end, sub)
         } else {
-            historyStore.samples(sub).filter { it.t >= startAt }
+            historyStore.samples(sub).filter { it.t in startAt..end }
         }
         // Start at the first measurement, not the requested time: "today" on a phone that only began
-        // measuring an hour ago would otherwise plot and save 22 empty hours.
+        // measuring an hour ago would otherwise plot and save 22 empty hours. A past end is trimmed
+        // the same way; a range up to now keeps now, because sampling goes on until it is saved.
         val from = samples.minOfOrNull { it.t }?.coerceAtLeast(startAt) ?: startAt
-        return RangePreview.of(from, now, samples)
+        val to = if (endAt == null) now else samples.maxOfOrNull { it.t }?.coerceAtMost(end) ?: end
+        return RangePreview.of(from, to, samples)
     }
 
     fun refreshSessions() = viewModelScope.launch { storage.refreshSessions() }

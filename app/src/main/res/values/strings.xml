@@ -649,6 +649,13 @@
     <string name="save_range_pick">Pick time</string>
     <string name="save_range_from">From %1$s</string>
     <string name="save_range_pick_title">Start time</string>
+    <string name="save_range_pick_span">Pick range</string>
+    <string name="save_range_span_label">%1$s–%2$s</string>
+    <string name="save_range_span_title">Range to save</string>
+    <string name="save_range_span_start">Start</string>
+    <string name="save_range_span_end">End</string>
+    <string name="save_range_span_invalid">The end has to be after the start, and the start before now.</string>
+    <string name="save_range_pick_end_title">End time</string>
     <string name="save_range_summary">%1$s – %2$s · %3$s · %4$s</string>
     <plurals name="save_range_samples">
         <item quantity="one">%1$s sample</item>
