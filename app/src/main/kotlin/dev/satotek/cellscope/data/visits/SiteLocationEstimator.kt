@@ -30,6 +30,12 @@ object SiteLocationEstimator {
     const val MIN_TA_ASPECT_RATIO = 0.05
     const val MAX_TA_SHIFT_FROM_CENTROID_M = 5_000.0
     const val MIN_TA_CONFIDENCE_M = 40.0
+
+    /**
+     * Least error assumed of one TA range: an LTE TA step is 78 m, so rounding alone is about 23 m
+     * (78 / sqrt 12), with the GPS fix's own error on top.
+     */
+    const val TA_RANGE_SIGMA_M = 30.0
     const val MIN_CENTROID_CONFIDENCE_M = 50.0
 
     private const val EARTH_RADIUS_M = 6_371_008.8
@@ -399,8 +405,7 @@ object SiteLocationEstimator {
         if (!converged) return null
         if (hypot(x, y) > MAX_TA_SHIFT_FROM_CENTROID_M) return null
 
-        val rmsResidual = sqrt((curCost / n).coerceAtLeast(0.0))
-        if (!rmsResidual.isFinite()) return null
+        val radius = taConfidenceRadius(x, y, xs, ys, curCost) ?: return null
 
         val estLat = originLat + y / METERS_PER_DEG_LAT
         val estLon = originLon + x / mLon
@@ -410,11 +415,40 @@ object SiteLocationEstimator {
         return SiteLocationEstimate(
             lat = estLat,
             lon = estLon,
-            confidenceRadiusM = rmsResidual.coerceAtLeast(MIN_TA_CONFIDENCE_M),
+            confidenceRadiusM = radius.coerceAtLeast(MIN_TA_CONFIDENCE_M),
             method = EstimationMethod.TA_MULTILATERATION,
             observationCount = site.count,
             taSampleCount = n,
         )
+    }
+
+    /**
+     * How far the fitted site can be from the truth: the root of the trace of the fit's covariance,
+     * sigma^2 (J^T J)^-1. The residual spread alone stays the same however many readings agree; this
+     * shrinks as they pile up and as they surround the site, and widens when they sit on one side,
+     * which is what a radius drawn on the map should say.
+     *
+     * Sigma comes from the residuals with the two fitted coordinates taken off, but never below
+     * [TA_RANGE_SIGMA_M]: a few readings that happen to agree would otherwise claim metres.
+     */
+    private fun taConfidenceRadius(x: Double, y: Double, xs: DoubleArray, ys: DoubleArray, cost: Double): Double? {
+        val n = xs.size
+        var a00 = 0.0
+        var a01 = 0.0
+        var a11 = 0.0
+        for (i in 0 until n) {
+            val rx = x - xs[i]
+            val ry = y - ys[i]
+            val rho = hypot(rx, ry)
+            if (rho < 1e-6) continue
+            a00 += rx * rx / (rho * rho)
+            a01 += rx * ry / (rho * rho)
+            a11 += ry * ry / (rho * rho)
+        }
+        val det = a00 * a11 - a01 * a01
+        if (!det.isFinite() || det <= 1e-9) return null
+        val sigma2 = maxOf(cost / (n - 2).coerceAtLeast(1), TA_RANGE_SIGMA_M * TA_RANGE_SIGMA_M)
+        return sqrt(sigma2 * (a00 + a11) / det).takeIf { it.isFinite() }
     }
 
     /** Haversine great-circle distance in meters. */

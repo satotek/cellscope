@@ -107,6 +107,33 @@ class SiteLocationEstimatorTest {
         assertTrue("RMS confidence ${est.confidenceRadiusM}m should stay reasonable", est.confidenceRadiusM in 40.0..150.0)
     }
 
+    private fun arcSite(samples: Int, spanDeg: Double, rangeM: Double = 1_500.0): VisitedSite {
+        val rng = Random(7)
+        var site: VisitedSite? = null
+        repeat(samples) { k ->
+            val a = Math.toRadians(-spanDeg / 2 + spanDeg * k / (samples - 1).coerceAtLeast(1))
+            val (lat, lon) = offset(rangeM * cos(a), rangeM * sin(a))
+            val dist = SiteLocationEstimator.distanceMeters(trueLat, trueLon, lat, lon) + rng.nextDouble(-20.0, 20.0)
+            site = SiteLocationEstimator.recordObservation(site, "440-10", "LTE", 1L, lat, lon, -90, dist, k * 10_000L)
+        }
+        return site!!
+    }
+
+    @Test fun taRadiusShrinksAsReadingsAccumulate() {
+        val few = SiteLocationEstimator.estimate(arcSite(6, 45.0))!!
+        val many = SiteLocationEstimator.estimate(arcSite(30, 45.0))!!
+        assertEquals(EstimationMethod.TA_MULTILATERATION, few.method)
+        assertEquals(EstimationMethod.TA_MULTILATERATION, many.method)
+        assertTrue("few ${few.confidenceRadiusM} > many ${many.confidenceRadiusM}", few.confidenceRadiusM > many.confidenceRadiusM)
+    }
+
+    @Test fun taRadiusIsWiderWhenReadingsSitOnOneSide() {
+        val oneSide = SiteLocationEstimator.estimate(arcSite(8, 45.0))!!
+        val around = SiteLocationEstimator.estimate(arcSite(8, 300.0))!!
+        assertTrue("one side ${oneSide.confidenceRadiusM} > around ${around.confidenceRadiusM}", oneSide.confidenceRadiusM > around.confidenceRadiusM)
+        assertEquals(SiteLocationEstimator.MIN_TA_CONFIDENCE_M, around.confidenceRadiusM, 1e-6)
+    }
+
     @Test fun taFallsBackToCentroidWhenSpreadTooSmall() {
         var site: VisitedSite? = null
         // All points within ~120 m of each other (< 200 m baseline).
