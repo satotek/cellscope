@@ -1,6 +1,7 @@
 package dev.satotek.cellscope.data.map
 
 import dev.satotek.cellscope.data.model.SignalSample
+import dev.satotek.cellscope.data.replay.TrackPoint
 import dev.satotek.cellscope.engine.HistoryStore
 import java.util.Calendar
 import java.util.TimeZone
@@ -16,9 +17,18 @@ object TrackDownsampler {
     /**
      * Reduces [samples] to at most [maxPoints] entries in chronological order.
      * Always keeps the first and last sample, every sample adjacent to a cell change (from
-     * consecutive samples or [eventTimestamps]) and every logging gap (> [TrackGeoJson.GAP_MS]),
+     * consecutive samples or [eventTimestamps]) and every logging gap (> [TrackGeoJson.GAP_MS]) or position jump,
      * then fills the remaining budget uniformly across the rest of the track.
      */
+    // Both ends of a jump are kept, or thinning could hide it and the track would join across.
+    private fun jumps(a: SignalSample, b: SignalSample): Boolean {
+        val aLat = a.lat ?: return false
+        val aLon = a.lon ?: return false
+        val bLat = b.lat ?: return false
+        val bLon = b.lon ?: return false
+        return TrackGeoJson.breaksBetween(TrackPoint(a.t, aLat, aLon, null), TrackPoint(b.t, bLat, bLon, null))
+    }
+
     fun downsample(
         samples: List<SignalSample>,
         eventTimestamps: Set<Long> = emptySet(),
@@ -36,7 +46,7 @@ object TrackDownsampler {
         for (i in 1 until n) {
             val prev = samples[i - 1]
             val cur = samples[i]
-            if (cur.t - prev.t > TrackGeoJson.GAP_MS || HistoryStore.eventOrNull(prev, cur) != null) {
+            if (cur.t - prev.t > TrackGeoJson.GAP_MS || jumps(prev, cur) || HistoryStore.eventOrNull(prev, cur) != null) {
                 mandatory[i - 1] = true
                 mandatory[i] = true
             }

@@ -92,6 +92,22 @@ class MapStyleAndTrackGeoJsonTest {
         assertEquals(2, (features[2].geometry() as LineString).coordinates().size)
     }
 
+    @Test fun aPositionJumpFasterThanATrainBreaksTheTrack() {
+        val pts = listOf(
+            // Held at home while GPS was paused, then the first fresh fix 20 km away a second later.
+            TrackPoint(0L, 35.6944, 139.7651, -85),
+            TrackPoint(1_000L, 35.6944, 139.7651, -85),
+            TrackPoint(2_000L, 35.5164, 139.6928, -85),
+            TrackPoint(3_000L, 35.5165, 139.6929, -85),
+        )
+        val lines = TrackGeoJson.trackLines(pts).features().orEmpty()
+        assertEquals(2, lines.size)
+        lines.forEach { assertEquals(2, (it.geometry() as LineString).coordinates().size) }
+
+        // An express covering 2 km in a minute is real movement and stays joined.
+        assertFalse(TrackGeoJson.breaksBetween(TrackPoint(0L, 35.60, 139.70, null), TrackPoint(60_000L, 35.618, 139.70, null)))
+    }
+
     @Test fun eventPointsDeduplicateNearestTrackPoint() {
         val pts = listOf(
             TrackPoint(1000L, 35.680, 139.760, -85),

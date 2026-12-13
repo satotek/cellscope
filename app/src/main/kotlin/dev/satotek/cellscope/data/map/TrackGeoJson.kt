@@ -3,6 +3,7 @@ package dev.satotek.cellscope.data.map
 import dev.satotek.cellscope.data.model.CellEvent
 import dev.satotek.cellscope.data.model.SignalThresholds
 import dev.satotek.cellscope.data.replay.TrackPoint
+import dev.satotek.cellscope.data.visits.SiteLocationEstimator
 import org.maplibre.geojson.Feature
 import org.maplibre.geojson.FeatureCollection
 import org.maplibre.geojson.LineString
@@ -19,6 +20,24 @@ import kotlin.math.abs
 object TrackGeoJson {
     /** Logging pauses longer than this leave a gap rather than a straight line across the map. */
     const val GAP_MS = 60_000L
+
+    /**
+     * Faster than any train, so a step beyond it is a position that was wrong at one end, typically
+     * the spot GPS was paused at, still on samples taken after the phone had left it. A line across
+     * that step would draw a route never travelled.
+     */
+    const val MAX_STEP_SPEED_MPS = 100.0
+
+    /** Steps shorter than this are left alone; between fixes a second apart, fix noise alone is tens of metres. */
+    const val MIN_JUMP_M = 300.0
+
+    /** True when the track should not be drawn from [prev] to [cur]. */
+    fun breaksBetween(prev: TrackPoint, cur: TrackPoint): Boolean {
+        val dt = cur.t - prev.t
+        if (dt > GAP_MS) return true
+        val d = SiteLocationEstimator.distanceMeters(prev.lat, prev.lon, cur.lat, cur.lon)
+        return d > MIN_JUMP_M && d > MAX_STEP_SPEED_MPS * dt.coerceAtLeast(0L) / 1000.0
+    }
     const val PROP_RSRP = "rsrp"
     const val PROP_COLOR = "color"
     const val PROP_BEARING = "bearing"
@@ -53,7 +72,7 @@ object TrackGeoJson {
         for (i in 1 until points.size) {
             val prev = points[i - 1]
             val cur = points[i]
-            if (cur.t - prev.t > GAP_MS) {
+            if (breaksBetween(prev, cur)) {
                 flush()
                 continue
             }
@@ -108,7 +127,7 @@ object TrackGeoJson {
         for (i in 1 until points.size) {
             val prev = points[i - 1]
             val cur = points[i]
-            if (cur.t - prev.t > GAP_MS) {
+            if (breaksBetween(prev, cur)) {
                 flush()
                 continue
             }
