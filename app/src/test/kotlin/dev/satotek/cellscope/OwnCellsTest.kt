@@ -31,9 +31,17 @@ class OwnCellsTest {
         assertEquals(listOf(lte), OwnCells.keep(listOf(lte), "44054", setOf("44010")))
     }
 
-    @Test fun theOnlyServingCellIsNeverDropped() {
+    @Test fun aScanOfOnlyTheOtherSimsCellIsEmptied() {
+        // KDDI SIM, IIJ on docomo: scans alternated between the two serving cells.
+        val ownSecondary = cell("50", registered = true, secondary = true, pci = 2)
+        val foreign = cell("10", registered = true, pci = 71)
+        assertEquals(listOf(ownSecondary), OwnCells.keep(listOf(foreign, ownSecondary), "44050", setOf("44010")))
+        assertEquals(emptyList<Any>(), OwnCells.keep(listOf(foreign), "44050", setOf("44010")))
+    }
+
+    @Test fun theOnlyServingCellStaysWhileTheOwnRegistrationIsUnknown() {
         val only = cell("10", registered = true)
-        assertEquals(listOf(only), OwnCells.keep(listOf(only), "44050", setOf("44010")))
+        assertEquals(listOf(only), OwnCells.keep(listOf(only), null, setOf("44010")))
     }
 
     @Test fun secondariesStay() {

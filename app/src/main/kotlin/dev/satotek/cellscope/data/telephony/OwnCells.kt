@@ -31,15 +31,19 @@ internal object OwnCells {
      *
      * The test is the other SIMs' registered PLMNs, not a mismatch with this one's: one operator
      * runs several PLMNs (KDDI 440-50 on LTE, 440-54 on NR), and the registration can still name
-     * the NR cell after a fall back to LTE, which once emptied the serving slot. A cell is dropped
-     * only while another serving cell remains, so a wrong guess cannot leave the SIM with none.
-     * CA secondaries are left alone.
+     * the NR cell after a fall back to LTE, which once emptied the serving slot. CA secondaries are
+     * left alone.
+     *
+     * With this SIM's own registration known, a leaked cell goes even when it is the only one: the
+     * modem also hands over scans holding nothing but the other SIM's cell, and keeping it wrote
+     * that SIM's cell into this one's history every few seconds. Without the registration both
+     * SIMs may be on one network, so a cell is then dropped only while another serving cell remains.
      */
     fun keep(cells: List<CellEntry>, ownPlmn: String?, otherPlmns: Set<String>): List<CellEntry> {
         val foreign = otherPlmns - setOfNotNull(ownPlmn)
         if (foreign.isEmpty()) return cells
         fun leaked(c: CellEntry) = c.registered && !c.isSecondary && c.mcc != null && c.mnc != null && (c.mcc + c.mnc) in foreign
-        if (cells.none { it.registered && !it.isSecondary && !leaked(it) }) return cells
+        if (ownPlmn == null && cells.none { it.registered && !it.isSecondary && !leaked(it) }) return cells
         return cells.filterNot(::leaked)
     }
 }
