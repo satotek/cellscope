@@ -3,11 +3,9 @@ package dev.satotek.cellscope.data.telephony
 import android.annotation.SuppressLint
 import android.content.Context
 import android.os.SystemClock
-import android.telephony.AccessNetworkConstants
 import android.telephony.CellInfo
 import android.telephony.CellSignalStrengthLte
 import android.telephony.CellSignalStrengthNr
-import android.telephony.NetworkRegistrationInfo
 import android.telephony.ServiceState
 import android.telephony.SignalStrength
 import android.telephony.TelephonyCallback
@@ -218,17 +216,8 @@ class SimSummaryMonitor(
         }
     }
 
-    /**
-     * Packet-switched registration first: it is the one that follows the data/idle camping cell, while
-     * the CS entry can lag on networks that keep voice on a different RAT.
-     */
-    private fun registeredCell(state: ServiceState): CellEntry? {
-        val infos = runCatching { state.networkRegistrationInfoList }.getOrNull().orEmpty()
-            .filter { it.transportType == AccessNetworkConstants.TRANSPORT_TYPE_WWAN }
-        val reg = infos.firstOrNull { it.isRegistered && (it.domain and NetworkRegistrationInfo.DOMAIN_PS) != 0 }
-            ?: infos.firstOrNull { it.isRegistered }
-        return reg?.cellIdentity?.let { CellMapper.registered(it, gnbBits()) }
-    }
+    private fun registeredCell(state: ServiceState): CellEntry? =
+        state.wwanRegistration()?.cellIdentity?.let { CellMapper.registered(it, gnbBits()) }
 
     private companion object {
         const val TAG = "CellScope/SimSummary"

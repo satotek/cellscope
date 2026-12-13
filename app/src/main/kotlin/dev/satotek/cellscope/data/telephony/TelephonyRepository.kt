@@ -169,7 +169,7 @@ class TelephonyRepository(
     }
 
     private fun publishCells(list: List<CellInfo>) {
-        val mapped = list.mapNotNull { cellMapper.map(it) }
+        val mapped = OwnCells.keep(list.mapNotNull { cellMapper.map(it) }, serviceState?.registeredPlmn())
             .sortedWith(
                 compareByDescending<CellEntry> { it.isPrimary }
                     .thenByDescending { it.registered }
