@@ -215,6 +215,53 @@ class SamplingEngineTest {
         }
     }
 
+    @Test
+    fun anOldFixIsNotStampedOnSamplesWithTheScreenOff() = runTest {
+        // Seen on a Pixel: GPS paused at a hotel where neither SIM reported a cell, and sixteen
+        // hours of samples, the morning train ride included, all took the last fix from the evening.
+        val h = Harness(this, listOf(sim(1, dds = true)), gpsEnabled = true, motion = FakeMotionTrigger())
+        try {
+            h.start()
+            h.engine.setScreenOn(false)
+            h.locationSource.emit(fixAt(0L, 35.0))
+            h.stayPut()
+            assertFalse(h.locationSource.running)
+            repeat((MAX_PENDING_MS / INTERVAL_MS).toInt() + 2) { h.tick() }
+
+            val samples = h.engine.history.value.samples
+            assertEquals("a sample next to the fix still gets it", 35.0, samples.first().lat!!, 1e-9)
+            assertNull("no cell vouches for the spot: no position", samples.last().lat)
+        } finally {
+            h.close()
+        }
+    }
+
+    @Test
+    fun aFixThatStoppedComingIsDroppedUnlessTheCellStillMatches() = runTest {
+        val h = Harness(this, listOf(sim(1, dds = true)), gpsEnabled = true, motion = FakeMotionTrigger())
+        try {
+            h.pauseWhenStill = false
+            h.start()
+            h.locationSource.emit(fix())
+            repeat((MAX_PENDING_MS / INTERVAL_MS).toInt() + 2) { h.tick() }
+            assertNull("GPS on but silent, and no cell seen here", h.engine.history.value.samples.last().lat)
+
+            val withCell = Harness(this, listOf(sim(1, dds = true)), gpsEnabled = true, motion = FakeMotionTrigger())
+            try {
+                withCell.pauseWhenStill = false
+                withCell.repo(1).cells.value = listOf(servingCell(pci = 42))
+                withCell.start()
+                withCell.locationSource.emit(fix())
+                repeat((MAX_PENDING_MS / INTERVAL_MS).toInt() + 2) { withCell.tick() }
+                assertEquals("still on the cell seen at the fix", 35.0, withCell.engine.history.value.samples.last().lat!!, 1e-9)
+            } finally {
+                withCell.close()
+            }
+        } finally {
+            h.close()
+        }
+    }
+
     private fun Harness.stayPut() = repeat((STILL_WINDOW_MS / INTERVAL_MS).toInt()) { tick() }
 
     @Test

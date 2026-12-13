@@ -73,6 +73,12 @@ internal const val LOCATION_BATCH_MS = 30_000L
 /** A sample waits at most this long for a fix after it; a late batch must not stall the history. */
 internal const val MAX_PENDING_MS = 2 * LOCATION_BATCH_MS
 
+/**
+ * How far in time a fix may lie from a sample and still place it. Beyond this only a serving cell
+ * seen at the fix's spot vouches for it; GPS can stop for hours while the phone travels.
+ */
+internal const val MAX_FIX_GAP_MS = MAX_PENDING_MS
+
 /** Everything one tick measured, kept apart from the location until a fix near its time is known. */
 private class Tick(
     val s: Snapshot,
@@ -189,8 +195,8 @@ class SamplingEngine(
     private var gpsRunning = false
     private var gpsPaused = false
 
-    /** The snapshot's position dates from before a GPS pause and no fix has replaced it since. */
-    private var positionHeld = false
+    /** When the newest fix was taken, on the elapsed clock; null before the first. */
+    private var lastFixAt: Long? = null
     private var gpsLowPower = false
 
     // The NR check compares cell timestamps with "now"; taking it from the injected clock keeps it testable.
@@ -469,10 +475,11 @@ class SamplingEngine(
             val all = listOfNotNull(c) + s.secondaries
             all.count { it.rat != Rat.NR } to all.count { it.rat == Rat.NR }
         }
-        // A position held from before a GPS pause is only stored while some SIM is still on a cell
-        // seen at that spot. Otherwise the phone may have left unnoticed, and the samples would put
-        // a whole journey at home; no position is better than that one.
-        val sampled = if (positionHeld && !stillness.isHere(servingCells(s))) s.copy(location = null, locationAccuracyM = null) else s
+        // An old fix, whether GPS is paused or just silent, is only stored while some SIM is still on
+        // a cell seen at that spot. Otherwise the phone may have left unnoticed, and the samples
+        // would put a whole journey at home; no position is better than that one.
+        val fixRecent = lastFixAt?.let { elapsedRealtime() - it <= MAX_FIX_GAP_MS } == true
+        val sampled = if (fixRecent || stillness.isHere(servingCells(s))) s else s.copy(location = null, locationAccuracyM = null)
         val tick = Tick(sampled, now, elapsedRealtime(), repo.subId, nr, rxBps, txBps, ccLte, ccNr, if (pingEnabled()) lastRtt else null)
         if (batching || pending.isNotEmpty()) {
             pending.addLast(tick)
@@ -548,7 +555,11 @@ class SamplingEngine(
             val after = fixes.firstOrNull { it.elapsedMs >= t.elapsedMs }
             if (after == null && !force && gpsRunning && now - t.elapsedMs < MAX_PENDING_MS) break
             val before = fixes.lastOrNull { it.elapsedMs <= t.elapsedMs }
-            val nearest = listOfNotNull(before, after).minByOrNull { abs(it.elapsedMs - t.elapsedMs) }
+            // The last fix is kept for the next sample, so with GPS paused it could be hours old;
+            // too far off, the sample keeps whatever its own tick decided instead.
+            val nearest = listOfNotNull(before, after)
+                .filter { abs(it.elapsedMs - t.elapsedMs) <= MAX_FIX_GAP_MS }
+                .minByOrNull { abs(it.elapsedMs - t.elapsedMs) }
             commit(pending.removeFirst(), nearest?.reading)
         }
         // Only the last fix before the oldest waiting sample can still be chosen; older ones go.
@@ -664,7 +675,7 @@ class SamplingEngine(
     private fun requestLocation() {
         locationSource.start(if (batching) LOCATION_BATCH_MS else 0L, gpsLowPower) { location ->
             val at = location.atElapsedMs ?: elapsedRealtime()
-            positionHeld = false
+            lastFixAt = maxOf(lastFixAt ?: at, at)
             stillness.onFix(location, at)
             fixQuality.onFix(location.accuracyM, at)
             if (batching || pending.isNotEmpty()) {
@@ -713,7 +724,6 @@ class SamplingEngine(
                     locationSource.stop()
                     gpsRunning = false
                     gpsPaused = true
-                    positionHeld = true
                     trigger.arm { scope.launch { if (gpsPaused) startLocation(fresh = false) } }
                     return
                 }
