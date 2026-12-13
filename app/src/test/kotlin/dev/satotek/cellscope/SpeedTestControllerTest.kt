@@ -78,7 +78,7 @@ class SpeedTestControllerTest {
             server = { "" },
             elapsedRealtimeNanos = { 0 },
             ioDispatcher = Dispatchers.Unconfined,
-        ) { server, _, sub ->
+        ) { server, _, sub, _ ->
             requestedSub = sub
             requestedServer = server
             events.receiveAsFlow()
@@ -113,7 +113,7 @@ class SpeedTestControllerTest {
             server = { "" },
             elapsedRealtimeNanos = { 15_000_000_000L },
             ioDispatcher = Dispatchers.Unconfined,
-        ) { _, _, _ -> events.receiveAsFlow() }
+        ) { _, _, _, _ -> events.receiveAsFlow() }
 
         controller.start()
         yield()
@@ -139,12 +139,41 @@ class SpeedTestControllerTest {
             server = { "" },
             elapsedRealtimeNanos = { 0 },
             ioDispatcher = Dispatchers.Unconfined,
-        ) { _, _, _ -> events.receiveAsFlow() }
+        ) { _, _, _, _ -> events.receiveAsFlow() }
         controller.start()
         yield()
         events.send(SpeedProgress(SpeedPhase.DONE, result = result(subId = null)))
         yield()
         assertNull(db.listSpeedTests().single().simLabel)
+        controller.cancel()
+    }
+
+    @Test fun aOneOffPlanOverridesTheSavedOneAndTagsProgress() = runBlocking {
+        val events = Channel<SpeedProgress>(Channel.UNLIMITED)
+        val seen = ArrayList<dev.satotek.cellscope.data.speed.SpeedPlan>()
+        val saved = dev.satotek.cellscope.data.speed.SpeedPlan(dev.satotek.cellscope.data.speed.SpeedKind.FULL)
+        val oneOff = dev.satotek.cellscope.data.speed.SpeedPlan(dev.satotek.cellscope.data.speed.SpeedKind.LATENCY)
+        val controller = SpeedTestController(
+            scope = this,
+            store = DbSpeedResultStore(FakeMeasurementDb()),
+            snapshot = { Snapshot() },
+            server = { "" },
+            elapsedRealtimeNanos = { 0 },
+            ioDispatcher = Dispatchers.Unconfined,
+            plan = { saved },
+        ) { _, _, _, plan ->
+            seen.add(plan)
+            events.receiveAsFlow()
+        }
+        controller.start(oneOff)
+        yield()
+        events.send(SpeedProgress(SpeedPhase.LATENCY))
+        yield()
+        assertEquals(dev.satotek.cellscope.data.speed.SpeedKind.LATENCY, controller.speedState.value?.kind)
+        controller.cancel()
+        controller.start()
+        yield()
+        assertEquals(listOf(oneOff, saved), seen)
         controller.cancel()
     }
 
@@ -158,7 +187,7 @@ class SpeedTestControllerTest {
             server = { "custom" },
             elapsedRealtimeNanos = { 0 },
             ioDispatcher = Dispatchers.Unconfined,
-        ) { server, _, _ ->
+        ) { server, _, _, _ ->
             assertEquals("custom", server)
             starts++
             events.receiveAsFlow()
@@ -189,7 +218,7 @@ class SpeedTestControllerTest {
             server = { "" },
             elapsedRealtimeNanos = { 0 },
             ioDispatcher = Dispatchers.Unconfined,
-        ) { _, _, _ -> events.receiveAsFlow() }
+        ) { _, _, _, _ -> events.receiveAsFlow() }
 
         controller.start()
         yield()
@@ -225,7 +254,7 @@ class SpeedTestControllerTest {
             server = { "" },
             elapsedRealtimeNanos = { 0 },
             ioDispatcher = Dispatchers.Unconfined,
-        ) { _, _, _ -> error("unused") }
+        ) { _, _, _, _ -> error("unused") }
         val dir = Files.createTempDirectory("cellscope-csv").toFile()
         try {
             val rows = controller.writeSpeedCsv(dir, TimeZone.getTimeZone("UTC")).readLines()

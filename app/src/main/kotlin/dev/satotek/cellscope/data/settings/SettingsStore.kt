@@ -136,6 +136,15 @@ class SettingsStore internal constructor(
 
     val speedServer = stringPref("speed_server", "")
 
+    /** [dev.satotek.cellscope.data.speed.SpeedKind] key. */
+    val speedKind = stringPref("speed_kind", "full")
+
+    // ndt7 servers end a phase at 10 s, so only shorter choices make sense.
+    val speedSeconds = intPref("speed_seconds", 10) { if (it == 5) 5 else 10 }
+
+    /** Per direction; 0 means no cap. */
+    val speedCapMb = intPref("speed_cap_mb", 0) { it.coerceIn(0, 10_000) }
+
     /** "system" | "light" | "dark". The old fourth mode "black" is dark with [pureBlack], which defaults on. */
     val themeMode = observe(
         Pref(

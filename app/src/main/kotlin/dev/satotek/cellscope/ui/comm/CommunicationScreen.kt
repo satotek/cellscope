@@ -50,6 +50,10 @@ import dev.satotek.cellscope.data.model.SignalSample
 import dev.satotek.cellscope.data.model.SignalThresholds
 import dev.satotek.cellscope.data.model.Snapshot
 import dev.satotek.cellscope.data.speed.SpeedErrorKind
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import dev.satotek.cellscope.data.speed.SpeedPlan
+import dev.satotek.cellscope.data.speed.SpeedKind
 import dev.satotek.cellscope.data.speed.SpeedPhase
 import dev.satotek.cellscope.data.speed.SpeedProgress
 import dev.satotek.cellscope.data.speed.SpeedResult
@@ -103,7 +107,10 @@ fun SpeedTestPane(vm: MainViewModel, s: Snapshot) {
                             color = Palette.accent,
                         )
                     }
-                    item { SpeedTestCard(s, progress, vm::startSpeedTest, vm::cancelSpeedTest) }
+                    item {
+                        val plan by vm.speedPlan.collectAsStateWithLifecycle()
+                        SpeedTestCard(s, progress, plan, { vm.startSpeedTest(it) }, vm::cancelSpeedTest)
+                    }
                     val running = progress?.let { it.phase != SpeedPhase.DONE && it.phase != SpeedPhase.ERROR } == true
                     val shown = progress?.result ?: results.firstOrNull()
                     if (!running && shown != null) {
@@ -225,14 +232,17 @@ private fun visibleSamples(h: List<SignalSample>, windowMs: Long, range: LongRan
 private fun SpeedTestCard(
     s: Snapshot,
     speedProgress: SpeedProgress?,
-    onStartSpeedTest: () -> Unit,
+    plan: SpeedPlan,
+    onStartSpeedTest: (SpeedPlan) -> Unit,
     onCancelSpeedTest: () -> Unit,
 ) {
     Panel(title = stringResource(R.string.speed_test)) {
         Text(stringResource(R.string.speed_scope), style = MaterialTheme.typography.bodySmall, color = Palette.textDim)
+        Text(speedPlanLine(plan), style = MaterialTheme.typography.bodySmall, color = Palette.text)
         Spacer(Modifier.height(12.dp))
         SpeedBlock(
             speedProgress,
+            plan,
             onStartSpeedTest,
             onCancelSpeedTest,
             ddsNote = standbyDdsLabel(s)?.let { stringResource(R.string.sim_speed_on_dds, it) },
@@ -280,11 +290,14 @@ private fun SpeedProgress.speedErrorText(): String = when (errorKind) {
 @Composable
 private fun ColumnScope.SpeedBlock(
     progress: SpeedProgress?,
-    onStart: () -> Unit,
+    defaultPlan: SpeedPlan,
+    onStart: (SpeedPlan) -> Unit,
     onCancel: () -> Unit,
     ddsNote: String? = null,
 ) {
     var confirm by remember { mutableStateOf(false) }
+    // A change here is for this one test; the saved defaults stay as they are.
+    var choice by remember(confirm, defaultPlan) { mutableStateOf(defaultPlan) }
     val running = progress != null && progress.phase != SpeedPhase.DONE && progress.phase != SpeedPhase.ERROR
     if (ddsNote != null) {
         Text(ddsNote, style = MaterialTheme.typography.bodySmall, color = Palette.accent, modifier = Modifier.padding(bottom = 8.dp))
@@ -300,12 +313,16 @@ private fun ColumnScope.SpeedBlock(
         val ul = current.takeIf { progress.phase == SpeedPhase.UPLOAD }
         SpeedSteps(progress.phase)
         Spacer(Modifier.height(12.dp))
-        SpeedFigures(dl, ul, progress.live, activePhase = progress.phase)
+        SpeedFigures(
+            dl, ul, progress.live, activePhase = progress.phase,
+            showDownload = progress.kind != SpeedKind.LATENCY,
+            showUpload = progress.kind == SpeedKind.FULL,
+        )
         Spacer(Modifier.height(8.dp))
         if (progress.phase == SpeedPhase.LOCATE) {
             LinearWavyProgressIndicator(Modifier.fillMaxWidth())
         } else {
-            val frac = (progress.elapsedMs / 10_000f).coerceIn(0f, 1f)
+            val frac = (progress.elapsedMs.toFloat() / progress.phaseMs.coerceAtLeast(1L)).coerceIn(0f, 1f)
             LinearWavyProgressIndicator(progress = { frac }, modifier = Modifier.fillMaxWidth())
         }
         progress.server?.let { Text(it, fontFamily = Numeric, fontSize = 11.sp, color = Palette.textDim, modifier = Modifier.padding(top = 6.dp)) }
@@ -326,15 +343,16 @@ private fun ColumnScope.SpeedBlock(
             onDismissRequest = { confirm = false },
             title = { Text(stringResource(R.string.speed_confirm_title)) },
             text = {
-                Text(
-                    stringResource(R.string.speed_confirm_body) +
-                        if (ddsNote != null) "\n\n$ddsNote" else "",
-                )
+                Column(Modifier.verticalScroll(rememberScrollState())) {
+                    Text(speedPlanDataNote(choice) + if (ddsNote != null) "\n\n$ddsNote" else "")
+                    Spacer(Modifier.height(16.dp))
+                    SpeedPlanPicker(choice) { choice = it }
+                }
             },
             confirmButton = {
                 Button(onClick = {
                     confirm = false
-                    onStart()
+                    onStart(choice)
                 }, shapes = ButtonDefaults.shapes()) { Text(stringResource(R.string.speed_test)) }
             },
             dismissButton = { TextButton(onClick = { confirm = false }) { Text(stringResource(R.string.cancel)) } },

@@ -102,4 +102,22 @@ class SpeedDetailTest {
         val withIp = detail.copy(clientIp = "2400:4050::1")
         assertEquals(withIp, SpeedDetail.decode(withIp.encode()))
     }
+
+    @Test fun aShortOrCappedPhaseSurvivesTheRoundTrip() {
+        val d = detail.copy(download = detail.download!!.copy(durationMs = 5_000L, capped = true))
+        assertEquals(d, SpeedDetail.decode(d.encode()))
+    }
+
+    @Test fun aSkippedDirectionIsNotGradedOrExportedAsZero() {
+        val latencyOnly = result(0.0, 0.0, SpeedDetail(idleRttMs = listOf(20.0, 22.0)))
+        assertEquals(false, latencyOnly.measuredDownload)
+        val q = SpeedQuality.of(latencyOnly)
+        assertNull(q.streaming)
+        assertNull(q.videoCall)
+        assertEquals(QualityGrade.GOOD, q.gaming)
+        val row = StructuredDataCodecs.formatSpeedCsv(listOf(latencyOnly), java.util.TimeZone.getTimeZone("UTC")).lines()[1]
+        assertEquals(",,", row.substringAfter(',').take(2))
+        // Rows from before details were kept measured both ways.
+        assertEquals(true, result(10.0, 2.0, null).measuredUpload)
+    }
 }

@@ -12,6 +12,8 @@ import dev.satotek.cellscope.data.model.SignalThresholds
 import dev.satotek.cellscope.data.model.Snapshot
 import dev.satotek.cellscope.data.root.PrivAppInstaller
 import dev.satotek.cellscope.data.root.RootShell
+import dev.satotek.cellscope.data.speed.SpeedKind
+import dev.satotek.cellscope.data.speed.SpeedPlan
 import dev.satotek.cellscope.data.speed.SpeedResult
 import dev.satotek.cellscope.data.speed.SpeedTestController
 import dev.satotek.cellscope.data.storage.ExportFormat
@@ -223,6 +225,22 @@ class MainViewModel(private val dependencies: AppDependencies) : ViewModel() {
         settings.speedServer.value = s.trim()
     }
 
+    val speedPlan: StateFlow<SpeedPlan> = combine(settings.speedKind.flow, settings.speedSeconds.flow, settings.speedCapMb.flow) { k, sec, cap ->
+        planOf(k, sec, cap)
+    }.stateIn(viewModelScope, SharingStarted.Eagerly, currentSpeedPlan())
+    fun setSpeedKind(kind: SpeedKind) {
+        settings.speedKind.value = kind.key
+    }
+    fun setSpeedSeconds(seconds: Int) {
+        settings.speedSeconds.value = seconds
+    }
+    fun setSpeedCapMb(mb: Int) {
+        settings.speedCapMb.value = mb
+    }
+    private fun currentSpeedPlan() = planOf(settings.speedKind.value, settings.speedSeconds.value, settings.speedCapMb.value)
+    private fun planOf(kind: String, seconds: Int, capMb: Int) =
+        SpeedPlan(SpeedKind.of(kind), seconds * 1_000L, capMb.takeIf { it > 0 }?.let { it * 1_000_000L })
+
     private val speed = SpeedTestController(
         scope = viewModelScope,
         store = dependencies.speedStore,
@@ -231,11 +249,12 @@ class MainViewModel(private val dependencies: AppDependencies) : ViewModel() {
         elapsedRealtimeNanos = android.os.SystemClock::elapsedRealtimeNanos,
         ioDispatcher = dependencies.ioDispatcher,
         onStoreChanged = { refreshStorageUsage() },
+        plan = ::currentSpeedPlan,
         measure = dependencies.device::measureSpeed,
     )
     val speedState = speed.speedState
     val speedResults = speed.speedResults
-    fun startSpeedTest() = speed.start()
+    fun startSpeedTest(override: SpeedPlan? = null) = speed.start(override)
     fun cancelSpeedTest() = speed.cancel()
     fun deleteSpeedResult(result: SpeedResult) = speed.delete(result)
     suspend fun writeSpeedCsv(dir: File): File = withContext(dependencies.ioDispatcher) { speed.writeSpeedCsv(dir) }

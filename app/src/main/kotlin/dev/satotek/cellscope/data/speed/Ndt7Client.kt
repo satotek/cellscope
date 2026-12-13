@@ -32,7 +32,6 @@ object Ndt7Client {
     private const val TAG = "Speed"
     private const val LOCATE = "https://locate.measurementlab.net/v2/nearest/ndt/ndt7"
     private const val SUBPROTOCOL = "net.measurementlab.ndt.v7"
-    private const val TEST_MS = 10_000L
     private const val SKIP_MS = 2_000L
     private const val QUEUE_CAP = 8L * 1024 * 1024
     private const val MSG_MIN = 8 * 1024
@@ -42,7 +41,7 @@ object Ndt7Client {
     private const val LOADED_PROBE_START_MS = 1_000L
     private const val LOADED_PROBE_GAP_MS = 500L
 
-    fun run(context: Context, customServer: String?, serving: CellEntry?, servingSubId: Int? = null): Flow<SpeedProgress> = channelFlow {
+    fun run(context: Context, customServer: String?, serving: CellEntry?, servingSubId: Int? = null, plan: SpeedPlan = SpeedPlan()): Flow<SpeedProgress> = channelFlow {
         val ver = runCatching {
             context.packageManager.getPackageInfo(context.packageName, 0).versionName
         }.getOrNull() ?: "0"
@@ -76,7 +75,7 @@ object Ndt7Client {
                         trySend(
                             SpeedProgress(
                                 SpeedPhase.LATENCY,
-                                elapsedMs = (it + 1) * TEST_MS / IDLE_PROBES,
+                                elapsedMs = (it + 1) * SpeedPlan.MAX_PHASE_MS / IDLE_PROBES,
                                 minRttMs = idle.minOrNull(),
                                 server = ep.label,
                                 viaCellular = bound.viaCellular,
@@ -88,27 +87,36 @@ object Ndt7Client {
                 }
                 minRtt = minOfRtt(minRtt, idle.minOrNull())
 
-                val dl = measure(client, bound, probeAddr, ep.download, upload = false, server = ep.label, via = bound.viaCellular) { p, trace ->
-                    minRtt = minOfRtt(minRtt, p.minRttMs)
-                    val live = SpeedDetail(idleRttMs = idle.toList(), download = trace)
-                    trySend(p.copy(minRttMs = minRtt, server = ep.label, viaCellular = bound.viaCellular, live = live))
+                val dl = if (plan.kind == SpeedKind.LATENCY) {
+                    null
+                } else {
+                    measure(client, bound, probeAddr, ep.download, upload = false, plan, server = ep.label, via = bound.viaCellular) { p, trace ->
+                        minRtt = minOfRtt(minRtt, p.minRttMs)
+                        val live = SpeedDetail(idleRttMs = idle.toList(), download = trace)
+                        trySend(p.copy(minRttMs = minRtt, server = ep.label, viaCellular = bound.viaCellular, live = live))
+                    }
                 }
-                minRtt = minOfRtt(minRtt, dl.minRtt)
+                minRtt = minOfRtt(minRtt, dl?.minRtt)
 
-                val ul = measure(client, bound, probeAddr, ep.upload, upload = true, server = ep.label, via = bound.viaCellular) { p, trace ->
-                    minRtt = minOfRtt(minRtt, p.minRttMs)
-                    val live = SpeedDetail(idleRttMs = idle.toList(), download = dl.trace, upload = trace, clientIp = dl.clientIp)
-                    trySend(p.copy(minRttMs = minRtt, server = ep.label, viaCellular = bound.viaCellular, downloadMbps = dl.avg, live = live))
+                val ul = if (plan.kind != SpeedKind.FULL) {
+                    null
+                } else {
+                    measure(client, bound, probeAddr, ep.upload, upload = true, plan, server = ep.label, via = bound.viaCellular) { p, trace ->
+                        minRtt = minOfRtt(minRtt, p.minRttMs)
+                        val live = SpeedDetail(idleRttMs = idle.toList(), download = dl?.trace, upload = trace, clientIp = dl?.clientIp)
+                        trySend(p.copy(minRttMs = minRtt, server = ep.label, viaCellular = bound.viaCellular, downloadMbps = dl?.avg, live = live))
+                    }
                 }
-                minRtt = minOfRtt(minRtt, ul.minRtt)
-                val detail = SpeedDetail(idleRttMs = idle.toList(), download = dl.trace, upload = ul.trace, clientIp = dl.clientIp ?: ul.clientIp)
+                minRtt = minOfRtt(minRtt, ul?.minRtt)
+                val detail = SpeedDetail(idleRttMs = idle.toList(), download = dl?.trace, upload = ul?.trace, clientIp = dl?.clientIp ?: ul?.clientIp)
 
                 val stableSubId = measuredSubId.takeIf { it == bound.subscriptionId() }
                 val resultCell = measuredCell.takeIf { stableSubId != null }
                 val result = SpeedResult(
                     t = startedAt,
-                    dlMbps = dl.avg,
-                    ulMbps = ul.avg,
+                    // The columns are NOT NULL; [SpeedResult.measuredDownload] tells a skipped phase from a dead link.
+                    dlMbps = dl?.avg ?: 0.0,
+                    ulMbps = ul?.avg ?: 0.0,
                     minRttMs = minRtt,
                     server = ep.label,
                     rat = resultCell?.rat?.name ?: "—",
@@ -125,9 +133,10 @@ object Ndt7Client {
                 trySend(
                     SpeedProgress(
                         SpeedPhase.DONE,
-                        elapsedMs = TEST_MS,
-                        mbps = ul.avg,
-                        avgMbps = ul.avg,
+                        elapsedMs = plan.phaseMs,
+                        phaseMs = plan.phaseMs,
+                        mbps = ul?.avg,
+                        avgMbps = ul?.avg,
                         minRttMs = minRtt,
                         server = ep.label,
                         viaCellular = bound.viaCellular,
@@ -214,6 +223,7 @@ object Ndt7Client {
         probeAddr: InetSocketAddress?,
         url: String,
         upload: Boolean,
+        plan: SpeedPlan,
         server: String,
         via: Boolean,
         onProgress: (SpeedProgress, PhaseTrace) -> Unit,
@@ -258,8 +268,13 @@ object Ndt7Client {
             val t0 = System.nanoTime()
             val startT = System.currentTimeMillis()
             fun elapsed() = (System.nanoTime() - t0) / 1_000_000L
+            val phaseMs = plan.phaseMs
+            val cap = plan.capBytes
+            var capped = false
             fun trace() = PhaseTrace(
                 startT = startT,
+                durationMs = phaseMs,
+                capped = capped,
                 points = points.toList(),
                 loadedRttMs = loaded.toList(),
                 retransPct = retrans.get()?.let { (re, sent) -> if (sent > 0) re * 100.0 / sent else null },
@@ -288,7 +303,7 @@ object Ndt7Client {
             }
 
             val ticker = launch {
-                while (isActive && elapsed() < TEST_MS) {
+                while (isActive && elapsed() < phaseMs) {
                     delay(250)
                     val e = elapsed()
                     val w = wired()
@@ -302,6 +317,7 @@ object Ndt7Client {
                         SpeedProgress(
                             if (upload) SpeedPhase.UPLOAD else SpeedPhase.DOWNLOAD,
                             elapsedMs = e,
+                            phaseMs = phaseMs,
                             mbps = inst,
                             avgMbps = avg(e),
                             minRttMs = minRtt.get(),
@@ -319,7 +335,7 @@ object Ndt7Client {
                     delay(LOADED_PROBE_START_MS)
                     while (isActive) {
                         // A blocking connect ignores cancellation, so never let one outlive the phase.
-                        val left = (TEST_MS - elapsed()).toInt()
+                        val left = (phaseMs - elapsed()).toInt()
                         if (left < 200) break
                         bound.connectRttMs(addr, timeoutMs = minOf(2_000, left))?.let { ms ->
                             loaded.add(ms)
@@ -329,10 +345,16 @@ object Ndt7Client {
                     }
                 }
             }
-            val sender = if (upload) launch { sendUpload(ws, t0, localBytes) } else null
+            val uploadCapHit = java.util.concurrent.atomic.AtomicBoolean(false)
+            val sender = if (upload) launch { sendUpload(ws, t0, localBytes, phaseMs, cap, uploadCapHit) } else null
             try {
-                while (elapsed() < TEST_MS && isActive) {
+                while (elapsed() < phaseMs && isActive) {
                     failed.get()?.let { throw it }
+                    // Upload stops at what was handed to the socket: what is queued will still be sent.
+                    if (cap != null && (if (upload) uploadCapHit.get() else wired() >= cap)) {
+                        capped = true
+                        break
+                    }
                     delay(50)
                 }
             } finally {
@@ -350,7 +372,14 @@ object Ndt7Client {
         }
     }
 
-    private suspend fun sendUpload(ws: WebSocket, t0: Long, sent: AtomicLong) {
+    private suspend fun sendUpload(
+        ws: WebSocket,
+        t0: Long,
+        sent: AtomicLong,
+        phaseMs: Long,
+        cap: Long?,
+        capHit: java.util.concurrent.atomic.AtomicBoolean,
+    ) {
         val buf = ByteArray(MSG_MAX)
         val pat = ByteArray(4096) { it.toByte() }
         var off = 0
@@ -360,10 +389,14 @@ object Ndt7Client {
             off += n
         }
         var size = MSG_MIN
-        while ((System.nanoTime() - t0) / 1_000_000L < TEST_MS) {
+        while ((System.nanoTime() - t0) / 1_000_000L < phaseMs) {
             val elapsed = { (System.nanoTime() - t0) / 1_000_000L }
-            while (ws.queueSize() + size > QUEUE_CAP && elapsed() < TEST_MS) delay(8)
-            if (elapsed() >= TEST_MS) break
+            if (cap != null && sent.get() + size > cap) {
+                capHit.set(true)
+                break
+            }
+            while (ws.queueSize() + size > QUEUE_CAP && elapsed() < phaseMs) delay(8)
+            if (elapsed() >= phaseMs) break
             if (ws.queueSize() + size > QUEUE_CAP) {
                 // 16 MiB messages don't fit in an 8 MiB queue: hold at the largest size that does.
                 size = QUEUE_CAP.toInt() / 2

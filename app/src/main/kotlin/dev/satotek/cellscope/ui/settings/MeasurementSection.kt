@@ -3,7 +3,10 @@ package dev.satotek.cellscope.ui.settings
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Checklist
+import androidx.compose.material.icons.outlined.DataUsage
 import androidx.compose.material.icons.outlined.Dns
+import androidx.compose.material.icons.outlined.HourglassBottom
 import androidx.compose.material.icons.outlined.NetworkPing
 import androidx.compose.material.icons.outlined.Numbers
 import androidx.compose.material.icons.outlined.Speed
@@ -21,6 +24,14 @@ import androidx.compose.ui.res.stringResource
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.satotek.cellscope.MainViewModel
 import dev.satotek.cellscope.R
+import dev.satotek.cellscope.data.speed.SpeedKind
+import dev.satotek.cellscope.data.speed.SpeedPlan
+import dev.satotek.cellscope.ui.comm.SPEED_CAP_CHOICES_MB
+import dev.satotek.cellscope.ui.comm.SPEED_SECONDS_CHOICES
+import dev.satotek.cellscope.ui.comm.capMb
+import dev.satotek.cellscope.ui.comm.seconds
+import dev.satotek.cellscope.ui.comm.speedCapLabel
+import dev.satotek.cellscope.ui.comm.speedKindLabel
 import dev.satotek.cellscope.ui.components.ChoiceChips
 import dev.satotek.cellscope.ui.components.InfoButton
 import dev.satotek.cellscope.ui.components.SettingHeading
@@ -35,15 +46,35 @@ import kotlin.math.roundToLong
 internal fun MeasureBlock(vm: MainViewModel, host: String, speedServer: String, onTextDialog: (String) -> Unit) {
     val interval by vm.pollIntervalMs.collectAsStateWithLifecycle()
     val pingOn by vm.pingEnabled.collectAsStateWithLifecycle()
-    MeasureSectionContent(
-        intervalMs = interval,
-        pingEnabled = pingOn,
-        host = host,
-        speedServer = speedServer,
-        onPollIntervalChange = vm::setPollInterval,
-        onPingEnabledChange = vm::setPingEnabled,
-        onTextDialog = onTextDialog,
-    )
+    val plan by vm.speedPlan.collectAsStateWithLifecycle()
+    Column {
+        MeasureSectionContent(
+            intervalMs = interval,
+            pingEnabled = pingOn,
+            host = host,
+            speedServer = speedServer,
+            onPollIntervalChange = vm::setPollInterval,
+            onPingEnabledChange = vm::setPingEnabled,
+            onTextDialog = onTextDialog,
+        )
+        SpeedPlanSettings(plan, vm::setSpeedKind, vm::setSpeedSeconds, vm::setSpeedCapMb)
+    }
+}
+
+/** The saved defaults for a speed test; the start dialog can still change them for one run. */
+@Composable
+internal fun SpeedPlanSettings(
+    plan: SpeedPlan,
+    onKind: (SpeedKind) -> Unit,
+    onSeconds: (Int) -> Unit,
+    onCapMb: (Int) -> Unit,
+) {
+    SettingRow(stringResource(R.string.speed_kind), Icons.Outlined.Checklist, subtitle = { Text(stringResource(R.string.speed_kind_summary)) })
+    ChoiceChips(SpeedKind.entries.map { it to speedKindLabel(it) }, plan.kind, onKind)
+    SettingRow(stringResource(R.string.speed_length), Icons.Outlined.HourglassBottom, subtitle = { Text(stringResource(R.string.speed_length_summary)) })
+    ChoiceChips(SPEED_SECONDS_CHOICES.map { it to stringResource(R.string.speed_length_value, it) }, plan.seconds, onSeconds, enabled = plan.kind != SpeedKind.LATENCY)
+    SettingRow(stringResource(R.string.speed_cap), Icons.Outlined.DataUsage, subtitle = { Text(stringResource(R.string.speed_cap_summary)) })
+    ChoiceChips(SPEED_CAP_CHOICES_MB.map { it to speedCapLabel(it) }, plan.capMb, onCapMb, enabled = plan.kind != SpeedKind.LATENCY)
 }
 
 /** How the NR cell identity splits into gNB and sector; only matters for reading 5G cell IDs. */

@@ -12,6 +12,7 @@ import dev.satotek.cellscope.data.root.PrivAppInstaller
 import dev.satotek.cellscope.data.snapshot.MapSnapshotRenderer
 import dev.satotek.cellscope.data.snapshot.SnapshotWriter
 import dev.satotek.cellscope.data.speed.Ndt7Client
+import dev.satotek.cellscope.data.speed.SpeedPlan
 import dev.satotek.cellscope.monitor.MonitorService
 
 /** Keeps Android context and platform entry points out of the presentation layer. */
@@ -39,7 +40,7 @@ open class DeviceRepository(context: Context) {
         .getOrDefault(SubscriptionManager.INVALID_SUBSCRIPTION_ID)
     open fun defaultDataSlot(): Int? = SubscriptionManager.getSlotIndex(defaultDataSubId()).takeIf { it >= 0 }
 
-    open fun measureSpeed(server: String?, serving: CellEntry?, subId: Int?) = Ndt7Client.run(app, server, serving, subId)
+    open fun measureSpeed(server: String?, serving: CellEntry?, subId: Int?, plan: SpeedPlan) = Ndt7Client.run(app, server, serving, subId, plan)
     open suspend fun fetchMap(latitude: Double, longitude: Double) = MapSnapshotRenderer.render(app, latitude, longitude)
     open fun writeSnapshot(
         bitmap: Bitmap,

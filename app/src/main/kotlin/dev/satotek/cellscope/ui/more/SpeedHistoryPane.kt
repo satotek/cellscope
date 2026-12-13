@@ -137,7 +137,12 @@ private fun SpeedRow(r: SpeedResult, fmtT: SimpleDateFormat, onClick: () -> Unit
         },
         colors = ListItemDefaults.colors(containerColor = Palette.surface),
     ) {
-        Text(stringResource(R.string.speed_row_rates, fmt1(r.dlMbps), fmt1(r.ulMbps)), fontFamily = Numeric)
+        val headline = when {
+            !r.measuredDownload -> stringResource(R.string.speed_row_latency, (r.detail?.idleMs ?: r.minRttMs)?.let { fmt0(it) } ?: "—")
+            !r.measuredUpload -> stringResource(R.string.speed_row_download, fmt1(r.dlMbps))
+            else -> stringResource(R.string.speed_row_rates, fmt1(r.dlMbps), fmt1(r.ulMbps))
+        }
+        Text(headline, fontFamily = Numeric)
     }
 }
 

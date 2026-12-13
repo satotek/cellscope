@@ -41,6 +41,7 @@ import dev.satotek.cellscope.data.speed.PhaseTrace
 import dev.satotek.cellscope.data.speed.QualityGrade
 import dev.satotek.cellscope.data.speed.SpeedDetail
 import dev.satotek.cellscope.data.speed.SpeedPhase
+import dev.satotek.cellscope.data.speed.SpeedPlan
 import dev.satotek.cellscope.data.speed.SpeedQuality
 import dev.satotek.cellscope.data.speed.SpeedResult
 import dev.satotek.cellscope.ui.components.Panel
@@ -48,16 +49,16 @@ import dev.satotek.cellscope.ui.theme.Numeric
 import dev.satotek.cellscope.ui.theme.Palette
 import java.util.Locale
 
-/** Each ndt7 phase runs this long, so a trace always spans the same width however fast it was. */
-private const val PHASE_MS = 10_000f
-
 /** The full result: rates with their traces, latency, its spread, what the link suits, and the radio. */
 @Composable
 fun SpeedReport(r: SpeedResult, title: String, modifier: Modifier = Modifier, extraRoute: List<Pair<String, String>> = emptyList()) {
     val d = r.detail
     Column(modifier, verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Panel(title = title) {
-            SpeedFigures(r.dlMbps, r.ulMbps, d, activePhase = null, fallbackIdleMs = r.minRttMs)
+            SpeedFigures(
+                r.dlMbps, r.ulMbps, d, activePhase = null, fallbackIdleMs = r.minRttMs,
+                showDownload = r.measuredDownload, showUpload = r.measuredUpload,
+            )
             if (d == null) {
                 Text(
                     stringResource(R.string.speed_no_detail),
@@ -79,17 +80,34 @@ fun SpeedReport(r: SpeedResult, title: String, modifier: Modifier = Modifier, ex
  * place, so the screen does not jump when it finishes.
  */
 @Composable
-fun ColumnScope.SpeedFigures(dl: Double?, ul: Double?, d: SpeedDetail?, activePhase: SpeedPhase?, fallbackIdleMs: Double? = null) {
+fun ColumnScope.SpeedFigures(
+    dl: Double?,
+    ul: Double?,
+    d: SpeedDetail?,
+    activePhase: SpeedPhase?,
+    fallbackIdleMs: Double? = null,
+    showDownload: Boolean = true,
+    showUpload: Boolean = true,
+) {
     val dlColor = Palette.nr
     val ulColor = Palette.wcdma
-    RateBlock(stringResource(R.string.speed_download), dl, d?.download, dlColor, d?.cells.orEmpty(), activePhase == SpeedPhase.DOWNLOAD)
-    Spacer(Modifier.height(16.dp))
-    RateBlock(stringResource(R.string.speed_upload), ul, d?.upload, ulColor, d?.cells.orEmpty(), activePhase == SpeedPhase.UPLOAD)
-    Spacer(Modifier.height(18.dp))
+    if (showDownload) {
+        RateBlock(stringResource(R.string.speed_download), dl, d?.download, dlColor, d?.cells.orEmpty(), activePhase == SpeedPhase.DOWNLOAD)
+        Spacer(Modifier.height(16.dp))
+    }
+    if (showUpload) {
+        RateBlock(stringResource(R.string.speed_upload), ul, d?.upload, ulColor, d?.cells.orEmpty(), activePhase == SpeedPhase.UPLOAD)
+        Spacer(Modifier.height(18.dp))
+    }
     Row(Modifier.fillMaxWidth()) {
         FigureWithLoad(stringResource(R.string.speed_latency), d?.idleMs ?: fallbackIdleMs, d?.downloadLoadedMs, d?.uploadLoadedMs, "ms", dlColor, ulColor, Modifier.weight(1f), rtt = true)
         FigureWithLoad(stringResource(R.string.speed_jitter), d?.idleJitterMs, d?.downloadJitterMs, d?.uploadJitterMs, "ms", dlColor, ulColor, Modifier.weight(1f))
-        FigureWithLoad(stringResource(R.string.speed_retrans), d?.retransPct, null, null, "%", dlColor, ulColor, Modifier.weight(1f), decimals = 2)
+        // Only the download's sender reports retransmits, so without one the figure cannot exist.
+        if (showDownload) {
+            FigureWithLoad(stringResource(R.string.speed_retrans), d?.retransPct, null, null, "%", dlColor, ulColor, Modifier.weight(1f), decimals = 2)
+        } else {
+            Spacer(Modifier.weight(1f))
+        }
     }
 }
 
@@ -109,6 +127,14 @@ private fun RateBlock(label: String, mbps: Double?, trace: PhaseTrace?, color: C
         Text(mbps?.let(::fmtRate) ?: "—", fontFamily = Numeric, fontWeight = FontWeight.SemiBold, fontSize = 44.sp, color = Palette.text)
         Text(" Mbps", style = MaterialTheme.typography.bodyLarge, color = Palette.textDim, modifier = Modifier.padding(bottom = 8.dp))
         Spacer(Modifier.weight(1f))
+        if (trace?.capped == true) {
+            Text(
+                stringResource(R.string.speed_capped),
+                style = MaterialTheme.typography.bodySmall,
+                color = Palette.accent,
+                modifier = Modifier.padding(bottom = 10.dp, end = 8.dp),
+            )
+        }
         trace?.p90Mbps?.let {
             Text(
                 "90% ${fmtRate(it)}",
@@ -139,13 +165,14 @@ private fun PhaseChart(trace: PhaseTrace?, color: Color, cells: List<CellMark>) 
         emptyList()
     } else {
         cells.zipWithNext()
-            .filter { (a, b) -> (a.pci != b.pci || a.bands != b.bands) && b.t in trace.startT..(trace.startT + PHASE_MS.toLong()) }
+            .filter { (a, b) -> (a.pci != b.pci || a.bands != b.bands) && b.t in trace.startT..(trace.startT + trace.durationMs) }
             .map { it.second }
     }
+    val span = (trace?.durationMs ?: SpeedPlan.MAX_PHASE_MS).toFloat()
     Canvas(Modifier.fillMaxWidth().height(96.dp).padding(top = 4.dp)) {
         val w = size.width
         val h = size.height
-        fun x(ms: Number) = (ms.toFloat() / PHASE_MS).coerceIn(0f, 1f) * w
+        fun x(ms: Number) = (ms.toFloat() / span).coerceIn(0f, 1f) * w
         fun y(mbps: Double) = h - (mbps / top).toFloat().coerceIn(0f, 1f) * h
         drawLine(grid, Offset(0f, h), Offset(w, h), strokeWidth = 1f)
         if (pts.size >= 2) {

@@ -19,6 +19,9 @@ data class PhaseTrace(
     val loadedRttMs: List<Double> = emptyList(),
     /** Share of sent bytes the server had to resend; only the sending side knows, so download only. */
     val retransPct: Double? = null,
+    val durationMs: Long = SpeedPlan.MAX_PHASE_MS,
+    /** Stopped by the data cap before [durationMs] ran out. */
+    val capped: Boolean = false,
 ) {
     /**
      * The rate the link held for the best tenth of the phase, past TCP slow start: the figure
@@ -136,6 +139,8 @@ data class SpeedDetail(
             )
             add("loaded", JsonArray().apply { p.loadedRttMs.forEach { add(round1(it)) } })
             p.retransPct?.let { addProperty("retrans", round2(it)) }
+            if (p.durationMs != SpeedPlan.MAX_PHASE_MS) addProperty("dur", p.durationMs)
+            if (p.capped) addProperty("capped", true)
         }
 
         private fun decodePhase(o: JsonObject) = PhaseTrace(
@@ -146,6 +151,8 @@ data class SpeedDetail(
             }.orEmpty(),
             loadedRttMs = o.getAsJsonArray("loaded")?.map { it.asDouble }.orEmpty(),
             retransPct = o.get("retrans")?.asDouble,
+            durationMs = o.get("dur")?.asLong ?: SpeedPlan.MAX_PHASE_MS,
+            capped = o.get("capped")?.asBoolean ?: false,
         )
 
         private fun round1(v: Double) = Math.round(v * 10) / 10.0
@@ -181,10 +188,14 @@ data class SpeedQuality(val streaming: QualityGrade?, val gaming: QualityGrade?,
             val dlLoaded = d?.downloadLoadedMs
             val ulLoaded = d?.uploadLoadedMs
             val worstLoaded = listOfNotNull(dlLoaded, ulLoaded).maxOrNull()
-            val streaming = grade(
-                good = r.dlMbps >= 25 && (dlLoaded ?: 0.0) <= 300,
-                fair = r.dlMbps >= 5,
-            )
+            val streaming = if (!r.measuredDownload) {
+                null
+            } else {
+                grade(
+                    good = r.dlMbps >= 25 && (dlLoaded ?: 0.0) <= 300,
+                    fair = r.dlMbps >= 5,
+                )
+            }
             val gaming = if (idle == null) {
                 null
             } else {
@@ -193,7 +204,7 @@ data class SpeedQuality(val streaming: QualityGrade?, val gaming: QualityGrade?,
                     fair = idle <= 100 && (jitter ?: 0.0) <= 30 && (worstLoaded ?: 0.0) <= 400,
                 )
             }
-            val call = if (idle == null) {
+            val call = if (idle == null || !r.measuredDownload || !r.measuredUpload) {
                 null
             } else {
                 grade(

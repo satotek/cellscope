@@ -43,7 +43,8 @@ class SpeedTestController(
     private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
     private val onStoreChanged: () -> Unit = {},
     private val wallClock: () -> Long = System::currentTimeMillis,
-    private val measure: (String?, CellEntry?, Int?) -> Flow<SpeedProgress>,
+    private val plan: () -> SpeedPlan = { SpeedPlan() },
+    private val measure: (String?, CellEntry?, Int?, SpeedPlan) -> Flow<SpeedProgress>,
 ) {
     private val _speedState = MutableStateFlow<SpeedProgress?>(null)
     val speedState: StateFlow<SpeedProgress?> = _speedState
@@ -55,7 +56,8 @@ class SpeedTestController(
         _speedResults.value = store.load()
     }
 
-    fun start() {
+    /** [override] runs this one test differently without touching the saved defaults. */
+    fun start(override: SpeedPlan? = null) {
         if (speedJob?.isActive == true) return
         val startSnapshot = snapshot()
         val serving = startSnapshot.serving?.takeIf {
@@ -66,8 +68,10 @@ class SpeedTestController(
         // The test runs on the data SIM; the shown SIM's cells describe it only when they are the same.
         val watchCells = startSnapshot.sims.firstOrNull { it.subId == shownSubId }?.isDds ?: (startSnapshot.sims.size <= 1)
         val marks = ArrayList<CellMark>()
+        val runPlan = override ?: plan()
         speedJob = scope.launch {
-            measure(server, serving, shownSubId).collect { p ->
+            measure(server, serving, shownSubId, runPlan).collect { raw ->
+                val p = raw.copy(kind = runPlan.kind)
                 if (watchCells && p.result == null) cellMark(snapshot(), wallClock())?.let { m -> if (marks.lastOrNull()?.sameAs(m) != true) marks.add(m) }
                 _speedState.value = p.copy(live = p.live?.copy(cells = marks.toList()))
                 p.result?.let { r ->

@@ -144,7 +144,7 @@ class MainViewModelTest {
         }
         override fun defaultDataSubId(): Int = 1
         override fun defaultDataSlot(): Int = 0
-        override fun measureSpeed(server: String?, serving: CellEntry?, subId: Int?): Flow<SpeedProgress> =
+        override fun measureSpeed(server: String?, serving: CellEntry?, subId: Int?, plan: dev.satotek.cellscope.data.speed.SpeedPlan): Flow<SpeedProgress> =
             emptyFlow()
         override suspend fun fetchMap(latitude: Double, longitude: Double): Bitmap? {
             fetchMapCalls += latitude to longitude

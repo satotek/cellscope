@@ -219,7 +219,8 @@ object StructuredDataCodecs {
         val fmt = SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss", Locale.US).apply { timeZone = tz }
         rows.sortedBy { it.t }.forEach { r ->
             sb.append(fmt.format(Date(r.t))).append(',')
-            sb.append(r.dlMbps).append(',').append(r.ulMbps).append(',')
+            // A direction the test skipped is blank, not a 0 Mbps reading.
+            sb.append(if (r.measuredDownload) r.dlMbps else "").append(',').append(if (r.measuredUpload) r.ulMbps else "").append(',')
             sb.append(r.minRttMs?.takeIf { it.isFinite() } ?: "").append(',')
             sb.append('"').append(r.server.replace("\"", "'")).append('"').append(',')
             sb.append(r.rat).append(',').append(r.band).append(',')

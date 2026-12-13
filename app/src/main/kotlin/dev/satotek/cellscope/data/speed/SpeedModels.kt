@@ -4,12 +4,38 @@ import org.json.JSONObject
 
 enum class SpeedPhase { LOCATE, LATENCY, DOWNLOAD, UPLOAD, DONE, ERROR }
 
+/** What a test measures. Latency alone moves a few kilobytes, so it fits a nearly spent data plan. */
+enum class SpeedKind(val key: String) {
+    FULL("full"),
+    DOWNLOAD("download"),
+    LATENCY("latency"),
+    ;
+
+    companion object {
+        fun of(key: String?) = entries.firstOrNull { it.key == key } ?: FULL
+    }
+}
+
+/**
+ * How one test runs. ndt7 servers end a phase at 10 s, so [phaseMs] can shorten a test but never
+ * lengthen it. [capBytes] stops each direction on its own once it has moved that much.
+ */
+data class SpeedPlan(val kind: SpeedKind = SpeedKind.FULL, val phaseMs: Long = MAX_PHASE_MS, val capBytes: Long? = null) {
+    companion object {
+        const val MAX_PHASE_MS = 10_000L
+    }
+}
+
 /** Why a speed test failed; the UI turns it into display text. */
 enum class SpeedErrorKind { DNS, TIMEOUT, CONNECT, OTHER }
 
 data class SpeedProgress(
     val phase: SpeedPhase,
     val elapsedMs: Long = 0L,
+    /** Which directions this test runs, so the screen can lay out only those from the start. */
+    val kind: SpeedKind = SpeedKind.FULL,
+    /** Length of the current phase, for the progress bar. */
+    val phaseMs: Long = SpeedPlan.MAX_PHASE_MS,
     val mbps: Double? = null,
     val avgMbps: Double? = null,
     val minRttMs: Double? = null,
@@ -45,6 +71,10 @@ data class SpeedResult(
     /** Null for tests recorded before latency and traces were kept. */
     val detail: SpeedDetail? = null,
 ) {
+    // Older rows have no detail and always measured both ways; a newer one says by its traces.
+    val measuredDownload: Boolean get() = detail == null || detail.download != null
+    val measuredUpload: Boolean get() = detail == null || detail.upload != null
+
     fun toJson(): JSONObject = JSONObject().apply {
         put("t", t)
         put("dlMbps", dlMbps)
