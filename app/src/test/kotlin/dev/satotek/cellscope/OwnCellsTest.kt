@@ -22,17 +22,29 @@ class OwnCellsTest {
         val own = cell("50", registered = true, pci = 254)
         val foreign = cell("10", registered = true, pci = 73)
         val neighbour = cell("10", registered = false, pci = 5)
-        assertEquals(listOf(own, neighbour), OwnCells.keep(listOf(foreign, own, neighbour), "44050"))
+        assertEquals(listOf(own, neighbour), OwnCells.keep(listOf(foreign, own, neighbour), "44050", setOf("44010")))
     }
 
-    @Test fun secondariesAndCellsWithoutAPlmnStay() {
-        val sibling = cell("54", registered = true, secondary = true)
-        val bare = cell(null, registered = true)
-        assertEquals(listOf(sibling, bare), OwnCells.keep(listOf(sibling, bare), "44050"))
+    @Test fun aSiblingPlmnOfTheSameOperatorStays() {
+        // Registration still on the NR PLMN after falling back to an LTE cell on 440-50.
+        val lte = cell("50", registered = true)
+        assertEquals(listOf(lte), OwnCells.keep(listOf(lte), "44054", setOf("44010")))
     }
 
-    @Test fun nothingIsDroppedWithoutARegistrationToCompare() {
-        val cells = listOf(cell("10", registered = true), cell("50", registered = true))
-        assertEquals(cells, OwnCells.keep(cells, null))
+    @Test fun theOnlyServingCellIsNeverDropped() {
+        val only = cell("10", registered = true)
+        assertEquals(listOf(only), OwnCells.keep(listOf(only), "44050", setOf("44010")))
+    }
+
+    @Test fun secondariesStay() {
+        val own = cell("50", registered = true, pci = 2)
+        val sibling = cell("10", registered = true, secondary = true)
+        assertEquals(listOf(own, sibling), OwnCells.keep(listOf(own, sibling), "44050", setOf("44010")))
+    }
+
+    @Test fun nothingIsDroppedWhenBothSimsShareTheNetwork() {
+        val cells = listOf(cell("50", registered = true, pci = 1), cell("50", registered = true, pci = 2))
+        assertEquals(cells, OwnCells.keep(cells, "44050", setOf("44050")))
+        assertEquals(cells, OwnCells.keep(cells, null, emptySet()))
     }
 }

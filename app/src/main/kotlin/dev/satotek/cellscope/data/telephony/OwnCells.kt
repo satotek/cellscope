@@ -28,14 +28,18 @@ internal object OwnCells {
     /**
      * Some dual-SIM modems (seen on a Pixel with KDDI and IIJ) list the other SIM's serving cell as
      * registered in this subscription's cell info, and it then wins the serving slot now and then.
-     * A serving cell on a PLMN other than this subscription's registration cannot be ours. CA
-     * secondaries are left alone: within one operator they may carry a sibling PLMN.
+     *
+     * The test is the other SIMs' registered PLMNs, not a mismatch with this one's: one operator
+     * runs several PLMNs (KDDI 440-50 on LTE, 440-54 on NR), and the registration can still name
+     * the NR cell after a fall back to LTE, which once emptied the serving slot. A cell is dropped
+     * only while another serving cell remains, so a wrong guess cannot leave the SIM with none.
+     * CA secondaries are left alone.
      */
-    fun keep(cells: List<CellEntry>, registeredPlmn: String?): List<CellEntry> {
-        if (registeredPlmn == null) return cells
-        return cells.filterNot { c ->
-            val plmn = if (c.mcc != null && c.mnc != null) c.mcc + c.mnc else null
-            c.registered && !c.isSecondary && plmn != null && plmn != registeredPlmn
-        }
+    fun keep(cells: List<CellEntry>, ownPlmn: String?, otherPlmns: Set<String>): List<CellEntry> {
+        val foreign = otherPlmns - setOfNotNull(ownPlmn)
+        if (foreign.isEmpty()) return cells
+        fun leaked(c: CellEntry) = c.registered && !c.isSecondary && c.mcc != null && c.mnc != null && (c.mcc + c.mnc) in foreign
+        if (cells.none { it.registered && !it.isSecondary && !leaked(it) }) return cells
+        return cells.filterNot(::leaked)
     }
 }

@@ -140,8 +140,33 @@ class TelephonyRepository(
         serviceStateAt = SystemClock.elapsedRealtime()
     }
 
+    @Volatile private var otherPlmns: Set<String> = emptySet()
+
+    @Volatile private var otherPlmnsAt = Long.MIN_VALUE / 2
+
+    /**
+     * Where the other active SIMs are registered. Read at most every [OTHER_PLMNS_MAX_AGE_MS]: each
+     * ServiceState read is a binder call the system logs as a location access.
+     */
+    @SuppressLint("MissingPermission")
+    private fun otherSimPlmns(): Set<String> {
+        val now = SystemClock.elapsedRealtime()
+        if (now - otherPlmnsAt < OTHER_PLMNS_MAX_AGE_MS) return otherPlmns
+        otherPlmnsAt = now
+        val base = context.getSystemService(TelephonyManager::class.java)
+        otherPlmns = runCatching {
+            context.getSystemService(SubscriptionManager::class.java).activeSubscriptionInfoList.orEmpty()
+                .map { it.subscriptionId }
+                .filter { it != subId }
+                .mapNotNull { id -> runCatching { base.createForSubscriptionId(id).serviceState?.registeredPlmn() }.getOrNull() }
+                .toSet()
+        }.getOrDefault(emptySet())
+        return otherPlmns
+    }
+
     override fun stop() {
         serviceState = null
+        otherPlmnsAt = Long.MIN_VALUE / 2
         physicalChannelCallbackActive = false
         callback?.let { val _ = runCatching { tm.unregisterTelephonyCallback(it) } }
         privCallback?.let { val _ = runCatching { tm.unregisterTelephonyCallback(it) } }
@@ -169,7 +194,7 @@ class TelephonyRepository(
     }
 
     private fun publishCells(list: List<CellInfo>) {
-        val mapped = OwnCells.keep(list.mapNotNull { cellMapper.map(it) }, serviceState?.registeredPlmn())
+        val mapped = OwnCells.keep(list.mapNotNull { cellMapper.map(it) }, serviceState?.registeredPlmn(), otherSimPlmns())
             .sortedWith(
                 compareByDescending<CellEntry> { it.isPrimary }
                     .thenByDescending { it.registered }
@@ -354,6 +379,7 @@ class TelephonyRepository(
 
         /** The callback carries every change; this re-read only covers one that never arrived. */
         private const val SERVICE_STATE_MAX_AGE_MS = 10_000L
+        private const val OTHER_PLMNS_MAX_AGE_MS = 30_000L
 
         fun networkTypeName(t: Int): String = when (t) {
             TelephonyManager.NETWORK_TYPE_NR -> "NR"
