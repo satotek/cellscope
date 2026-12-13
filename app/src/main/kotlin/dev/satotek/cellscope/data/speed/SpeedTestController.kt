@@ -42,6 +42,7 @@ class SpeedTestController(
     private val elapsedRealtimeNanos: () -> Long,
     private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
     private val onStoreChanged: () -> Unit = {},
+    private val wallClock: () -> Long = System::currentTimeMillis,
     private val measure: (String?, CellEntry?, Int?) -> Flow<SpeedProgress>,
 ) {
     private val _speedState = MutableStateFlow<SpeedProgress?>(null)
@@ -61,9 +62,14 @@ class SpeedTestController(
             it.timestampNanos > 0 && elapsedRealtimeNanos() - it.timestampNanos in 0L until 30_000_000_000L
         }
         val server = server().ifBlank { null }
+        val shownSubId = startSnapshot.sim?.subId
+        // The test runs on the data SIM; the shown SIM's cells describe it only when they are the same.
+        val watchCells = startSnapshot.sims.firstOrNull { it.subId == shownSubId }?.isDds ?: (startSnapshot.sims.size <= 1)
+        val marks = ArrayList<CellMark>()
         speedJob = scope.launch {
-            measure(server, serving, startSnapshot.sim?.subId).collect { p ->
-                _speedState.value = p
+            measure(server, serving, shownSubId).collect { p ->
+                if (watchCells && p.result == null) cellMark(snapshot(), wallClock())?.let { m -> if (marks.lastOrNull()?.sameAs(m) != true) marks.add(m) }
+                _speedState.value = p.copy(live = p.live?.copy(cells = marks.toList()))
                 p.result?.let { r ->
                     val currentSnapshot = snapshot()
                     val measuredSim = startSnapshot.sims.firstOrNull { it.subId == r.subId }
@@ -76,8 +82,9 @@ class SpeedTestController(
                         sinr = r.sinr ?: contextCell?.sinr,
                         lat = r.lat?.takeIf { it.isFinite() } ?: loc?.first?.takeIf { it.isFinite() },
                         lon = r.lon?.takeIf { it.isFinite() } ?: loc?.second?.takeIf { it.isFinite() },
+                        detail = r.detail?.copy(cells = if (r.subId != null && r.subId == shownSubId) marks.toList() else emptyList()),
                     )
-                    _speedState.value = p.copy(result = stamped)
+                    _speedState.value = p.copy(result = stamped, live = stamped.detail)
                     withContext(ioDispatcher) { store.insert(stamped) }
                     _speedResults.value = (listOf(stamped) + _speedResults.value.filterNot { it.t == stamped.t })
                         .sortedByDescending { it.t }
@@ -86,6 +93,14 @@ class SpeedTestController(
             }
         }
     }
+
+    private fun cellMark(s: Snapshot, t: Long): CellMark? {
+        val c = s.serving ?: return null
+        val bands = (listOf(c) + s.secondaries).joinToString("+") { it.bandLabel }
+        return CellMark(t, c.rat.name, bands, c.pci, c.rsrp, c.sinr)
+    }
+
+    private fun CellMark.sameAs(o: CellMark) = rat == o.rat && bands == o.bands && pci == o.pci && rsrp == o.rsrp && sinr == o.sinr
 
     fun cancel() {
         speedJob?.cancel()

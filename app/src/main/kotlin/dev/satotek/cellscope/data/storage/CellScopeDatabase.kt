@@ -8,6 +8,7 @@ import android.database.sqlite.SQLiteOpenHelper
 import android.database.sqlite.SQLiteStatement
 import androidx.core.database.sqlite.transaction
 import dev.satotek.cellscope.data.model.NbSample
+import dev.satotek.cellscope.data.speed.SpeedDetail
 import dev.satotek.cellscope.data.speed.SpeedResult
 import dev.satotek.cellscope.data.visits.VisitedCell
 import dev.satotek.cellscope.data.visits.VisitedSite
@@ -18,7 +19,7 @@ import java.io.File
  * schema creation and v1 -> v2 upgrade paths can be unit-tested on the JVM.
  */
 object CellScopeSchema {
-    const val SCHEMA_VERSION = 2
+    const val SCHEMA_VERSION = 3
 
     val V1_STATEMENTS: List<String> = listOf(
         """
@@ -210,7 +211,13 @@ object CellScopeSchema {
         "CREATE INDEX IF NOT EXISTS idx_snapshots_session_id ON snapshots(session_id)",
     )
 
-    fun createStatements(): List<String> = V1_STATEMENTS + V2_STATEMENTS
+    // Latency, traces, and the cells seen during a test. One JSON column rather than a child table:
+    // it is a few kilobytes, always read with its row, and goes away with it on delete.
+    val V3_STATEMENTS: List<String> = listOf(
+        "ALTER TABLE speed_tests ADD COLUMN detail_json TEXT",
+    )
+
+    fun createStatements(): List<String> = V1_STATEMENTS + V2_STATEMENTS + V3_STATEMENTS
 
     fun upgradeStatements(oldVersion: Int, newVersion: Int): List<String> {
         val out = ArrayList<String>()
@@ -218,6 +225,10 @@ object CellScopeSchema {
         if (v < 2 && newVersion >= 2) {
             out.addAll(V2_STATEMENTS)
             v = 2
+        }
+        if (v < 3 && newVersion >= 3) {
+            out.addAll(V3_STATEMENTS)
+            v = 3
         }
         return out
     }
@@ -785,7 +796,7 @@ class CellScopeDatabase(context: Context, name: String = DB_NAME) :
         readableDatabase.rawQuery(
             """
             SELECT t, sub_id, sim_label, dl_mbps, ul_mbps, min_rtt_ms, server, via_cellular,
-                   rat, band, pci, cell_id, rsrp, sinr, lat, lon
+                   rat, band, pci, cell_id, rsrp, sinr, lat, lon, detail_json
             FROM speed_tests
             ORDER BY t DESC, id DESC
             """.trimIndent(),
@@ -950,6 +961,7 @@ class CellScopeDatabase(context: Context, name: String = DB_NAME) :
         putOptInt("sinr", r.sinr)
         putOptDouble("lat", r.lat)
         putOptDouble("lon", r.lon)
+        putOptString("detail_json", r.detail?.encode())
     }
 
     private fun readSpeedRow(c: Cursor): SpeedResult = SpeedResult(
@@ -969,6 +981,7 @@ class CellScopeDatabase(context: Context, name: String = DB_NAME) :
         sinr = c.optInt(13),
         lat = c.optDouble(14),
         lon = c.optDouble(15),
+        detail = SpeedDetail.decode(c.optString(16)),
     )
 
     private fun visitedCellValues(e: VisitedCell): ContentValues = ContentValues(16).apply {

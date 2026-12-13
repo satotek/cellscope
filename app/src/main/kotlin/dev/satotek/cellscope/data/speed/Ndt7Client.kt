@@ -22,6 +22,7 @@ import okhttp3.WebSocketListener
 import okio.ByteString
 import okio.ByteString.Companion.toByteString
 import org.json.JSONObject
+import java.net.InetSocketAddress
 import java.net.URI
 import java.net.UnknownHostException
 import java.util.concurrent.atomic.AtomicLong
@@ -36,6 +37,10 @@ object Ndt7Client {
     private const val QUEUE_CAP = 8L * 1024 * 1024
     private const val MSG_MIN = 8 * 1024
     private const val MSG_MAX = 1 * 1024 * 1024
+    private const val IDLE_PROBES = 8
+    private const val IDLE_GAP_MS = 150L
+    private const val LOADED_PROBE_START_MS = 1_000L
+    private const val LOADED_PROBE_GAP_MS = 500L
 
     fun run(context: Context, customServer: String?, serving: CellEntry?, servingSubId: Int? = null): Flow<SpeedProgress> = channelFlow {
         val ver = runCatching {
@@ -60,17 +65,43 @@ object Ndt7Client {
                 val startedAt = System.currentTimeMillis()
                 var minRtt: Double? = null
 
-                val dl = measure(client, ep.download, upload = false, server = ep.label, via = bound.viaCellular) { p ->
+                val probeAddr = probeAddress(bound, ep.download)
+                val idle = ArrayList<Double>()
+                if (probeAddr != null) {
+                    // The first handshake also pays for waking the radio and creating NAT state, so it
+                    // is thrown away: kept, it alone would set the jitter.
+                    bound.connectRttMs(probeAddr)
+                    repeat(IDLE_PROBES) {
+                        bound.connectRttMs(probeAddr)?.let { ms -> idle.add(ms) }
+                        trySend(
+                            SpeedProgress(
+                                SpeedPhase.LATENCY,
+                                elapsedMs = (it + 1) * TEST_MS / IDLE_PROBES,
+                                minRttMs = idle.minOrNull(),
+                                server = ep.label,
+                                viaCellular = bound.viaCellular,
+                                live = SpeedDetail(idleRttMs = idle.toList()),
+                            ),
+                        )
+                        delay(IDLE_GAP_MS)
+                    }
+                }
+                minRtt = minOfRtt(minRtt, idle.minOrNull())
+
+                val dl = measure(client, bound, probeAddr, ep.download, upload = false, server = ep.label, via = bound.viaCellular) { p, trace ->
                     minRtt = minOfRtt(minRtt, p.minRttMs)
-                    trySend(p.copy(minRttMs = minRtt, server = ep.label, viaCellular = bound.viaCellular))
+                    val live = SpeedDetail(idleRttMs = idle.toList(), download = trace)
+                    trySend(p.copy(minRttMs = minRtt, server = ep.label, viaCellular = bound.viaCellular, live = live))
                 }
                 minRtt = minOfRtt(minRtt, dl.minRtt)
 
-                val ul = measure(client, ep.upload, upload = true, server = ep.label, via = bound.viaCellular) { p ->
+                val ul = measure(client, bound, probeAddr, ep.upload, upload = true, server = ep.label, via = bound.viaCellular) { p, trace ->
                     minRtt = minOfRtt(minRtt, p.minRttMs)
-                    trySend(p.copy(minRttMs = minRtt, server = ep.label, viaCellular = bound.viaCellular))
+                    val live = SpeedDetail(idleRttMs = idle.toList(), download = dl.trace, upload = trace, clientIp = dl.clientIp)
+                    trySend(p.copy(minRttMs = minRtt, server = ep.label, viaCellular = bound.viaCellular, downloadMbps = dl.avg, live = live))
                 }
                 minRtt = minOfRtt(minRtt, ul.minRtt)
+                val detail = SpeedDetail(idleRttMs = idle.toList(), download = dl.trace, upload = ul.trace, clientIp = dl.clientIp ?: ul.clientIp)
 
                 val stableSubId = measuredSubId.takeIf { it == bound.subscriptionId() }
                 val resultCell = measuredCell.takeIf { stableSubId != null }
@@ -88,6 +119,7 @@ object Ndt7Client {
                     subId = stableSubId,
                     cellId = resultCell?.cellId,
                     sinr = resultCell?.sinr,
+                    detail = detail,
                 )
                 Log.i(TAG, "viaCellular=${bound.viaCellular} server=${ep.label} dl=${result.dlMbps} ul=${result.ulMbps} minRtt=$minRtt")
                 trySend(
@@ -100,6 +132,7 @@ object Ndt7Client {
                         server = ep.label,
                         viaCellular = bound.viaCellular,
                         result = result,
+                        live = detail,
                     ),
                 )
             } catch (e: CancellationException) {
@@ -166,21 +199,36 @@ object Ndt7Client {
         return Endpoints("$base/download", "$base/upload", host)
     }
 
-    private data class Measure(val avg: Double, val minRtt: Double?)
+    private data class Measure(val avg: Double, val minRtt: Double?, val trace: PhaseTrace, val clientIp: String?)
+
+    /** The test server's TLS port, resolved once so probes time the handshake and not DNS. */
+    private fun probeAddress(bound: CellularBind, wsUrl: String): InetSocketAddress? = runCatching {
+        val uri = URI(wsUrl)
+        val port = if (uri.port > 0) uri.port else if (uri.scheme == "ws") 80 else 443
+        InetSocketAddress(bound.resolve(uri.host).first(), port)
+    }.getOrNull()
 
     private suspend fun measure(
         client: OkHttpClient,
+        bound: CellularBind,
+        probeAddr: InetSocketAddress?,
         url: String,
         upload: Boolean,
         server: String,
         via: Boolean,
-        onProgress: (SpeedProgress) -> Unit,
+        onProgress: (SpeedProgress, PhaseTrace) -> Unit,
     ): Measure = coroutineScope {
         val opened = CompletableDeferred<WebSocket>()
         val failed = AtomicReference<Throwable?>(null)
         val localBytes = AtomicLong(0)
         val serverBytes = AtomicLong(0)
         val minRtt = AtomicReference<Double?>(null)
+        val retrans = AtomicReference<Pair<Long, Long>?>(null)
+        val clientIp = AtomicReference<String?>(null)
+        val loaded = java.util.concurrent.CopyOnWriteArrayList<Double>()
+        val lastProbe = AtomicReference<Double?>(null)
+        // Written by the ticker, read again once the phase ends, possibly before the ticker has stopped.
+        val points = java.util.concurrent.CopyOnWriteArrayList<TracePoint>()
 
         val req = Request.Builder()
             .url(url)
@@ -196,7 +244,8 @@ object Ndt7Client {
                     if (!upload) localBytes.addAndGet(bytes.size.toLong())
                 }
                 override fun onMessage(webSocket: WebSocket, text: String) {
-                    parseTcp(text, minRtt, serverBytes)
+                    parseTcp(text, minRtt, serverBytes, retrans.takeIf { !upload })
+                    if (clientIp.get() == null) clientIp.set(parseClientIp(text))
                 }
                 override fun onFailure(webSocket: WebSocket, t: Throwable, response: Response?) {
                     if (!opened.isCompleted) opened.completeExceptionally(t)
@@ -207,7 +256,14 @@ object Ndt7Client {
         try {
             withTimeout(15_000) { opened.await() }
             val t0 = System.nanoTime()
+            val startT = System.currentTimeMillis()
             fun elapsed() = (System.nanoTime() - t0) / 1_000_000L
+            fun trace() = PhaseTrace(
+                startT = startT,
+                points = points.toList(),
+                loadedRttMs = loaded.toList(),
+                retransPct = retrans.get()?.let { (re, sent) -> if (sent > 0) re * 100.0 / sent else null },
+            )
 
             // Bytes actually on the wire. Download: what we received. Upload: the server's TCPInfo
             // count is authoritative; until it arrives, subtract OkHttp's send queue from what we
@@ -241,6 +297,7 @@ object Ndt7Client {
                     while (window.size > 1 && e - window.first().first > 1_000L) window.removeFirst()
                     val (e1, w1) = window.first()
                     val inst = if (e - e1 >= 200L) mbps(w - w1, e - e1) else 0.0
+                    points.add(TracePoint(e.toInt(), inst, lastProbe.get()))
                     onProgress(
                         SpeedProgress(
                             if (upload) SpeedPhase.UPLOAD else SpeedPhase.DOWNLOAD,
@@ -251,7 +308,25 @@ object Ndt7Client {
                             server = server,
                             viaCellular = via,
                         ),
+                        trace(),
                     )
+                }
+            }
+            // A fresh handshake queues behind the test's own data, so its time is what a game or a
+            // call would feel while this transfer runs: the bufferbloat Cloudflare calls loaded latency.
+            val prober = probeAddr?.let { addr ->
+                launch {
+                    delay(LOADED_PROBE_START_MS)
+                    while (isActive) {
+                        // A blocking connect ignores cancellation, so never let one outlive the phase.
+                        val left = (TEST_MS - elapsed()).toInt()
+                        if (left < 200) break
+                        bound.connectRttMs(addr, timeoutMs = minOf(2_000, left))?.let { ms ->
+                            loaded.add(ms)
+                            lastProbe.set(ms)
+                        }
+                        delay(LOADED_PROBE_GAP_MS)
+                    }
                 }
             }
             val sender = if (upload) launch { sendUpload(ws, t0, localBytes) } else null
@@ -263,12 +338,13 @@ object Ndt7Client {
             } finally {
                 ticker.cancel()
                 sender?.cancel()
+                prober?.cancel()
             }
             val e = elapsed().coerceAtLeast(1)
             if (upload) delay(300) // let the last TCPInfo counter message land before reading it
             if (e >= SKIP_MS && at2s < 0) at2s = wired()
             Log.i(TAG, "measure upload=$upload local=${localBytes.get()} server=${serverBytes.get()} wired=${wired()} minRtt=${minRtt.get()}")
-            Measure(avg(e) ?: 0.0, minRtt.get())
+            Measure(avg(e) ?: 0.0, minRtt.get(), trace(), clientIp.get())
         } finally {
             val _ = runCatching { ws.close(1000, null) }
         }
@@ -302,13 +378,23 @@ object Ndt7Client {
         }
     }
 
-    internal fun parseTcp(text: String, minRtt: AtomicReference<Double?>, serverBytes: AtomicLong) {
+    /** [retrans], when given, receives the server's (BytesRetrans, BytesSent): it sends on download. */
+    internal fun parseTcp(
+        text: String,
+        minRtt: AtomicReference<Double?>,
+        serverBytes: AtomicLong,
+        retrans: AtomicReference<Pair<Long, Long>?>? = null,
+    ) {
         val _ = runCatching {
             val o = JSONObject(text)
             val tcp = o.optJSONObject("TCPInfo") ?: return
             if (tcp.has("MinRTT")) {
                 val ms = tcp.getLong("MinRTT") / 1000.0
                 if (ms > 0) minRtt.updateAndGet { cur -> if (cur == null || ms < cur) ms else cur }
+            }
+            if (retrans != null && tcp.has("BytesSent")) {
+                val sent = tcp.getLong("BytesSent")
+                if (sent > 0) retrans.set(tcp.optLong("BytesRetrans", 0L) to sent)
             }
             if (tcp.has("BytesReceived")) {
                 val n = tcp.getLong("BytesReceived")
@@ -321,6 +407,18 @@ object Ndt7Client {
             }
         }
     }
+
+    /** ndt7's ConnectionInfo.Client is "host:port", with IPv6 hosts bracketed. */
+    internal fun parseClientIp(text: String): String? = runCatching {
+        val info = com.google.gson.JsonParser.parseString(text).asJsonObject.getAsJsonObject("ConnectionInfo")
+        val client = info?.get("Client")?.asString.orEmpty()
+        when {
+            client.isEmpty() -> null
+            client.startsWith("[") -> client.substring(1, client.indexOf(']'))
+            client.count { it == ':' } == 1 -> client.substringBefore(':')
+            else -> client
+        }
+    }.getOrNull()
 
     internal fun mbps(bytes: Long, ms: Long): Double {
         if (ms <= 0L || bytes <= 0L) return 0.0

@@ -3,6 +3,7 @@ package dev.satotek.cellscope.ui.comm
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -102,7 +103,15 @@ fun SpeedTestPane(vm: MainViewModel, s: Snapshot) {
                             color = Palette.accent,
                         )
                     }
-                    item { SpeedTestCard(s, progress, results.firstOrNull(), vm::startSpeedTest, vm::cancelSpeedTest) }
+                    item { SpeedTestCard(s, progress, vm::startSpeedTest, vm::cancelSpeedTest) }
+                    val running = progress?.let { it.phase != SpeedPhase.DONE && it.phase != SpeedPhase.ERROR } == true
+                    val shown = progress?.result ?: results.firstOrNull()
+                    if (!running && shown != null) {
+                        item(key = "report-${shown.t}") {
+                            val tm = remember(shown.t) { SimpleDateFormat("HH:mm", Locale.US).format(Date(shown.t)) }
+                            SpeedReport(shown, stringResource(R.string.speed_result_at, tm))
+                        }
+                    }
                     item {
                         val liveHistory by vm.history.collectAsStateWithLifecycle()
                         LiveCard(s, liveHistory.lastSample)
@@ -216,7 +225,6 @@ private fun visibleSamples(h: List<SignalSample>, windowMs: Long, range: LongRan
 private fun SpeedTestCard(
     s: Snapshot,
     speedProgress: SpeedProgress?,
-    lastSpeed: SpeedResult?,
     onStartSpeedTest: () -> Unit,
     onCancelSpeedTest: () -> Unit,
 ) {
@@ -225,7 +233,6 @@ private fun SpeedTestCard(
         Spacer(Modifier.height(12.dp))
         SpeedBlock(
             speedProgress,
-            lastSpeed,
             onStartSpeedTest,
             onCancelSpeedTest,
             ddsNote = standbyDdsLabel(s)?.let { stringResource(R.string.sim_speed_on_dds, it) },
@@ -271,9 +278,8 @@ private fun SpeedProgress.speedErrorText(): String = when (errorKind) {
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-private fun SpeedBlock(
+private fun ColumnScope.SpeedBlock(
     progress: SpeedProgress?,
-    last: SpeedResult?,
     onStart: () -> Unit,
     onCancel: () -> Unit,
     ddsNote: String? = null,
@@ -284,20 +290,17 @@ private fun SpeedBlock(
         Text(ddsNote, style = MaterialTheme.typography.bodySmall, color = Palette.accent, modifier = Modifier.padding(bottom = 8.dp))
     }
     if (progress != null && running) {
-        val phaseLabel = when (progress.phase) {
-            SpeedPhase.LOCATE -> stringResource(R.string.speed_locate)
-            SpeedPhase.DOWNLOAD -> stringResource(R.string.speed_download)
-            SpeedPhase.UPLOAD -> stringResource(R.string.speed_upload)
-            SpeedPhase.DONE, SpeedPhase.ERROR -> ""
+        // The running test fills the result's own layout, so nothing moves when it finishes.
+        val current = if (progress.elapsedMs >= 2_000L) progress.avgMbps ?: progress.mbps else progress.mbps
+        val dl = when (progress.phase) {
+            SpeedPhase.DOWNLOAD -> current
+            SpeedPhase.UPLOAD -> progress.downloadMbps
+            else -> null
         }
-        val shownMbps = if (progress.elapsedMs >= 2_000L) progress.avgMbps ?: progress.mbps else progress.mbps
-        Text(
-            shownMbps?.let { String.format(Locale.US, "%.1f", it) } ?: "—",
-            style = MaterialTheme.typography.displayLarge,
-            fontFamily = Numeric,
-            color = Palette.text,
-        )
-        Text("Mbps · $phaseLabel", style = MaterialTheme.typography.bodySmall, color = Palette.textDim)
+        val ul = current.takeIf { progress.phase == SpeedPhase.UPLOAD }
+        SpeedSteps(progress.phase)
+        Spacer(Modifier.height(12.dp))
+        SpeedFigures(dl, ul, progress.live, activePhase = progress.phase)
         Spacer(Modifier.height(8.dp))
         if (progress.phase == SpeedPhase.LOCATE) {
             LinearWavyProgressIndicator(Modifier.fillMaxWidth())
@@ -316,17 +319,6 @@ private fun SpeedBlock(
         }
         if (progress?.phase == SpeedPhase.ERROR) {
             Text(progress.speedErrorText(), fontFamily = Numeric, style = MaterialTheme.typography.bodySmall, color = Palette.poor, modifier = Modifier.padding(top = 6.dp))
-        }
-        val shown = progress?.result ?: last
-        shown?.let { r ->
-            val tm = SimpleDateFormat("HH:mm", Locale.US).format(Date(r.t))
-            Text(
-                "▼ ${fmtSpeed(r.dlMbps)} Mbps · ▲ ${fmtSpeed(r.ulMbps)} Mbps · RTT ${r.minRttMs?.let { String.format(Locale.US, "%.0f", it) } ?: "—"} ms · $tm",
-                fontFamily = Numeric,
-                style = MaterialTheme.typography.bodySmall,
-                color = Palette.text,
-                modifier = Modifier.padding(top = 8.dp),
-            )
         }
     }
     if (confirm) {
@@ -349,6 +341,3 @@ private fun SpeedBlock(
         )
     }
 }
-
-private fun fmtSpeed(mbps: Double): String =
-    if (mbps >= 10) String.format(Locale.US, "%.1f", mbps) else String.format(Locale.US, "%.1f", mbps)

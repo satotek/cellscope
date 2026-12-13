@@ -4,6 +4,7 @@ import com.google.gson.JsonArray
 import com.google.gson.JsonElement
 import com.google.gson.JsonObject
 import com.google.gson.JsonParser
+import dev.satotek.cellscope.data.speed.SpeedDetail
 import dev.satotek.cellscope.data.speed.SpeedResult
 import dev.satotek.cellscope.data.visits.SiteLocationEstimator
 import dev.satotek.cellscope.data.visits.TaSample
@@ -75,6 +76,7 @@ object StructuredDataCodecs {
         if (lat != null && lon != null) {
             append(",\"lat\":").append(lat).append(",\"lon\":").append(lon)
         }
+        r.detail?.let { append(",\"detail\":").append(it.encode()) }
         append('}')
     }
 
@@ -100,6 +102,7 @@ object StructuredDataCodecs {
             sinr = o.optInt("sinr"),
             lat = o.optDouble("lat")?.takeIf { it.isFinite() },
             lon = o.optDouble("lon")?.takeIf { it.isFinite() },
+            detail = o.get("detail")?.takeIf { it.isJsonObject }?.let { SpeedDetail.decode(it.toString()) },
         )
     }
 

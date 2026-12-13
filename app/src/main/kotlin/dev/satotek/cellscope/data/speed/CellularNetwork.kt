@@ -31,6 +31,28 @@ class CellularBind(
         }
     }
 
+    /** Resolves on the cellular network first, falling back to the system resolver. */
+    fun resolve(hostname: String): List<java.net.InetAddress> {
+        val n = network ?: return Dns.SYSTEM.lookup(hostname)
+        // Some carriers' DNS misses measurementlab.net; sockets still go through [n] either way.
+        val cellular = runCatching { n.getAllByName(hostname).toList() }.getOrNull().orEmpty()
+        if (cellular.isNotEmpty()) return cellular
+        return Dns.SYSTEM.lookup(hostname)
+    }
+
+    /**
+     * One TCP handshake to [addr], in ms. A handshake is a single round trip with no server-side
+     * work behind it, so it reads the path itself; null when it times out or is refused.
+     */
+    fun connectRttMs(addr: java.net.InetSocketAddress, timeoutMs: Int = 2_000): Double? {
+        val socket = (network?.socketFactory ?: javax.net.SocketFactory.getDefault()).createSocket()
+        return socket.use {
+            val t0 = System.nanoTime()
+            runCatching { it.connect(addr, timeoutMs) }.getOrNull() ?: return null
+            (System.nanoTime() - t0) / 1e6
+        }
+    }
+
     fun client(userAgent: String): OkHttpClient {
         val b = OkHttpClient.Builder()
             .connectTimeout(15, TimeUnit.SECONDS)
@@ -42,15 +64,8 @@ class CellularBind(
             }
         network?.let { n ->
             b.socketFactory(n.socketFactory)
-            // Resolve on the cellular Network first; some carriers' DNS misses
-            // measurementlab.net, so fall back to the system resolver. Sockets
-            // still go through [n] so the transfer itself stays on cellular.
             b.dns(object : Dns {
-                override fun lookup(hostname: String): List<java.net.InetAddress> {
-                    val cellular = runCatching { n.getAllByName(hostname).toList() }.getOrNull().orEmpty()
-                    if (cellular.isNotEmpty()) return cellular
-                    return Dns.SYSTEM.lookup(hostname)
-                }
+                override fun lookup(hostname: String): List<java.net.InetAddress> = resolve(hostname)
             })
         }
         return b.build()

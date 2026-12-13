@@ -2,7 +2,7 @@ package dev.satotek.cellscope.data.speed
 
 import org.json.JSONObject
 
-enum class SpeedPhase { LOCATE, DOWNLOAD, UPLOAD, DONE, ERROR }
+enum class SpeedPhase { LOCATE, LATENCY, DOWNLOAD, UPLOAD, DONE, ERROR }
 
 /** Why a speed test failed; the UI turns it into display text. */
 enum class SpeedErrorKind { DNS, TIMEOUT, CONNECT, OTHER }
@@ -18,6 +18,10 @@ data class SpeedProgress(
     val errorKind: SpeedErrorKind? = null,
     val errorDetail: String? = null,
     val result: SpeedResult? = null,
+    /** The finished download's rate, carried through the upload phase so both stay on screen. */
+    val downloadMbps: Double? = null,
+    /** The test so far, for drawing the trace while it runs. */
+    val live: SpeedDetail? = null,
 )
 
 data class SpeedResult(
@@ -38,6 +42,8 @@ data class SpeedResult(
     val sinr: Int? = null,
     val lat: Double? = null,
     val lon: Double? = null,
+    /** Null for tests recorded before latency and traces were kept. */
+    val detail: SpeedDetail? = null,
 ) {
     fun toJson(): JSONObject = JSONObject().apply {
         put("t", t)

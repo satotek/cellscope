@@ -33,7 +33,6 @@ class SchemaAndStructuredStorageTest {
     private val utc = TimeZone.getTimeZone("UTC")
 
     @Test fun schemaUpgradeV1ToV2CreatesStructuredTablesWithoutTouchingV1() {
-        assertEquals(2, CellScopeSchema.SCHEMA_VERSION)
         val upgradeSql = CellScopeSchema.upgradeStatements(1, 2)
         assertTrue(upgradeSql.isNotEmpty())
         assertTrue(upgradeSql.none { it.contains("DROP TABLE", ignoreCase = true) })
@@ -45,7 +44,18 @@ class SchemaAndStructuredStorageTest {
         assertTrue(CellScopeSchema.upgradeStatements(2, 2).isEmpty())
 
         val createSql = CellScopeSchema.createStatements()
-        assertEquals(CellScopeSchema.V1_STATEMENTS.size + CellScopeSchema.V2_STATEMENTS.size, createSql.size)
+        assertEquals(
+            CellScopeSchema.V1_STATEMENTS.size + CellScopeSchema.V2_STATEMENTS.size + CellScopeSchema.V3_STATEMENTS.size,
+            createSql.size,
+        )
+    }
+
+    @Test fun schemaUpgradeV2ToV3OnlyAddsTheSpeedDetailColumn() {
+        assertEquals(3, CellScopeSchema.SCHEMA_VERSION)
+        assertEquals(listOf("ALTER TABLE speed_tests ADD COLUMN detail_json TEXT"), CellScopeSchema.upgradeStatements(2, 3))
+        // A v1 install goes through both steps, creating speed_tests before altering it.
+        val fromV1 = CellScopeSchema.upgradeStatements(1, 3)
+        assertTrue(fromV1.indexOfFirst { it.contains("CREATE TABLE IF NOT EXISTS speed_tests") } < fromV1.indexOfFirst { it.contains("ADD COLUMN detail_json") })
     }
 
     @Test fun codecsRoundTripSpeedVisitedAndSnapshotRecords() {

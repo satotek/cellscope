@@ -11,7 +11,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.text.selection.SelectionContainer
-import androidx.compose.material3.AlertDialog
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.HorizontalDivider
@@ -41,6 +40,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.satotek.cellscope.MainViewModel
 import dev.satotek.cellscope.R
 import dev.satotek.cellscope.data.speed.SpeedResult
+import dev.satotek.cellscope.ui.comm.SpeedReport
 import dev.satotek.cellscope.ui.components.FILE_AUTHORITY
 import dev.satotek.cellscope.ui.components.Panel
 import dev.satotek.cellscope.ui.components.StructuredMigrationWarningPanel
@@ -64,6 +64,11 @@ internal fun SpeedHistoryPane(vm: MainViewModel, results: List<SpeedResult>) {
     // Times alone read as out of order once the list crosses midnight, so each day gets its own panel.
     val days = remember(results) { results.groupBy { startOfDay(it.t) }.toList() }
     var detail by remember { mutableStateOf<SpeedResult?>(null) }
+    detail?.let { r ->
+        androidx.activity.compose.BackHandler { detail = null }
+        SpeedDetailPage(r, locale)
+        return
+    }
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         if (structuredMigration.failedSpeed.isNotEmpty()) {
             item(key = "speed-migration-failed") {
@@ -114,7 +119,6 @@ internal fun SpeedHistoryPane(vm: MainViewModel, results: List<SpeedResult>) {
             }
         }
     }
-    detail?.let { r -> SpeedDetailDialog(r, locale, onDismiss = { detail = null }) }
 }
 
 @Composable
@@ -137,41 +141,19 @@ private fun SpeedRow(r: SpeedResult, fmtT: SimpleDateFormat, onClick: () -> Unit
     }
 }
 
+/** One past test in full, laid out exactly as the result that follows a fresh test. */
 @Composable
-private fun SpeedDetailDialog(r: SpeedResult, locale: Locale, onDismiss: () -> Unit) {
+private fun SpeedDetailPage(r: SpeedResult, locale: Locale) {
     val stamp = remember(r.t, locale) {
         SimpleDateFormat(DateFormat.getBestDateTimePattern(locale, "yMMMdEEEHHmmss"), locale).format(Date(r.t))
     }
-    val rows = buildList {
-        add(stringResource(R.string.speed_download) to "${fmt1(r.dlMbps)} Mbps")
-        add(stringResource(R.string.speed_upload) to "${fmt1(r.ulMbps)} Mbps")
-        add(stringResource(R.string.speed_detail_rtt) to (r.minRttMs?.let { "${fmt0(it)} ms" } ?: "—"))
-        add(stringResource(R.string.speed_detail_route) to stringResource(if (r.viaCellular) R.string.speed_route_cellular else R.string.speed_route_default))
-        add("SIM" to (r.simLabel ?: r.subId?.let { "sub $it" } ?: "—"))
-        add(stringResource(R.string.speed_detail_cell) to listOfNotNull(r.rat, r.band.takeIf { it.isNotBlank() }, r.pci?.let { "PCI $it" }).joinToString(" "))
-        add("Cell ID" to (r.cellId?.toString() ?: "—"))
-        add("RSRP" to (r.rsrp?.let { "$it dBm" } ?: "—"))
-        add("SINR" to (r.sinr?.let { "$it dB" } ?: "—"))
-        add(stringResource(R.string.speed_detail_location) to if (r.lat != null && r.lon != null) String.format(Locale.US, "%.5f, %.5f", r.lat, r.lon) else "—")
-        add(stringResource(R.string.speed_server) to r.server.ifBlank { "—" })
-    }
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text(stamp, style = MaterialTheme.typography.titleMedium, fontFamily = Numeric) },
-        text = {
-            SelectionContainer {
-                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    rows.forEach { (label, value) ->
-                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                            Text(label, style = MaterialTheme.typography.bodySmall, color = Palette.textDim, modifier = Modifier.width(88.dp))
-                            Text(value, style = MaterialTheme.typography.bodyMedium, fontFamily = Numeric, modifier = Modifier.weight(1f))
-                        }
-                    }
-                }
-            }
-        },
-        confirmButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.close)) } },
+    val extra = listOf(
+        "Cell ID" to (r.cellId?.toString() ?: "—"),
+        stringResource(R.string.speed_detail_location) to if (r.lat != null && r.lon != null) String.format(Locale.US, "%.5f, %.5f", r.lat, r.lon) else "—",
     )
+    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(16.dp)) {
+        item { SelectionContainer { SpeedReport(r, stamp, extraRoute = extra) } }
+    }
 }
 
 private fun fmt0(v: Double) = String.format(Locale.US, "%.0f", v)
