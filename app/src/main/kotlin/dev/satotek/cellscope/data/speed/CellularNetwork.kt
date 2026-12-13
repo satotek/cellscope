@@ -75,7 +75,17 @@ object CellularNetwork {
                 val cb = object : ConnectivityManager.NetworkCallback() {
                     override fun onAvailable(network: Network) {
                         android.util.Log.i("Speed", "cellular onAvailable $network")
-                        if (cont.isActive) cont.resume(CellularBind(cm, this, network, true))
+                        if (!cont.isActive) return
+                        // A VPN that does not allow bypass (Tailscale, for one) makes the kernel refuse
+                        // sockets bound outside it with EPERM. Every request would then fail, so test
+                        // once and measure over the default route instead, as with no cellular at all.
+                        if (!canBind(network)) {
+                            android.util.Log.i("Speed", "binding to $network refused; using the default route")
+                            val _ = runCatching { cm.unregisterNetworkCallback(this) }
+                            cont.resume(fallback)
+                            return
+                        }
+                        cont.resume(CellularBind(cm, this, network, true))
                     }
                     override fun onUnavailable() {
                         android.util.Log.i("Speed", "cellular onUnavailable")
@@ -93,4 +103,8 @@ object CellularNetwork {
             }
         } ?: fallback
     }
+
+    private fun canBind(network: Network): Boolean = runCatching {
+        java.net.Socket().use { network.bindSocket(it) }
+    }.isSuccess
 }
