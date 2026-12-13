@@ -281,6 +281,10 @@ fun MapScreen(vm: MainViewModel, s: Snapshot, history: HistoryWindow = HistoryWi
     val servingSite = remember(s.serving, estimated) {
         SiteMapGeoJson.findServingSite(s.serving, estimated)
     }
+    // CA carriers are connected too; their sites get a fainter link of their own.
+    val secondarySites = remember(s.secondaries, s.guessedSecondaries, visited, estimated, servingSite, gnbBits) {
+        SiteMapGeoJson.findSecondarySites(s.secondaries, s.guessedSecondaries, visited, estimated, servingSite, gnbBits)
+    }
     val servingSiteDistanceM = remember(s.location, servingSite) {
         val (lat, lon) = s.location ?: return@remember null
         val est = servingSite?.estimate ?: return@remember null
@@ -398,6 +402,7 @@ fun MapScreen(vm: MainViewModel, s: Snapshot, history: HistoryWindow = HistoryWi
             liveHasBearing = isLiveRange && s.locationHasBearing,
             servingSite = if (isLiveRange) servingSite else null,
             servingPosition = if (isLiveRange) s.location else null,
+            secondarySites = if (isLiveRange) secondarySites else emptyList(),
             sites = if (showSites) estimated else emptyList(),
             selectedSiteKey = selectedSiteKey,
             onSelectSite = { key ->

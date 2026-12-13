@@ -6,6 +6,7 @@ import dev.satotek.cellscope.data.model.Rat
 import dev.satotek.cellscope.data.visits.EstimationMethod
 import dev.satotek.cellscope.data.visits.SiteLocationEstimate
 import dev.satotek.cellscope.data.visits.SiteSummary
+import dev.satotek.cellscope.data.visits.VisitedCell
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -141,5 +142,39 @@ class SiteMapGeoJsonTest {
         assertEquals("999 m", SiteMapGeoJson.formatDistance(999.0))
         assertEquals("1.0 km", SiteMapGeoJson.formatDistance(1000.0))
         assertEquals("2.4 km", SiteMapGeoJson.formatDistance(2430.0))
+    }
+
+    private fun visited(pci: Int, arfcn: Int, siteId: Long, lastSeen: Long, plmn: String = "440-50") = VisitedCell(
+        key = "$plmn:NR:${siteId * 4096}", plmn = plmn, rat = "NR", cellId = siteId * 4096, band = "n77",
+        pci = pci, arfcn = arfcn, firstSeen = 0L, lastSeen = lastSeen, bestRsrp = -80, visits = 1,
+        simLabels = emptySet(), gnbOrEnb = siteId,
+    )
+
+    @Test fun aSecondaryWithoutACellIdIsFoundThroughCellsSeenBefore() {
+        val pcc = site(plmn = "440-50", rat = "LTE", siteId = 1L)
+        val older = site(plmn = "440-50", rat = "NR", siteId = 7L)
+        val newer = site(plmn = "440-50", rat = "NR", siteId = 8L)
+        val scc = servingCell(Rat.NR, "440", "50", null).copy(registered = false, isPrimary = false, pci = 731, arfcn = 647328)
+        val cells = listOf(visited(731, 647328, 7L, lastSeen = 100L), visited(731, 647328, 8L, lastSeen = 200L), visited(731, 650000, 9L, lastSeen = 300L))
+
+        val found = SiteMapGeoJson.findSecondarySites(listOf(scc), setOf(scc), cells, listOf(pcc, older, newer), pcc, 24)
+        assertEquals(listOf(SiteMapGeoJson.SecondarySite(newer, guessed = true)), found)
+
+        // The PCC's own site is not linked twice.
+        assertTrue(SiteMapGeoJson.findSecondarySites(listOf(scc), emptySet(), cells, listOf(newer), newer, 24).isEmpty())
+    }
+
+    @Test fun caLinksCarryTheirRoleAndServingComesLast() {
+        val pcc = site(siteId = 1L, lat = 35.690, lon = 139.770)
+        val scc = site(siteId = 2L, lat = 35.670, lon = 139.750)
+        val guess = site(siteId = 3L, lat = 35.660, lon = 139.740)
+        val fc = SiteMapGeoJson.servingLink(
+            35.680 to 139.760,
+            pcc,
+            listOf(SiteMapGeoJson.SecondarySite(scc, false), SiteMapGeoJson.SecondarySite(guess, true)),
+        )
+        assertEquals(listOf("scc", "scc-guess", "pcc"), fc.features().orEmpty().map { it.getStringProperty(SiteMapGeoJson.PROP_ROLE) })
+        val merged = SiteMapGeoJson.mergeVisibleSites(emptyList(), pcc, listOf(SiteMapGeoJson.SecondarySite(scc, false)))
+        assertEquals(setOf(pcc.key, scc.key), merged.map { it.key }.toSet())
     }
 }

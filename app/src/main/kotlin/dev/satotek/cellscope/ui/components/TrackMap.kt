@@ -194,6 +194,8 @@ fun TrackMap(
     /** Estimated serving base station and current coordinates for drawing the dashed link line. */
     servingSite: SiteSummary? = null,
     servingPosition: Pair<Double, Double>? = null,
+    /** Sites the CA secondaries come from, linked from [servingPosition] more faintly than the serving one. */
+    secondarySites: List<SiteMapGeoJson.SecondarySite> = emptyList(),
     /** Estimated sites rendered as confidence circles + markers when the sites layer is enabled. */
     sites: List<SiteSummary> = emptyList(),
     selectedSiteKey: String? = null,
@@ -242,9 +244,9 @@ fun TrackMap(
     }
     val accuracyGeo = remember(accuracy) { accuracyCircle(accuracy) }
     val latestAccuracyGeo = rememberUpdatedState(accuracyGeo)
-    val servingLinkGeo = remember(servingPosition, servingSite) { SiteMapGeoJson.servingLink(servingPosition, servingSite) }
+    val servingLinkGeo = remember(servingPosition, servingSite, secondarySites) { SiteMapGeoJson.servingLink(servingPosition, servingSite, secondarySites) }
     val siteCirclesGeo = remember(sites) { SiteMapGeoJson.circles(sites) }
-    val visibleSites = remember(sites, servingSite) { SiteMapGeoJson.mergeVisibleSites(sites, servingSite) }
+    val visibleSites = remember(sites, servingSite, secondarySites) { SiteMapGeoJson.mergeVisibleSites(sites, servingSite, secondarySites) }
     val siteMarkersGeo = remember(visibleSites) { SiteMapGeoJson.markers(visibleSites) }
     val siteSelectedGeo = remember(visibleSites, selectedSiteKey) {
         SiteMapGeoJson.selectedMarker(visibleSites, selectedSiteKey)
@@ -765,8 +767,17 @@ private fun installOverlayLayers(
     style.addLayer(
         LineLayer(LAYER_SERVING_LINK, SRC_SERVING_LINK).withProperties(
             PropertyFactory.lineColor(ratColor),
-            PropertyFactory.lineOpacity(0.85f),
-            PropertyFactory.lineWidth(2.2f),
+            PropertyFactory.lineOpacity(
+                Expression.match(
+                    Expression.get(SiteMapGeoJson.PROP_ROLE),
+                    Expression.literal(0.85f),
+                    Expression.stop("scc", 0.6f),
+                    Expression.stop("scc-guess", 0.35f),
+                ),
+            ),
+            PropertyFactory.lineWidth(
+                Expression.match(Expression.get(SiteMapGeoJson.PROP_ROLE), Expression.literal(1.4f), Expression.stop("pcc", 2.2f)),
+            ),
             PropertyFactory.lineDasharray(arrayOf(4f, 3f)),
             PropertyFactory.lineCap(Property.LINE_CAP_ROUND),
         ),

@@ -3,6 +3,7 @@ package dev.satotek.cellscope.data.map
 import dev.satotek.cellscope.data.model.CellEntry
 import dev.satotek.cellscope.data.visits.SiteLocationEstimator
 import dev.satotek.cellscope.data.visits.SiteSummary
+import dev.satotek.cellscope.data.visits.VisitedCell
 import dev.satotek.cellscope.data.visits.VisitedSite
 import org.maplibre.geojson.Feature
 import org.maplibre.geojson.FeatureCollection
@@ -20,6 +21,44 @@ object SiteMapGeoJson {
     const val PROP_LABEL = "label"
     const val PROP_KEY = "key"
 
+    /** "pcc", "scc" or "scc-guess" on a link line, so the CA links draw lighter than the serving one. */
+    const val PROP_ROLE = "role"
+
+    /** A site a CA secondary is served from; [guessed] when the cell was picked by ARFCN alone. */
+    data class SecondarySite(val site: SiteSummary, val guessed: Boolean)
+
+    /**
+     * Sites the CA secondaries come from. A secondary usually lacks a cell id (it is reported like a
+     * neighbour), so it is looked up among cells seen before with the same RAT, ARFCN and PCI, the
+     * most recently seen one winning. Sites already linked as serving are left out.
+     */
+    fun findSecondarySites(
+        secondaries: List<CellEntry>,
+        guessed: Set<CellEntry>,
+        visitedCells: List<VisitedCell>,
+        estimatedSites: List<SiteSummary>,
+        servingSite: SiteSummary?,
+        gnbBits: Int,
+    ): List<SecondarySite> {
+        val out = LinkedHashMap<String, SecondarySite>()
+        for (c in secondaries) {
+            val site = findServingSite(c, estimatedSites) ?: run {
+                val pci = c.pci ?: return@run null
+                val plmn = if (c.mcc != null && c.mnc != null) "${c.mcc}-${c.mnc}" else null
+                val known = visitedCells
+                    .filter { it.rat == c.rat.name && it.pci == pci && it.arfcn == c.arfcn && (plmn == null || it.plmn == plmn) }
+                    .maxByOrNull { it.lastSeen } ?: return@run null
+                val siteId = known.resolvedSiteId(gnbBits) ?: return@run null
+                estimatedSites.firstOrNull { it.key == VisitedSite.keyOf(known.plmn, known.rat, siteId) && it.estimate != null }
+            } ?: continue
+            if (site.key == servingSite?.key) continue
+            val g = c in guessed
+            // The same site through a sure and a guessed carrier counts as sure.
+            out[site.key] = SecondarySite(site, g && out[site.key]?.guessed != false)
+        }
+        return out.values.toList()
+    }
+
     /** Finds the estimated site matching [serving]'s eNB/gNB (PLMN+RAT+siteId first, then RAT+siteId). */
     fun findServingSite(serving: CellEntry?, estimatedSites: List<SiteSummary>): SiteSummary? {
         val siteId = serving?.gnbOrEnb ?: return null
@@ -32,11 +71,14 @@ object SiteMapGeoJson {
         return estimatedSites.firstOrNull { it.rat == rat && it.siteId == siteId && it.estimate != null }
     }
 
-    /** Combines overlay [sites] with an always-visible [servingSite] without duplicating keys. */
-    fun mergeVisibleSites(sites: List<SiteSummary>, servingSite: SiteSummary?): List<SiteSummary> {
-        val out = LinkedHashMap<String, SiteSummary>(sites.size + 1)
+    /** Combines overlay [sites] with the always-visible [servingSite] and CA sites without duplicating keys. */
+    fun mergeVisibleSites(sites: List<SiteSummary>, servingSite: SiteSummary?, secondarySites: List<SecondarySite> = emptyList()): List<SiteSummary> {
+        val out = LinkedHashMap<String, SiteSummary>(sites.size + 1 + secondarySites.size)
         for (s in sites) {
             if (s.estimate != null) out[s.key] = s
+        }
+        for (s in secondarySites) {
+            if (s.site.estimate != null) out[s.site.key] = s.site
         }
         if (servingSite?.estimate != null) {
             out[servingSite.key] = servingSite
@@ -79,20 +121,20 @@ object SiteMapGeoJson {
     }
 
     /** Dashed link line from the current position to the estimated serving site. */
-    fun servingLink(from: Pair<Double, Double>?, servingSite: SiteSummary?): FeatureCollection {
+    fun servingLink(from: Pair<Double, Double>?, servingSite: SiteSummary?, secondarySites: List<SecondarySite> = emptyList()): FeatureCollection {
         val (lat, lon) = from ?: return FeatureCollection.fromFeatures(emptyList())
-        val est = servingSite?.estimate ?: return FeatureCollection.fromFeatures(emptyList())
         if (!lat.isFinite() || !lon.isFinite()) return FeatureCollection.fromFeatures(emptyList())
-        val f = Feature.fromGeometry(
-            LineString.fromLngLats(
-                listOf(
-                    Point.fromLngLat(lon, lat),
-                    Point.fromLngLat(est.lon, est.lat),
-                ),
-            ),
-        )
-        f.addStringProperty(PROP_RAT, servingSite.rat)
-        return FeatureCollection.fromFeature(f)
+        fun link(site: SiteSummary, role: String): Feature? {
+            val est = site.estimate ?: return null
+            return Feature.fromGeometry(LineString.fromLngLats(listOf(Point.fromLngLat(lon, lat), Point.fromLngLat(est.lon, est.lat)))).apply {
+                addStringProperty(PROP_RAT, site.rat)
+                addStringProperty(PROP_ROLE, role)
+            }
+        }
+        // Serving last, so it draws over a CA link that shares its direction.
+        val features = secondarySites.mapNotNull { link(it.site, if (it.guessed) "scc-guess" else "scc") } +
+            listOfNotNull(servingSite?.let { link(it, "pcc") })
+        return FeatureCollection.fromFeatures(features)
     }
 
     /** Formats a metric distance compactly for header and detail rows ("420 m" / "1.4 km"). */
