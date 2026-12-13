@@ -5,8 +5,6 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.gestures.awaitEachGesture
-import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -49,8 +47,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
-import androidx.compose.ui.input.pointer.PointerEventPass
-import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.CustomAccessibilityAction
@@ -61,9 +57,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import dev.satotek.cellscope.R
 import dev.satotek.cellscope.ui.theme.Palette
-import kotlinx.coroutines.withTimeoutOrNull
 import sh.calvin.reorderable.ReorderableCollectionItemScope
-import kotlin.math.hypot
 
 /** The bar that replaces Home's header while its cards are being arranged. */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
@@ -200,29 +194,6 @@ internal fun HiddenCards(hidden: List<HomeCard>, onShow: (HomeCard) -> Unit) {
                 }
             }
         }
-    }
-}
-
-/**
- * A long press anywhere on a card, children's own buttons included, that the children cannot
- * swallow: it watches the initial pass, before they see the touch. Moving past the touch slop
- * (a scroll) or lifting early cancels it.
- */
-internal fun Modifier.onLongPressAnywhere(onLongPress: () -> Unit): Modifier = pointerInput(Unit) {
-    val slop = viewConfiguration.touchSlop
-    val timeout = viewConfiguration.longPressTimeoutMillis
-    awaitEachGesture {
-        val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
-        // Completes (non-null) as soon as the touch lifts or wanders; only a timeout means a hold.
-        val ended = withTimeoutOrNull(timeout) {
-            var still = true
-            while (still) {
-                val change = awaitPointerEvent(PointerEventPass.Initial).changes.firstOrNull { it.id == down.id }
-                val d = change?.let { it.position - down.position }
-                still = change != null && change.pressed && d != null && hypot(d.x, d.y) <= slop
-            }
-        }
-        if (ended == null) onLongPress()
     }
 }
 

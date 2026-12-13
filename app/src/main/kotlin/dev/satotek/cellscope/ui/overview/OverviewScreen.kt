@@ -51,9 +51,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -171,17 +169,13 @@ fun OverviewScreen(
         }) { onEditingChange(false) }
         return
     }
-    val haptics = LocalHapticFeedback.current
-    val startEditing = {
-        haptics.performHapticFeedback(HapticFeedbackType.LongPress)
-        onEditingChange(true)
-    }
     LazyColumn(Modifier.fillMaxSize(), contentPadding = padding, verticalArrangement = Arrangement.spacedBy(12.dp)) {
         item(key = "header") { Header(s, capturing, onEnterPip, onTakeSnapshot, recording, recordingSince, onToggleRecording, onSaveRecent, nowMillis, onEdit = { onEditingChange(true) }) }
         for (slot in layout) {
             if (!slot.visible || !available(slot.card)) continue
             // CA and the ticker come and go with load and events; animating keeps the cards below from jumping.
-            item(key = slot.card.id) { Box(Modifier.animateItem().onLongPressAnywhere(startEditing)) { body(slot.card, options) } }
+            // Editing opens only from the menu: a long press on a card also caught a thumb resting on the screen.
+            item(key = slot.card.id) { Box(Modifier.animateItem()) { body(slot.card, options) } }
         }
     }
 }
