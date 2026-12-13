@@ -269,6 +269,40 @@ class SamplingEngineTest {
     }
 
     @Test
+    fun theOtherSimsCellWakesGpsAndAnUnconfirmedHeldPositionIsNotStored() = runTest {
+        val motion = FakeMotionTrigger()
+        val home = servingCell(pci = 7, cellId = 100L)
+        val h = Harness(
+            this,
+            listOf(sim(1, dds = true), sim(2)),
+            summaries = mapOf(2 to SimSummary(2, service = "IN_SERVICE", cell = home)),
+            gpsEnabled = true,
+            motion = motion,
+        )
+        try {
+            // The shown SIM has no service at all; only the other one sees cells.
+            h.start()
+            h.locationSource.emit(fix())
+            h.stayPut()
+            assertFalse(h.locationSource.running)
+            h.tick()
+            assertEquals("the other SIM vouches for the spot", 35.0 to 139.0, h.engine.history.value.samples.last().let { it.lat to it.lon })
+
+            h.summarySource.summaries.value = mapOf(2 to SimSummary(2, service = "IN_SERVICE", cell = servingCell(pci = 8, cellId = 101L)))
+            h.tick()
+            assertTrue("the other SIM's new cell means travel", h.locationSource.running)
+            h.tick()
+            assertNull("no fix since leaving: no position", h.engine.history.value.samples.last().lat)
+
+            h.locationSource.emit(fix(lat = 35.1))
+            h.tick()
+            assertEquals(35.1, h.engine.history.value.samples.last().lat!!, 1e-9)
+        } finally {
+            h.close()
+        }
+    }
+
+    @Test
     fun gpsStaysOnWhenPausingIsOffOrUnsupported() = runTest {
         val always = Harness(this, listOf(sim(1, dds = true)), gpsEnabled = true, motion = FakeMotionTrigger()).apply { pauseWhenStill = false }
         val noSensor = Harness(this, listOf(sim(1, dds = true)), gpsEnabled = true, motion = FakeMotionTrigger(available = false))

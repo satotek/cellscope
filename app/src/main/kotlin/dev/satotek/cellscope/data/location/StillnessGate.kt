@@ -13,9 +13,11 @@ const val STILL_WINDOW_MS = 3 * 60_000L
  * 20 m apart, so fixes from a phone lying still add nothing, and a receiver searching indoors
  * without a fix is the most expensive state GNSS has.
  *
- * It also remembers the serving cells seen at the current spot. A pause is lifted by a serving
- * cell outside that set, so a phone that flips between two cells at home learns both and stays
- * paused instead of waking GPS on every reselection.
+ * It also remembers the serving cells seen at the current spot, per SIM. A pause is lifted by a
+ * serving cell outside that set, so a phone that flips between two cells at home learns both and
+ * stays paused instead of waking GPS on every reselection. Every SIM counts: the one on screen can
+ * sit out of service for hours (it did overnight, and the phone left home unnoticed) while the
+ * other still follows the phone from cell to cell.
  */
 class StillnessGate(
     private val radiusM: Double = STILL_RADIUS_M,
@@ -23,7 +25,7 @@ class StillnessGate(
 ) {
     private var anchor: LocationReading? = null
     private var since = 0L
-    private val cells = HashSet<Long>()
+    private val cells = HashMap<Int, HashSet<Long>>()
 
     /** Forgets the spot entirely: GPS was off by setting, so nothing about the old place still holds. */
     fun clear(now: Long) {
@@ -51,11 +53,19 @@ class StillnessGate(
         }
     }
 
-    fun onServingCell(cellId: Long?) {
-        if (cellId != null) cells += cellId
+    /** Serving cell id per subscription; a null id (no service, or withheld) teaches nothing. */
+    fun onServingCells(serving: Map<Int, Long?>) {
+        for ((sub, id) in serving) if (id != null) cells.getOrPut(sub) { HashSet() } += id
     }
 
-    fun isNewCell(cellId: Long?): Boolean = cellId != null && cells.isNotEmpty() && cellId !in cells
+    /** A SIM with no cell learned here yet, such as one that just came into service, proves nothing. */
+    fun isNewCell(serving: Map<Int, Long?>): Boolean = serving.any { (sub, id) ->
+        val known = cells[sub]
+        id != null && !known.isNullOrEmpty() && id !in known
+    }
+
+    /** Some SIM is on a cell already seen at this spot: the best evidence a paused phone is still there. */
+    fun isHere(serving: Map<Int, Long?>): Boolean = serving.any { (sub, id) -> id != null && cells[sub]?.contains(id) == true }
 
     fun isStill(now: Long): Boolean = now - since >= windowMs
 

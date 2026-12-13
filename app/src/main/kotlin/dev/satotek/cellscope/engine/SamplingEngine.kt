@@ -94,6 +94,9 @@ private class VisitInput(val s: Snapshot, val elapsedNanos: Long, val wallMs: Lo
 /** Room for one batch of samples plus slack; visit upserts are quick, so it rarely fills. */
 private const val VISIT_QUEUE = 128
 
+/** Stands for the shown SIM before the SIM list has been read; no real subscription id is negative. */
+private const val SHOWN_SIM_UNKNOWN = -1
+
 /**
  * Process-wide measurement engine owning telephony subscriptions, polling, traffic deltas, ping,
  * root probing, GPS updates, and the live [Snapshot] flow independently of the ViewModel layer.
@@ -185,6 +188,9 @@ class SamplingEngine(
     private val fixQuality = PoorFixGate()
     private var gpsRunning = false
     private var gpsPaused = false
+
+    /** The snapshot's position dates from before a GPS pause and no fix has replaced it since. */
+    private var positionHeld = false
     private var gpsLowPower = false
 
     // The NR check compares cell timestamps with "now"; taking it from the injected clock keeps it testable.
@@ -463,7 +469,11 @@ class SamplingEngine(
             val all = listOfNotNull(c) + s.secondaries
             all.count { it.rat != Rat.NR } to all.count { it.rat == Rat.NR }
         }
-        val tick = Tick(s, now, elapsedRealtime(), repo.subId, nr, rxBps, txBps, ccLte, ccNr, if (pingEnabled()) lastRtt else null)
+        // A position held from before a GPS pause is only stored while some SIM is still on a cell
+        // seen at that spot. Otherwise the phone may have left unnoticed, and the samples would put
+        // a whole journey at home; no position is better than that one.
+        val sampled = if (positionHeld && !stillness.isHere(servingCells(s))) s.copy(location = null, locationAccuracyM = null) else s
+        val tick = Tick(sampled, now, elapsedRealtime(), repo.subId, nr, rxBps, txBps, ccLte, ccNr, if (pingEnabled()) lastRtt else null)
         if (batching || pending.isNotEmpty()) {
             pending.addLast(tick)
             resolvePending(force = false)
@@ -654,6 +664,7 @@ class SamplingEngine(
     private fun requestLocation() {
         locationSource.start(if (batching) LOCATION_BATCH_MS else 0L, gpsLowPower) { location ->
             val at = location.atElapsedMs ?: elapsedRealtime()
+            positionHeld = false
             stillness.onFix(location, at)
             fixQuality.onFix(location.accuracyM, at)
             if (batching || pending.isNotEmpty()) {
@@ -691,17 +702,18 @@ class SamplingEngine(
      */
     private fun gateGps() {
         val trigger = motionTrigger
-        val cell = _state.value.serving?.cellId
+        val cells = servingCells(_state.value)
         when {
-            gpsPaused -> if (mapVisible || !gpsPauseWhenStill() || stillness.isNewCell(cell)) startLocation(fresh = false)
+            gpsPaused -> if (mapVisible || !gpsPauseWhenStill() || stillness.isNewCell(cells)) startLocation(fresh = false)
 
             gpsRunning -> {
-                stillness.onServingCell(cell)
+                stillness.onServingCells(cells)
                 val now = elapsedRealtime()
                 if (trigger != null && !mapVisible && gpsPauseWhenStill() && trigger.available && stillness.isStill(now)) {
                     locationSource.stop()
                     gpsRunning = false
                     gpsPaused = true
+                    positionHeld = true
                     trigger.arm { scope.launch { if (gpsPaused) startLocation(fresh = false) } }
                     return
                 }
@@ -714,6 +726,15 @@ class SamplingEngine(
                 }
             }
         }
+    }
+
+    /** The serving cell of every SIM: the shown one from its own scan, the others from their summaries. */
+    private fun servingCells(s: Snapshot): Map<Int, Long?> {
+        val shown = s.sim?.subId ?: SHOWN_SIM_UNKNOWN
+        val out = HashMap<Int, Long?>()
+        for ((sub, sum) in s.simSummaries) if (sub != shown) out[sub] = sum.cell?.cellId
+        out[shown] = s.serving?.cellId
+        return out
     }
 
     /** Stops all sampling loops, listeners, and flushes pending storage writes. */
