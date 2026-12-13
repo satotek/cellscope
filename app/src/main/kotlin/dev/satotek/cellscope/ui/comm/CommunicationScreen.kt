@@ -116,7 +116,7 @@ fun SpeedTestPane(vm: MainViewModel, s: Snapshot) {
                     if (!running && shown != null) {
                         item(key = "report-${shown.t}") {
                             val tm = remember(shown.t) { SimpleDateFormat("HH:mm", Locale.US).format(Date(shown.t)) }
-                            SpeedReport(shown, stringResource(R.string.speed_result_at, tm))
+                            SpeedReport(shown, stringResource(R.string.speed_result_at, tm), site = rememberSpeedSite(vm, shown))
                         }
                     }
                     item {

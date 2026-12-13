@@ -44,6 +44,7 @@ import dev.satotek.cellscope.data.speed.SpeedPhase
 import dev.satotek.cellscope.data.speed.SpeedPlan
 import dev.satotek.cellscope.data.speed.SpeedQuality
 import dev.satotek.cellscope.data.speed.SpeedResult
+import dev.satotek.cellscope.data.visits.SiteSummary
 import dev.satotek.cellscope.ui.components.Panel
 import dev.satotek.cellscope.ui.theme.Numeric
 import dev.satotek.cellscope.ui.theme.Palette
@@ -51,7 +52,13 @@ import java.util.Locale
 
 /** The full result: rates with their traces, latency, its spread, what the link suits, and the radio. */
 @Composable
-fun SpeedReport(r: SpeedResult, title: String, modifier: Modifier = Modifier, extraRoute: List<Pair<String, String>> = emptyList()) {
+fun SpeedReport(
+    r: SpeedResult,
+    title: String,
+    modifier: Modifier = Modifier,
+    extraRoute: List<Pair<String, String>> = emptyList(),
+    site: SiteSummary? = null,
+) {
     val d = r.detail
     Column(modifier, verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Panel(title = title) {
@@ -70,6 +77,7 @@ fun SpeedReport(r: SpeedResult, title: String, modifier: Modifier = Modifier, ex
         }
         if (d != null && d.idleRttMs.isNotEmpty()) LatencySpreadPanel(d)
         QualityPanel(SpeedQuality.of(r))
+        SpeedPlacePanel(r, site)
         RadioPanel(r, extraRoute)
     }
 }

@@ -41,6 +41,7 @@ import dev.satotek.cellscope.MainViewModel
 import dev.satotek.cellscope.R
 import dev.satotek.cellscope.data.speed.SpeedResult
 import dev.satotek.cellscope.ui.comm.SpeedReport
+import dev.satotek.cellscope.ui.comm.rememberSpeedSite
 import dev.satotek.cellscope.ui.components.FILE_AUTHORITY
 import dev.satotek.cellscope.ui.components.Panel
 import dev.satotek.cellscope.ui.components.StructuredMigrationWarningPanel
@@ -66,7 +67,7 @@ internal fun SpeedHistoryPane(vm: MainViewModel, results: List<SpeedResult>) {
     var detail by remember { mutableStateOf<SpeedResult?>(null) }
     detail?.let { r ->
         androidx.activity.compose.BackHandler { detail = null }
-        SpeedDetailPage(r, locale)
+        SpeedDetailPage(r, locale, rememberSpeedSite(vm, r))
         return
     }
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -148,7 +149,7 @@ private fun SpeedRow(r: SpeedResult, fmtT: SimpleDateFormat, onClick: () -> Unit
 
 /** One past test in full, laid out exactly as the result that follows a fresh test. */
 @Composable
-private fun SpeedDetailPage(r: SpeedResult, locale: Locale) {
+private fun SpeedDetailPage(r: SpeedResult, locale: Locale, site: dev.satotek.cellscope.data.visits.SiteSummary?) {
     val stamp = remember(r.t, locale) {
         SimpleDateFormat(DateFormat.getBestDateTimePattern(locale, "yMMMdEEEHHmmss"), locale).format(Date(r.t))
     }
@@ -157,7 +158,7 @@ private fun SpeedDetailPage(r: SpeedResult, locale: Locale) {
         stringResource(R.string.speed_detail_location) to if (r.lat != null && r.lon != null) String.format(Locale.US, "%.5f, %.5f", r.lat, r.lon) else "—",
     )
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(16.dp)) {
-        item { SelectionContainer { SpeedReport(r, stamp, extraRoute = extra) } }
+        item { SelectionContainer { SpeedReport(r, stamp, extraRoute = extra, site = site) } }
     }
 }
 

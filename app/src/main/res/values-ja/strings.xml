@@ -806,6 +806,9 @@
     <string name="speed_capped">上限で停止</string>
     <string name="speed_row_latency">遅延 %1$s ms</string>
     <string name="speed_row_download">下り %1$s Mbps</string>
+    <string name="speed_place">測定した場所</string>
+    <string name="speed_place_site">基地局 %1$s まで約 %2$s（推定誤差 ±%3$s）</string>
+    <string name="speed_place_no_site">接続していた基地局の位置は、まだ推定できていません。</string>
     <string name="speed_detail_rtt">最小 RTT</string>
     <string name="speed_detail_route">経路</string>
     <string name="speed_detail_cell">セル</string>

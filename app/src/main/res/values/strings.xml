@@ -845,6 +845,9 @@
     <string name="speed_capped">Capped</string>
     <string name="speed_row_latency">Latency %1$s ms</string>
     <string name="speed_row_download">Down %1$s Mbps</string>
+    <string name="speed_place">Where it ran</string>
+    <string name="speed_place_site">Base station %1$s, about %2$s away (estimate ±%3$s)</string>
+    <string name="speed_place_no_site">The serving base station has no location estimate yet.</string>
     <string name="speed_detail_rtt">Min RTT</string>
     <string name="speed_detail_route">Route</string>
     <string name="speed_detail_cell">Cell</string>

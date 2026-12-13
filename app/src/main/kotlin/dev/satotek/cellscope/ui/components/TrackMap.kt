@@ -205,6 +205,8 @@ fun TrackMap(
     onExpand: (() -> Unit)? = null,
     /** Coverage hexagons from [dev.satotek.cellscope.data.map.HexBins]; when set they replace the track line. */
     hexes: FeatureCollection? = null,
+    /** Extra positions the opening view must include, such as a base station away from the track. */
+    fitAlso: List<Pair<Double, Double>> = emptyList(),
 ) {
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
@@ -610,7 +612,7 @@ fun TrackMap(
         // Centre and fit within the part of the map not covered by the caller's overlay.
         map.moveCamera(CameraUpdateFactory.paddingTo(0.0, (topInset.value * density).toDouble(), 0.0, 0.0))
         when (cameraMode) {
-            CameraMode.FIT -> fitCameraToTrack(map, points, (24 * density).toInt())
+            CameraMode.FIT -> fitCameraToTrack(map, points.map { it.lat to it.lon } + fitAlso, (24 * density).toInt())
 
             CameraMode.FOLLOW -> {
                 val last = points.last()
@@ -912,16 +914,16 @@ private fun accuracyCircle(accuracy: Triple<Double, Double, Float>?): FeatureCol
     return FeatureCollection.fromFeature(Feature.fromGeometry(Polygon.fromLngLats(listOf(ring))))
 }
 
-private fun fitCameraToTrack(map: MapLibreMap, points: List<TrackPoint>, padPx: Int) {
+private fun fitCameraToTrack(map: MapLibreMap, points: List<Pair<Double, Double>>, padPx: Int) {
     var minLat = Double.MAX_VALUE
     var maxLat = -Double.MAX_VALUE
     var minLon = Double.MAX_VALUE
     var maxLon = -Double.MAX_VALUE
-    for (p in points) {
-        if (p.lat < minLat) minLat = p.lat
-        if (p.lat > maxLat) maxLat = p.lat
-        if (p.lon < minLon) minLon = p.lon
-        if (p.lon > maxLon) maxLon = p.lon
+    for ((lat, lon) in points) {
+        if (lat < minLat) minLat = lat
+        if (lat > maxLat) maxLat = lat
+        if (lon < minLon) minLon = lon
+        if (lon > maxLon) maxLon = lon
     }
     if (maxLat - minLat < MIN_BOUNDS_SPAN_DEG && maxLon - minLon < MIN_BOUNDS_SPAN_DEG) {
         map.moveCamera(CameraUpdateFactory.newLatLngZoom(LatLng((minLat + maxLat) / 2, (minLon + maxLon) / 2), DEFAULT_POINT_ZOOM))
