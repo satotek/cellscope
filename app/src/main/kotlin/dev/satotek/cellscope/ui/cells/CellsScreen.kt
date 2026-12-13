@@ -264,6 +264,7 @@ fun CellsScreen(
                             c,
                             shape = groupItemShape(i, cells.size),
                             role = index,
+                            guessed = c in view.guessedSecondaries,
                             delta = if (index == 2) c.rsrp?.let { v -> servingRsrp?.let { v - it } } else null,
                             onOpen = { sheetKey.value = historyKey(c) },
                         )
@@ -350,7 +351,7 @@ private fun SectionLabel(text: String, modifier: Modifier = Modifier, trailing: 
  * not the absolute value, decides whether a handover is near.
  */
 @Composable
-private fun CellRow(c: CellEntry, shape: Shape, role: Int, delta: Int?, onOpen: () -> Unit) {
+private fun CellRow(c: CellEntry, shape: Shape, role: Int, guessed: Boolean, delta: Int?, onOpen: () -> Unit) {
     val action = stringResource(R.string.cells_open_details)
     val candidate = delta != null && delta >= -CANDIDATE_DB
     Column(
@@ -387,7 +388,7 @@ private fun CellRow(c: CellEntry, shape: Shape, role: Int, delta: Int?, onOpen: 
 
                     role == 0 -> Tag(stringResource(R.string.cells_serving_tag), Palette.nr)
 
-                    role == 1 -> Tag("SCC", Palette.lte)
+                    role == 1 -> Tag(if (guessed) "SCC?" else "SCC", Palette.lte)
 
                     delta != null -> Text(
                         signedDb(delta),

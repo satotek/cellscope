@@ -158,7 +158,7 @@ fun OverviewScreen(
             HomeCard.NETWORK -> NetworkChips(s, opts.networkChips)
             HomeCard.TICKER -> EventTicker(history)
             HomeCard.SITE -> if (site != null && here != null) SiteCompassCard(site, here, hereFromLastFix)
-            HomeCard.CA -> if (cc.isNotEmpty()) CarrierAggregationCard(cc, s.privilege) else SecondaryCard(s.secondaries)
+            HomeCard.CA -> if (cc.isNotEmpty()) CarrierAggregationCard(cc, s.privilege, listOfNotNull(s.serving) + s.secondaries, s.guessedSecondaries) else SecondaryCard(s.secondaries)
             HomeCard.NEIGHBOURS -> NeighboursCard(s, onShowAllCells, opts.neighbourCount)
         }
     }
@@ -376,7 +376,12 @@ private fun UpdatedAgo(lastUpdate: Long, nowMillis: Long?) {
 }
 
 @Composable
-fun CarrierAggregationCard(cc: List<CarrierComponent>, priv: PrivilegeLevel) {
+fun CarrierAggregationCard(
+    cc: List<CarrierComponent>,
+    priv: PrivilegeLevel,
+    serving: List<CellEntry> = emptyList(),
+    guessed: Set<CellEntry> = emptySet(),
+) {
     val total = cc.sumOf { it.dlKhz ?: 0 }
     val (nLte, nNr) = ccSplit(cc)
     Panel(title = "${stringResource(R.string.ca_title)} · ${ccLong(nLte, nNr)} · ${fmtBw(total)}", accent = Palette.lte) {
@@ -415,7 +420,7 @@ fun CarrierAggregationCard(cc: List<CarrierComponent>, priv: PrivilegeLevel) {
                 }
                 Spacer(Modifier.height(2.dp))
                 Text(
-                    listOfNotNull("PCI ${fmt(c.pci)}", "ARFCN ${fmt(c.dlArfcn)}", c.dlFreqKhz?.let { "${it / 1000} MHz" } ?: c.frequencyRange).joinToString(" · "),
+                    listOfNotNull(caPci(c, serving, guessed), "ARFCN ${fmt(c.dlArfcn)}", c.dlFreqKhz?.let { "${it / 1000} MHz" } ?: c.frequencyRange).joinToString(" · "),
                     fontFamily = Numeric,
                     fontSize = 12.sp,
                     color = Palette.textDim,
@@ -491,4 +496,11 @@ private fun DeltaPill(db: Int) {
         style = MaterialTheme.typography.labelMedium,
         color = color,
     )
+}
+
+/** Some modems leave PCI out of PhysicalChannelConfig; the scanned cell matched to the carrier fills it in. */
+private fun caPci(c: CarrierComponent, serving: List<CellEntry>, guessed: Set<CellEntry>): String {
+    if (c.pci != null) return "PCI ${c.pci}"
+    val cell = serving.firstOrNull { it.rat == c.rat && it.arfcn == c.dlArfcn && it.pci != null } ?: return "PCI —"
+    return "PCI ${cell.pci}" + if (cell in guessed) "?" else ""
 }

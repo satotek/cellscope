@@ -263,10 +263,42 @@ data class Snapshot(
 ) {
     val serving: CellEntry? get() = cells.firstOrNull { it.isPrimary } ?: cells.firstOrNull { it.registered }
 
-    /** CellInfo rarely flags SCCs; correlate with PhysicalChannelConfig by (PCI, ARFCN) instead. */
-    private val sccKeys: Set<Pair<Int?, Int?>> get() = root.physicalChannels.filter { !it.isPrimary }.map { it.pci to it.dlArfcn }.toSet()
-    val secondaries: List<CellEntry> get() = cells.filter { it.isSecondary || (it.pci to it.arfcn) in sccKeys }
-    val neighbours: List<CellEntry> get() = cells.filter { !it.registered && !it.isSecondary && (it.pci to it.arfcn) !in sccKeys }
+    private val scc by lazy { SecondaryCells.match(cells, root.physicalChannels) }
+    val secondaries: List<CellEntry> get() = scc.cells
+
+    /** Secondaries picked by strength among several cells on the carrier's ARFCN, not by PCI. */
+    val guessedSecondaries: Set<CellEntry> get() = scc.guessed
+    val neighbours: List<CellEntry> get() = cells.filter { !it.registered && it !in scc.cells }
+}
+
+/**
+ * Finds the cells serving as SCCs. CellInfo rarely flags them, so they are correlated with
+ * PhysicalChannelConfig: by (PCI, ARFCN) when the modem fills the PCI in, which some (Pixel among
+ * them) never do. Then the ARFCN alone has to do. One scanned cell on it is the SCC; with several,
+ * the strongest is taken, since the network adds the cell the UE reports best, but it is marked as
+ * a guess.
+ */
+internal object SecondaryCells {
+    data class Match(val cells: List<CellEntry>, val guessed: Set<CellEntry>)
+
+    fun match(cells: List<CellEntry>, channels: List<CarrierComponent>): Match {
+        val picked = LinkedHashSet<CellEntry>()
+        val guessed = HashSet<CellEntry>()
+        cells.filterTo(picked) { it.isSecondary }
+        for (cc in channels) {
+            if (cc.isPrimary || cc.dlArfcn == null) continue
+            val onCarrier = cells.filter { it.rat == cc.rat && it.arfcn == cc.dlArfcn && !(it.registered && !it.isSecondary) }
+            if (cc.pci != null) {
+                onCarrier.filterTo(picked) { it.pci == cc.pci }
+                continue
+            }
+            if (onCarrier.any { it in picked }) continue
+            val best = onCarrier.maxByOrNull { it.rsrp ?: Int.MIN_VALUE } ?: continue
+            picked += best
+            if (onCarrier.size > 1) guessed += best
+        }
+        return Match(cells.filter { it in picked }, guessed)
+    }
 }
 
 /**
