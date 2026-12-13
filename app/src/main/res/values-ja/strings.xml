@@ -763,4 +763,15 @@
     <string name="rat_lock_summary">モデムが使えるネットワークの種類を絞ります。</string>
     <string name="airplane_summary">アプリから機内モードを切り替えます。</string>
     <string name="reconnect_summary">モデムに登録とセル選択をやり直させます。</string>
+    <plurals name="speed_count">
+        <item quantity="other">%d 件</item>
+    </plurals>
+    <string name="speed_row_rates">下り %1$s · 上り %2$s Mbps</string>
+    <string name="speed_detail_rtt">最小 RTT</string>
+    <string name="speed_detail_route">経路</string>
+    <string name="speed_detail_cell">セル</string>
+    <string name="speed_detail_location">位置</string>
+    <string name="speed_route_cellular">モバイル回線（直接）</string>
+    <string name="speed_route_default">既定の経路（VPN 経由など）。セルと一致しない場合があります</string>
+    <string name="speed_route_default_short">既定の経路</string>
 </resources>
