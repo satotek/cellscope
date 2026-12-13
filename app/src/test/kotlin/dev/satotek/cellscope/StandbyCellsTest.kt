@@ -72,4 +72,19 @@ class StandbyCellsTest {
         assertSame(registration, StandbyCells.merge(registration, emptyList(), now).first)
         assertNull(StandbyCells.merge(null, emptyList(), now).first)
     }
+
+    @Test fun aFreshScanOfTheCampedCellGivesTheSignal() {
+        val registration = cell()
+        val scanned = cell(registered = true, primary = true, rsrp = -97)
+        val (camped, _) = StandbyCells.merge(registration, listOf(scanned), now)
+        assertEquals(StandbyCells.Signal.SCAN, StandbyCells.signalSource(camped, registration, signalCell = registration))
+    }
+
+    @Test fun signalStrengthCountsOnlyForTheCellItArrivedOn() {
+        val here = cell(cellId = 1)
+        val moved = cell(cellId = 2, pci = 20)
+        assertEquals(StandbyCells.Signal.CALLBACK, StandbyCells.signalSource(here, here, signalCell = here))
+        assertEquals(StandbyCells.Signal.NONE, StandbyCells.signalSource(moved, moved, signalCell = here))
+        assertEquals("nothing to compare against", StandbyCells.Signal.CALLBACK, StandbyCells.signalSource(moved, moved, signalCell = null))
+    }
 }

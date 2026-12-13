@@ -131,6 +131,9 @@ class SimSummaryMonitor(
         private var available: Boolean? = null
         private var restricted: Boolean? = null
         private var cell: CellEntry? = null
+
+        /** The registered cell when [lte] and [nr] last arrived. */
+        private var signalCell: CellEntry? = null
         private var scanned: List<CellEntry> = emptyList()
 
         fun measured(cells: List<CellEntry>) {
@@ -178,9 +181,13 @@ class SimSummaryMonitor(
                     NrConnection.state(rat, override, endc, available, restricted, inService = true),
                 )
             }
-            val (camped, others) = StandbyCells.merge(cell.takeIf { inService }, scanned, SystemClock.elapsedRealtimeNanos())
-            // SignalStrength can lag the scan on a standby SIM; the scan's own figure fills the gap.
-            val filled = if (summary.rsrp == null && camped?.rsrp != null) summary.copy(rsrp = camped.rsrp, rsrq = camped.rsrq, sinr = camped.sinr) else summary
+            val registration = cell.takeIf { inService }
+            val (camped, others) = StandbyCells.merge(registration, scanned, SystemClock.elapsedRealtimeNanos())
+            val filled = when (StandbyCells.signalSource(camped, registration, signalCell)) {
+                StandbyCells.Signal.SCAN -> summary.copy(rsrp = camped?.rsrp, rsrq = camped?.rsrq, sinr = camped?.sinr)
+                StandbyCells.Signal.CALLBACK -> summary
+                StandbyCells.Signal.NONE -> summary.copy(rsrp = null, rsrq = null, sinr = null)
+            }
             _summaries.update { it + (subId to filled.copy(cell = camped, neighbours = others)) }
         }
 
@@ -212,6 +219,7 @@ class SimSummaryMonitor(
         override fun onSignalStrengthsChanged(signal: SignalStrength) {
             lte = signal.cellSignalStrengths.filterIsInstance<CellSignalStrengthLte>().firstOrNull()
             nr = signal.cellSignalStrengths.filterIsInstance<CellSignalStrengthNr>().firstOrNull()
+            signalCell = cell
             publish()
         }
     }
@@ -245,6 +253,20 @@ internal object StandbyCells {
         val others = fresh.filter { it !== serving && !(it.registered && camped === registration) }
             .sortedByDescending { it.rsrp ?: -200 }
         return camped to others
+    }
+
+    enum class Signal { SCAN, CALLBACK, NONE }
+
+    /**
+     * Where a standby SIM's signal figures come from. A fresh scan of the camped cell is measured
+     * now, so it wins. SignalStrength is otherwise all there is, but it only arrives on change and
+     * names no cell: on a Pixel it held one figure for hours while the SIM moved through dozens of
+     * cells. Once the registration has moved off the cell it arrived on, it is left out.
+     */
+    fun signalSource(camped: CellEntry?, registration: CellEntry?, signalCell: CellEntry?): Signal = when {
+        camped != null && camped !== registration && camped.rsrp != null -> Signal.SCAN
+        signalCell == null || registration == null || sameCell(signalCell, registration) -> Signal.CALLBACK
+        else -> Signal.NONE
     }
 
     private fun sameCell(a: CellEntry, b: CellEntry): Boolean = when {
