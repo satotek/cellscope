@@ -46,4 +46,13 @@ internal object OwnCells {
         if (ownPlmn == null && cells.none { it.registered && !it.isSecondary && !leaked(it) }) return cells
         return cells.filterNot(::leaked)
     }
+
+    /**
+     * Each subscription's registered PLMN, keeping the last one seen where the OS now withholds it.
+     * The registration is redacted now and then, mostly with the screen off, and every scan in that
+     * gap let the other SIM's cell through. A SIM rarely changes PLMN, so the old value is the safer
+     * guess; subscriptions no longer active are forgotten.
+     */
+    fun remember(fresh: Map<Int, String?>, previous: Map<Int, String>): Map<Int, String> =
+        fresh.mapNotNull { (id, plmn) -> (plmn ?: previous[id])?.let { id to it } }.toMap()
 }

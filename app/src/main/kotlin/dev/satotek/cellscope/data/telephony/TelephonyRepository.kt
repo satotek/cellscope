@@ -140,7 +140,12 @@ class TelephonyRepository(
         serviceStateAt = SystemClock.elapsedRealtime()
     }
 
-    @Volatile private var otherPlmns: Set<String> = emptySet()
+    @Volatile private var otherPlmns: Map<Int, String> = emptyMap()
+
+    @Volatile private var lastOwnPlmn: String? = null
+
+    /** This SIM's registered PLMN, falling back to the last one seen while the OS withholds it. */
+    private fun ownPlmn(): String? = serviceState?.registeredPlmn()?.also { lastOwnPlmn = it } ?: lastOwnPlmn
 
     @Volatile private var otherPlmnsAt = Long.MIN_VALUE / 2
 
@@ -151,22 +156,24 @@ class TelephonyRepository(
     @SuppressLint("MissingPermission")
     private fun otherSimPlmns(): Set<String> {
         val now = SystemClock.elapsedRealtime()
-        if (now - otherPlmnsAt < OTHER_PLMNS_MAX_AGE_MS) return otherPlmns
+        if (now - otherPlmnsAt < OTHER_PLMNS_MAX_AGE_MS) return otherPlmns.values.toSet()
         otherPlmnsAt = now
         val base = context.getSystemService(TelephonyManager::class.java)
-        otherPlmns = runCatching {
-            context.getSystemService(SubscriptionManager::class.java).activeSubscriptionInfoList.orEmpty()
+        runCatching {
+            val fresh = context.getSystemService(SubscriptionManager::class.java).activeSubscriptionInfoList.orEmpty()
                 .map { it.subscriptionId }
                 .filter { it != subId }
-                .mapNotNull { id -> runCatching { base.createForSubscriptionId(id).serviceState?.registeredPlmn() }.getOrNull() }
-                .toSet()
-        }.getOrDefault(emptySet())
-        return otherPlmns
+                .associateWith { id -> runCatching { base.createForSubscriptionId(id).serviceState?.registeredPlmn() }.getOrNull() }
+            otherPlmns = OwnCells.remember(fresh, otherPlmns)
+        }
+        return otherPlmns.values.toSet()
     }
 
     override fun stop() {
         serviceState = null
         otherPlmnsAt = Long.MIN_VALUE / 2
+        otherPlmns = emptyMap()
+        lastOwnPlmn = null
         physicalChannelCallbackActive = false
         callback?.let { val _ = runCatching { tm.unregisterTelephonyCallback(it) } }
         privCallback?.let { val _ = runCatching { tm.unregisterTelephonyCallback(it) } }
@@ -194,7 +201,7 @@ class TelephonyRepository(
     }
 
     private fun publishCells(list: List<CellInfo>) {
-        val mapped = OwnCells.keep(list.mapNotNull { cellMapper.map(it) }, serviceState?.registeredPlmn(), otherSimPlmns())
+        val mapped = OwnCells.keep(list.mapNotNull { cellMapper.map(it) }, ownPlmn(), otherSimPlmns())
             .sortedWith(
                 compareByDescending<CellEntry> { it.isPrimary }
                     .thenByDescending { it.registered }

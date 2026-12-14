@@ -55,4 +55,12 @@ class OwnCellsTest {
         assertEquals(cells, OwnCells.keep(cells, "44050", setOf("44050")))
         assertEquals(cells, OwnCells.keep(cells, null, emptySet()))
     }
+
+    @Test fun aWithheldRegistrationKeepsTheLastPlmn() {
+        val previous = mapOf(2 to "44050", 3 to "44010")
+        // Sub 2 redacted this time, sub 3 removed, sub 4 new.
+        assertEquals(mapOf(2 to "44050", 4 to "44020"), OwnCells.remember(mapOf(2 to null, 4 to "44020"), previous))
+        assertEquals(mapOf(2 to "44054"), OwnCells.remember(mapOf(2 to "44054"), previous))
+        assertEquals(emptyMap<Int, String>(), OwnCells.remember(mapOf(5 to null), previous))
+    }
 }
