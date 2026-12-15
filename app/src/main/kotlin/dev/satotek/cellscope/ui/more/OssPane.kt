@@ -89,6 +89,20 @@ internal fun OssPane(libraries: List<OssLibrary>? = null) {
                 }
             }
         }
+        item {
+            Column(Modifier.padding(bottom = 12.dp)) {
+                SectionLabel(stringResource(R.string.oss_carriers))
+                Panel(padding = 0.dp) {
+                    LinkItem("Wikipedia — Mobile network codes", stringResource(R.string.oss_carriers_note)) {
+                        open("https://en.wikipedia.org/wiki/Mobile_country_code")
+                    }
+                    HorizontalDivider(color = Palette.outline)
+                    LinkItem("CC BY-SA 4.0", "creativecommons.org/licenses/by-sa/4.0") {
+                        open("https://creativecommons.org/licenses/by-sa/4.0/")
+                    }
+                }
+            }
+        }
         item { SectionLabel(stringResource(R.string.oss_libraries_count, loaded.size)) }
         // One lazy item per library: the list runs to ~90 rows, too many to compose as one panel.
         itemsIndexed(loaded, key = { _, lib -> lib.id }) { i, lib ->

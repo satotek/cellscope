@@ -1,5 +1,6 @@
 package dev.satotek.cellscope.ui.cells
 
+import dev.satotek.cellscope.data.telephony.Carriers
 import android.widget.Toast
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -57,6 +58,7 @@ import dev.satotek.cellscope.data.visits.VisitedSite
 import dev.satotek.cellscope.ui.components.KeyValueRow
 import dev.satotek.cellscope.ui.components.Panel
 import dev.satotek.cellscope.ui.components.StructuredMigrationWarningPanel
+import dev.satotek.cellscope.ui.components.plmnWithCarrier
 import dev.satotek.cellscope.ui.components.shareFiles
 import dev.satotek.cellscope.ui.theme.Numeric
 import dev.satotek.cellscope.ui.theme.Palette
@@ -115,9 +117,11 @@ fun VisitedCellsScreen(vm: MainViewModel) {
             allSites
         } else {
             allSites.filter { s ->
-                listOf(
+                listOfNotNull(
                     s.label,
                     s.plmn,
+                    // Searching "au" or "docomo" should find the carrier's sites, not only "440-50".
+                    Carriers.peek(s.plmn)?.name,
                     s.rat,
                     s.siteId.toString(),
                     s.bands.joinToString(),
@@ -379,7 +383,7 @@ private fun SiteCard(s: SiteSummary, date: SimpleDateFormat, onShowMap: (() -> U
                 val bandsText = s.bands.ifEmpty { listOf("—") }.joinToString(" / ")
                 Text("${s.label} · $bandsText", style = MaterialTheme.typography.titleMedium, color = Palette.text)
                 val sub = listOfNotNull(
-                    s.plmn,
+                    plmnWithCarrier(s.plmn),
                     s.rat,
                     s.simLabels.takeIf { it.isNotEmpty() }?.joinToString(),
                 ).joinToString(" · ")
@@ -444,7 +448,7 @@ private fun VisitCard(
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Top) {
             Column(Modifier.weight(1f)) {
                 Text("${e.rat} · ${e.band}", style = MaterialTheme.typography.titleMedium, color = Palette.text)
-                Text("${e.plmn} · ${e.simLabels.joinToString()}", style = MaterialTheme.typography.bodySmall, color = Palette.textDim)
+                Text("${plmnWithCarrier(e.plmn)} · ${e.simLabels.joinToString()}", style = MaterialTheme.typography.bodySmall, color = Palette.textDim)
             }
             Column(horizontalAlignment = Alignment.End) {
                 Text(stringResource(R.string.visits_best_rsrp), style = MaterialTheme.typography.labelSmall, color = Palette.textDim)

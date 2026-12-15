@@ -318,6 +318,8 @@
     <string name="about_license">License</string>
     <string name="about_oss">Open-source licenses</string>
     <string name="import_log">Import</string>
+    <string name="oss_carriers">Carrier names</string>
+    <string name="oss_carriers_note">© Wikipedia contributors. CellScope\'s carrier table is extracted and adapted from the ITU region 2xx–7xx lists and is itself licensed CC BY-SA 4.0.</string>
     <string name="oss_map">Map data</string>
     <string name="oss_libraries_count">Libraries (%1$d)</string>
     <string name="oss_website">Website</string>

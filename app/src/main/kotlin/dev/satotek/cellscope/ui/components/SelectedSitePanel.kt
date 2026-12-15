@@ -78,9 +78,9 @@ internal fun SelectedSitePanel(
             if (est.taSampleCount > 0) "${est.observationCount} (TA: ${est.taSampleCount})" else "${est.observationCount}",
         )
         if (s.pcis.isNotEmpty()) {
-            KeyValueRow("PLMN / PCI", "${s.plmn} · ${s.pcis.joinToString(", ")}")
+            KeyValueRow("PLMN / PCI", "${plmnWithCarrier(s.plmn)} · ${s.pcis.joinToString(", ")}")
         } else {
-            KeyValueRow("PLMN", s.plmn)
+            KeyValueRow("PLMN", plmnWithCarrier(s.plmn))
         }
     }
 }

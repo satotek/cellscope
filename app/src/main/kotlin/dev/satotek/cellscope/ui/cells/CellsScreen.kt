@@ -73,6 +73,7 @@ import dev.satotek.cellscope.ui.components.LevelBar
 import dev.satotek.cellscope.ui.components.MeasurementGrid
 import dev.satotek.cellscope.ui.components.MeasurementValue
 import dev.satotek.cellscope.ui.components.Tag
+import dev.satotek.cellscope.ui.components.carrierName
 import dev.satotek.cellscope.ui.components.fmt
 import dev.satotek.cellscope.ui.components.fmtBw
 import dev.satotek.cellscope.ui.components.fmtMhz
@@ -424,8 +425,10 @@ internal fun CellDetails(c: CellEntry, modifier: Modifier = Modifier) {
     }
     val nodeLabel = if (c.rat == Rat.NR) "gNB" else "eNB"
     val plmn = if (c.mcc != null && c.mnc != null) "${c.mcc}-${c.mnc}" else null
+    // The cell's own name can be the SIM's label (IIJ on docomo) or the digits again ("44050").
+    val network = carrierName(plmn) ?: c.operator?.takeIf { it.isNotBlank() && it != "${c.mcc}${c.mnc}" && it != plmn }
     val identity = listOfNotNull(
-        plmn?.let { "PLMN" to listOfNotNull(it, c.operator).joinToString(" ") },
+        plmn?.let { "PLMN" to listOfNotNull(it, network).joinToString(" ") },
         c.cellId?.let { cellIdLabel to "$it (0x${it.toString(16)})" },
         c.gnbOrEnb?.let { nodeLabel to listOfNotNull("$it", c.sectorId?.let { s -> "/ $s" }).joinToString(" ") },
         c.tac?.let { "TAC" to "$it (0x${it.toString(16)})" },

@@ -42,7 +42,7 @@ class CellsScreenTest {
         compose.onNodeWithText(context.getString(R.string.cell_sheet_min_avg_max)).assertExists()
         // Once behind the row and once in the sheet's header, with the full identity below it.
         compose.onAllNodesWithText("PCI 179").assertCountEquals(2)
-        compose.onNodeWithText("440-54 KDDI").assertExists()
+        compose.onNodeWithText("440-54 au").assertExists()
         compose.onNodeWithText("ECI").assertExists()
     }
 }

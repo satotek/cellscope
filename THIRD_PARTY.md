@@ -8,6 +8,22 @@ OpenFreeMap / OpenMapTiles / OpenStreetMap
   Schema: OpenMapTiles — https://www.openmaptiles.org/
   Data: Open Database License (ODbL) 1.0 — https://www.openstreetmap.org/copyright
 
+## Carrier names
+Mobile network codes (MCC/MNC) and brand names — Wikipedia
+  © Wikipedia contributors · Creative Commons Attribution-ShareAlike 4.0
+  https://creativecommons.org/licenses/by-sa/4.0/
+  Sources:
+    https://en.wikipedia.org/wiki/Mobile_network_codes_in_ITU_region_2xx_(Europe)
+    https://en.wikipedia.org/wiki/Mobile_network_codes_in_ITU_region_3xx_(North_America)
+    https://en.wikipedia.org/wiki/Mobile_network_codes_in_ITU_region_4xx_(Asia)
+    https://en.wikipedia.org/wiki/Mobile_network_codes_in_ITU_region_5xx_(Oceania)
+    https://en.wikipedia.org/wiki/Mobile_network_codes_in_ITU_region_6xx_(Africa)
+    https://en.wikipedia.org/wiki/Mobile_network_codes_in_ITU_region_7xx_(South_America)
+  Changes: tools/update_plmn.py extracts MCC, MNC, country and brand (the operator where no brand
+  is listed) from those tables, drops codes not in operation and keeps one country per code. The
+  result, app/src/main/assets/plmn.json, is distributed under CC BY-SA 4.0; the rest of CellScope
+  stays under the MIT License.
+
 ## Libraries
 The full list of libraries in the APK, with versions and licence texts, is generated at build
 time from the dependency graph (AboutLibraries Gradle plugin) and shown in the app under

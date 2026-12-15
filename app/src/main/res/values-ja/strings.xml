@@ -296,6 +296,8 @@
     <string name="about_license">ライセンス</string>
     <string name="about_oss">オープンソースライセンス</string>
     <string name="import_log">インポート</string>
+    <string name="oss_carriers">キャリア名</string>
+    <string name="oss_carriers_note">© Wikipedia contributors。CellScope のキャリア表は ITU 地域 2xx〜7xx の一覧から抽出・加工したもので、表自体も CC BY-SA 4.0 で提供します。</string>
     <string name="oss_map">地図データ</string>
     <string name="oss_libraries_count">ライブラリ（%1$d）</string>
     <string name="oss_website">ウェブサイト</string>
