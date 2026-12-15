@@ -5,7 +5,11 @@ import android.content.Context
 import android.location.LocationManager
 import android.widget.Toast
 import androidx.annotation.StringRes
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -80,6 +84,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.LifecycleStartEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.satotek.cellscope.MainViewModel
@@ -100,8 +105,11 @@ import dev.satotek.cellscope.data.storage.LastFix
 import dev.satotek.cellscope.data.storage.SessionKind
 import dev.satotek.cellscope.data.storage.SessionRecord
 import dev.satotek.cellscope.data.storage.TrackRangeResult
+import dev.satotek.cellscope.data.telephony.Carrier
+import dev.satotek.cellscope.data.telephony.Carriers
 import dev.satotek.cellscope.data.visits.SiteLocationEstimator
 import dev.satotek.cellscope.data.visits.SiteSummaries
+import dev.satotek.cellscope.data.visits.SiteSummary
 import dev.satotek.cellscope.ui.components.Legend
 import dev.satotek.cellscope.ui.components.Panel
 import dev.satotek.cellscope.ui.components.SelectedSitePanel
@@ -278,6 +286,29 @@ fun MapScreen(vm: MainViewModel, s: Snapshot, history: HistoryWindow = HistoryWi
     val estimated = remember(visited, rawSites, gnbBits) {
         SiteSummaries.build(visited, rawSites, gnbBits).filter { it.estimate != null }
     }
+    val hiddenCarriers by vm.mapHiddenCarriers.collectAsStateWithLifecycle()
+    val hiddenSiteRats by vm.mapHiddenSiteRats.collectAsStateWithLifecycle()
+    val appContext = LocalContext.current.applicationContext
+    // The carrier table is a 70 KB asset; parse it off the main thread before the first lookup.
+    val carriersReady by produceState(Carriers.isLoaded) {
+        if (!value) {
+            withContext(Dispatchers.IO) { Carriers.of(appContext, "") }
+            value = true
+        }
+    }
+    val carrierOf: (String) -> Carrier = remember(appContext) { { plmn -> Carriers.named(appContext, plmn) } }
+    val carrierCountries = remember(estimated, carriersReady, carrierOf) {
+        if (carriersReady) SiteFilter.countries(estimated, SiteSummary::plmn, carrierOf) else emptyList()
+    }
+    val siteRats = remember(estimated) { estimated.groupingBy { it.rat }.eachCount() }
+    val shownSites = remember(estimated, carriersReady, carrierOf, hiddenCarriers, hiddenSiteRats) {
+        if (!carriersReady) {
+            // Until carriers can be told apart, hide every site rather than flash hidden ones.
+            if (hiddenCarriers.isEmpty()) estimated.filter { it.rat !in hiddenSiteRats } else emptyList()
+        } else {
+            SiteFilter.apply(estimated, SiteSummary::plmn, SiteSummary::rat, carrierOf, hiddenCarriers, hiddenSiteRats)
+        }
+    }
     val servingSite = remember(s.serving, estimated) {
         SiteMapGeoJson.findServingSite(s.serving, estimated)
     }
@@ -290,8 +321,17 @@ fun MapScreen(vm: MainViewModel, s: Snapshot, history: HistoryWindow = HistoryWi
         val est = servingSite?.estimate ?: return@remember null
         SiteLocationEstimator.distanceMeters(lat, lon, est.lat, est.lon)
     }
-    val selectedSite = remember(estimated, selectedSiteKey) {
-        selectedSiteKey?.let { key -> estimated.firstOrNull { it.key == key } }
+    // Resolved from what the map actually draws, so a site the filter or the layer switch hides
+    // also takes its panel away instead of describing a marker that is no longer there.
+    val visibleSites = remember(showSites, shownSites, isLiveRange, servingSite, secondarySites) {
+        SiteMapGeoJson.mergeVisibleSites(
+            if (showSites) shownSites else emptyList(),
+            if (isLiveRange) servingSite else null,
+            if (isLiveRange) secondarySites else emptyList(),
+        )
+    }
+    val selectedSite = remember(visibleSites, selectedSiteKey) {
+        selectedSiteKey?.let { key -> visibleSites.firstOrNull { it.key == key } }
     }
     val selectedSiteDistanceM = remember(s.location, selectedSite) {
         val (lat, lon) = s.location ?: return@remember null
@@ -403,7 +443,7 @@ fun MapScreen(vm: MainViewModel, s: Snapshot, history: HistoryWindow = HistoryWi
             servingSite = if (isLiveRange) servingSite else null,
             servingPosition = if (isLiveRange) s.location else null,
             secondarySites = if (isLiveRange) secondarySites else emptyList(),
-            sites = if (showSites) estimated else emptyList(),
+            sites = if (showSites) shownSites else emptyList(),
             selectedSiteKey = selectedSiteKey,
             onSelectSite = { key ->
                 if (key != null) selectedT = null
@@ -588,6 +628,12 @@ fun MapScreen(vm: MainViewModel, s: Snapshot, history: HistoryWindow = HistoryWi
             metric = metric,
             showSites = showSites,
             estimatedSiteCount = estimated.size,
+            carrierCountries = carrierCountries,
+            hiddenCarriers = hiddenCarriers,
+            onHiddenCarriers = vm::setMapHiddenCarriers,
+            siteRats = siteRats,
+            hiddenSiteRats = hiddenSiteRats,
+            onHiddenSiteRats = vm::setMapHiddenSiteRats,
             showEvents = showEvents,
             hexMode = hexMode,
             onHexMode = vm::setMapHexes,
@@ -720,6 +766,12 @@ private fun MapLayersSheet(
     metric: TrackMetric,
     showSites: Boolean,
     estimatedSiteCount: Int,
+    carrierCountries: List<CarrierCountry>,
+    hiddenCarriers: Set<String>,
+    onHiddenCarriers: (Set<String>) -> Unit,
+    siteRats: Map<String, Int>,
+    hiddenSiteRats: Set<String>,
+    onHiddenSiteRats: (Set<String>) -> Unit,
     showEvents: Boolean,
     hexMode: Boolean,
     onHexMode: (Boolean) -> Unit,
@@ -738,6 +790,8 @@ private fun MapLayersSheet(
         Column(
             Modifier
                 .fillMaxWidth()
+                // Grows with every country and carrier met; keep the switches below reachable.
+                .verticalScroll(rememberScrollState())
                 .padding(horizontal = 20.dp)
                 .padding(bottom = 28.dp),
         ) {
@@ -825,14 +879,14 @@ private fun MapLayersSheet(
                 Switch(checked = showSites, onCheckedChange = onShowSites)
             }
             if (showSites && estimatedSiteCount > 0) {
-                FlowRow(
-                    modifier = Modifier.padding(bottom = 8.dp),
-                    horizontalArrangement = Arrangement.spacedBy(12.dp),
-                ) {
-                    Legend(Palette.nr, "5G NR")
-                    Legend(Palette.lte, "LTE")
-                    Legend(Palette.wcdma, "WCDMA")
-                }
+                SiteFilterSection(
+                    countries = carrierCountries,
+                    hiddenCarriers = hiddenCarriers,
+                    onHiddenCarriers = onHiddenCarriers,
+                    rats = siteRats,
+                    hiddenRats = hiddenSiteRats,
+                    onHiddenRats = onHiddenSiteRats,
+                )
             }
             Row(
                 Modifier
@@ -1154,3 +1208,87 @@ private fun HexControls(
 
 private const val HEX_PLAY_MS = 8_000L
 private const val HEX_PLAY_FRAME_MS = 80L
+
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+private fun SiteFilterSection(
+    countries: List<CarrierCountry>,
+    hiddenCarriers: Set<String>,
+    onHiddenCarriers: (Set<String>) -> Unit,
+    rats: Map<String, Int>,
+    hiddenRats: Set<String>,
+    onHiddenRats: (Set<String>) -> Unit,
+) {
+    Column(Modifier.padding(start = 4.dp, bottom = 8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        if (countries.isNotEmpty()) {
+            Text(stringResource(R.string.map_site_carriers), style = MaterialTheme.typography.labelMedium, color = Palette.textDim)
+            if (countries.size > 1) {
+                Text(stringResource(R.string.map_site_carriers_hint), style = MaterialTheme.typography.bodySmall, color = Palette.textDim)
+            }
+            countries.forEach { country ->
+                Row(verticalAlignment = Alignment.Top) {
+                    Box(
+                        Modifier
+                            .padding(top = 4.dp)
+                            .size(40.dp)
+                            .clip(CircleShape)
+                            .combinedClickable(
+                                onClickLabel = stringResource(R.string.map_site_country_toggle),
+                                onClick = { onHiddenCarriers(SiteFilter.toggleCountry(hiddenCarriers, country)) },
+                                onLongClickLabel = stringResource(R.string.map_site_country_only),
+                                onLongClick = { onHiddenCarriers(SiteFilter.onlyCountry(countries, country)) },
+                            ),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Text(Carrier.flagOf(country.iso).ifEmpty { "\uD83C\uDF10" }, fontSize = 22.sp)
+                    }
+                    Spacer(Modifier.width(8.dp))
+                    FlowRow(
+                        Modifier.weight(1f),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        country.carriers.forEach { (carrier, count) ->
+                            FilterChip(
+                                selected = carrier.key !in hiddenCarriers,
+                                onClick = { onHiddenCarriers(SiteFilter.toggle(hiddenCarriers, carrier.key)) },
+                                label = { Text("${carrier.name}  $count") },
+                            )
+                        }
+                    }
+                }
+            }
+        }
+        if (rats.isNotEmpty()) {
+            Text(stringResource(R.string.map_site_rats), style = MaterialTheme.typography.labelMedium, color = Palette.textDim)
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                // Newest first, matching the order of the RAT colours elsewhere in the app.
+                rats.entries.sortedBy { RAT_ORDER.indexOf(it.key).let { i -> if (i < 0) Int.MAX_VALUE else i } }.forEach { (rat, count) ->
+                    FilterChip(
+                        selected = rat !in hiddenRats,
+                        onClick = { onHiddenRats(SiteFilter.toggle(hiddenRats, rat)) },
+                        leadingIcon = { Box(Modifier.size(8.dp).clip(CircleShape).background(ratColor(rat))) },
+                        label = { Text("${ratLabel(rat)}  $count") },
+                    )
+                }
+            }
+        }
+    }
+}
+
+private val RAT_ORDER = listOf("NR", "LTE", "WCDMA", "GSM")
+
+private fun ratLabel(rat: String): String = when (rat) {
+    "NR" -> "5G NR"
+    "LTE" -> "4G LTE"
+    "WCDMA" -> "3G WCDMA"
+    "GSM" -> "2G GSM"
+    else -> rat
+}
+
+@Composable
+private fun ratColor(rat: String): Color = when (rat) {
+    "NR" -> Palette.nr
+    "LTE" -> Palette.lte
+    "WCDMA" -> Palette.wcdma
+    else -> Palette.textDim
+}

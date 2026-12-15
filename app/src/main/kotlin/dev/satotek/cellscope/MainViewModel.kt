@@ -389,6 +389,16 @@ class MainViewModel(private val dependencies: AppDependencies) : ViewModel() {
         settings.mapShowSites.value = on
     }
 
+    val mapHiddenCarriers: StateFlow<Set<String>> = settings.mapHiddenCarriers.flow
+    fun setMapHiddenCarriers(keys: Set<String>) {
+        settings.mapHiddenCarriers.value = keys
+    }
+
+    val mapHiddenSiteRats: StateFlow<Set<String>> = settings.mapHiddenSiteRats.flow
+    fun setMapHiddenSiteRats(rats: Set<String>) {
+        settings.mapHiddenSiteRats.value = rats
+    }
+
     val mapHexes: StateFlow<Boolean> = settings.mapHexes.flow
     fun setMapHexes(on: Boolean) {
         settings.mapHexes.value = on

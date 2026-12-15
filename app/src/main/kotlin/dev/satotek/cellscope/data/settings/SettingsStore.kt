@@ -317,6 +317,10 @@ class SettingsStore internal constructor(
 
     val mapShowSites = boolPref("map_show_sites", false)
 
+    // What is hidden rather than what is shown, so a carrier or RAT seen for the first time appears.
+    val mapHiddenCarriers = stringSetPref("map_hidden_carriers")
+    val mapHiddenSiteRats = stringSetPref("map_hidden_site_rats")
+
     val mapShowEvents = boolPref("map_show_events", true)
     val mapHexes = boolPref("map_hexes", false)
 
@@ -372,6 +376,15 @@ class SettingsStore internal constructor(
             key = key,
             read = { prefs.getString(key, default) ?: default },
             write = { value -> prefs.edit { putString(key, value) } },
+        ),
+    )
+
+    private fun stringSetPref(key: String): Pref<Set<String>> = observe(
+        Pref(
+            key = key,
+            // One entry per line: carrier names carry spaces and punctuation but never a newline.
+            read = { prefs.getString(key, null)?.split('\n')?.filterTo(LinkedHashSet()) { it.isNotEmpty() }.orEmpty() },
+            write = { value -> prefs.edit { putString(key, value.joinToString("\n")) } },
         ),
     )
 

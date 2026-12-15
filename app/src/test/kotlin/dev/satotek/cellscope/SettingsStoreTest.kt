@@ -78,6 +78,25 @@ class SettingsStoreTest {
         val second = SettingsStore(prefs, legacyStackedPanels = "RTT")
         assertEquals(listOf("RSRP", "SINR"), second.stackedPanels.value)
     }
+
+    @Test
+    fun hiddenCarrierSetsRoundTrip() {
+        val prefs = FakePrefStore()
+        val store = SettingsStore(prefs)
+        assertEquals(emptySet<String>(), store.mapHiddenCarriers.flow.value)
+
+        // Names carry spaces, slashes and punctuation; only a newline would break the encoding.
+        val hidden = setOf("JP/NTT docomo", "US/AT&T", "/999-99")
+        store.mapHiddenCarriers.value = hidden
+        assertEquals(hidden, SettingsStore(prefs).mapHiddenCarriers.flow.value)
+
+        store.mapHiddenCarriers.value = emptySet()
+        assertEquals(emptySet<String>(), SettingsStore(prefs).mapHiddenCarriers.flow.value)
+
+        // A restored backup rewrites the file behind the store.
+        prefs.edit { putString("map_hidden_site_rats", "NR\nLTE") }
+        assertEquals(setOf("NR", "LTE"), store.mapHiddenSiteRats.flow.value)
+    }
 }
 
 private class FakePrefStore(initial: Map<String, Any> = emptyMap()) : PrefStore {

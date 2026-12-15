@@ -379,6 +379,11 @@
         <item quantity="other">推定済み %1$d 局のマーカーと誤差円を表示します。</item>
     </plurals>
     <string name="map_layer_sites_empty">推定には基地局ごとに 5 件以上の GPS 観測が必要です。</string>
+    <string name="map_site_carriers">キャリア</string>
+    <string name="map_site_carriers_hint">国旗をタップすると国ごと表示／非表示を切り替えます。長押しするとその国だけを表示します。</string>
+    <string name="map_site_country_toggle">この国を表示／非表示</string>
+    <string name="map_site_country_only">この国だけを表示</string>
+    <string name="map_site_rats">技術</string>
     <string name="map_layer_events">セル切替</string>
     <string name="map_layer_events_summary">軌跡上にハンドオーバーやバンド・RAT の切替点を表示します。</string>
     <string name="map_legend_more">+%1$d</string>
