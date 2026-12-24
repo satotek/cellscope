@@ -20,6 +20,7 @@ import dev.satotek.cellscope.data.storage.migration.PrefsMigrationStateStore
 import dev.satotek.cellscope.data.storage.migration.SettingsSpeedPrefsSource
 import dev.satotek.cellscope.data.storage.migration.StructuredDataMigrator
 import dev.satotek.cellscope.data.telephony.CellMapper
+import dev.satotek.cellscope.data.telephony.OwnCells
 import dev.satotek.cellscope.data.telephony.SimRepository
 import dev.satotek.cellscope.data.telephony.SimSummaryMonitor
 import dev.satotek.cellscope.data.telephony.TelephonyRepository
@@ -79,7 +80,19 @@ class AppDependencies(
     val history = HistoryStore()
     val cellMapper = CellMapper { settings.gnbBits.value }
     val visits = VisitedCellsStore(database, ioDispatcher = ioDispatcher, clock = clock)
-    fun telephony(subId: Int) = TelephonyRepository(app, subId, cellMapper)
+    fun telephony(subId: Int) = TelephonyRepository(
+        context = app,
+        subId = subId,
+        cellMapper = cellMapper,
+        otherCellPlmns = {
+            OwnCells.cellPlmns(
+                simSummaries.summaries.value
+                    .filterKeys { it != subId }
+                    .values
+                    .flatMap { listOfNotNull(it.cell) + it.neighbours },
+            )
+        },
+    )
 
     val location = LocationRepository(app)
     val places = PlaceNameResolver(app)
