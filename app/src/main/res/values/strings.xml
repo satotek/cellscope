@@ -632,6 +632,8 @@
     <string name="bg_monitoring_summary">Keeps cell and GPS sampling alive when the app is in the background.</string>
     <string name="bg_monitoring_p1">Runs a location foreground service so Android does not throttle cell scans or GPS updates after you leave the app. Session recording starts the same service automatically.</string>
     <string name="bg_monitoring_p2">Shares one notification with the HUD overlay when both are active. If notification permission is denied, background sampling still runs without a status-bar readout.</string>
+    <string name="bg_resume_needs_background_location">To resume monitoring by itself after a reboot, set Location to Allow all the time. Otherwise a notification asks you to open CellScope.</string>
+    <string name="bg_resume_background_location_button">Allow location all the time</string>
     <string name="status_bar_metric">Status-bar readout</string>
     <string name="status_bar_metric_summary">How the readout appears while monitoring or recording, and what it shows.</string>
     <string name="status_bar_metric_p1">Chip: on Android 16 and later, a Live Update chip with larger text. Its dark pill is drawn by the system and cannot be recoloured, and its bars show signal strength. Icon: the value is drawn into a small status-bar icon that the system tints to match the wallpaper. Android 14–15, or Live Updates turned off, always use the icon.</string>

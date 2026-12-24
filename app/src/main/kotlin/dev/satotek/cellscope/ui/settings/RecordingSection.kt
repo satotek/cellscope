@@ -56,6 +56,7 @@ import dev.satotek.cellscope.data.storage.RetentionPolicy
 import dev.satotek.cellscope.monitor.IdleMode
 import dev.satotek.cellscope.monitor.StatusBarMetric
 import dev.satotek.cellscope.monitor.StatusBarStyle
+import dev.satotek.cellscope.monitor.hasBackgroundLocationPermission
 import dev.satotek.cellscope.ui.components.ChoiceChips
 import dev.satotek.cellscope.ui.components.GroupDivider
 import dev.satotek.cellscope.ui.components.InfoButton
@@ -228,6 +229,7 @@ internal fun MonitoringBlock(vm: MainViewModel) {
             subtitle = stringResource(R.string.bg_monitoring_summary),
             info = { InfoButton(stringResource(R.string.bg_monitoring), stringResource(R.string.bg_monitoring_p1), stringResource(R.string.bg_monitoring_p2)) },
         )
+        if (backgroundMonitoring) BackgroundLocationNotice(context)
         SettingRow(
             stringResource(R.string.status_bar_metric),
             Icons.Outlined.SignalCellularAlt,
@@ -416,6 +418,25 @@ internal fun SnapshotsStorageBlock(vm: MainViewModel, onConfirm: (String) -> Uni
             },
             trailing = { FilledTonalButton(onClick = { onConfirm("clear") }, shapes = ButtonDefaults.shapes(), contentPadding = ButtonDefaults.ExtraSmallContentPadding) { Text(stringResource(R.string.clear)) } },
         )
+    }
+}
+
+@Composable
+private fun BackgroundLocationNotice(context: Context) {
+    var allowed by remember { mutableStateOf(context.hasBackgroundLocationPermission()) }
+    LifecycleResumeEffect(Unit) {
+        allowed = context.hasBackgroundLocationPermission()
+        onPauseOrDispose { }
+    }
+    if (allowed) return
+    UnderRow {
+        Text(stringResource(R.string.bg_resume_needs_background_location), style = MaterialTheme.typography.bodySmall, color = Palette.fair)
+        FilledTonalButton(
+            onClick = {
+                val intent = Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", context.packageName, null))
+                val _ = runCatching { context.startActivity(intent) }
+            },
+        ) { Text(stringResource(R.string.bg_resume_background_location_button)) }
     }
 }
 

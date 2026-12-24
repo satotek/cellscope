@@ -598,6 +598,8 @@
     <string name="bg_monitoring_summary">バックグラウンドでもセル情報と GPS の計測を続けます。</string>
     <string name="bg_monitoring_p1">位置情報のフォアグラウンドサービスを動かし、アプリを閉じてもセルスキャンや GPS 測位が制限されないようにします。セッション記録中はこの設定がオフでも自動で有効になります。</string>
     <string name="bg_monitoring_p2">HUD オーバーレイと同時に使う場合も通知は1つにまとまります。通知権限が拒否されていても計測自体は継続し、ステータスバー表示のみ省略されます。</string>
+    <string name="bg_resume_needs_background_location">再起動後に自動で監視を再開するには、位置情報を「常に許可」にしてください。許可しない場合は、再開を促す通知が出ます。</string>
+    <string name="bg_resume_background_location_button">位置情報を「常に許可」にする</string>
     <string name="status_bar_metric">ステータスバー表示</string>
     <string name="status_bar_metric_summary">監視中や記録中のステータスバーの表示のしかたと、出す内容です。</string>
     <string name="status_bar_metric_p1">チップ: Android 16 以降で、ライブアップデートのチップとして大きな文字で出します。黒い背景はシステムが描くため色は変えられません。左の棒の数で電波の強さを示します。アイコン: ステータスバーの小さなアイコンに数値を描きます。壁紙に合わせてシステムが色を変えるので、なじみます。Android 14〜15 やライブアップデートがオフのときは、常にアイコンになります。</string>

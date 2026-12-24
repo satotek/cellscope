@@ -14,14 +14,12 @@ class PackageReplacedReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         if (intent.action != Intent.ACTION_MY_PACKAGE_REPLACED) return
         val vm = (context.applicationContext as CellScopeApp).vm
-        when {
-            // The overlay runs as a special-use service, which this broadcast may start from the
-            // background; it picks location back up once the app is next in the foreground.
-            vm.overlayEnabled.value && Settings.canDrawOverlays(context) -> vm.reconcileForegroundService()
-
-            // Monitoring needs the location type, which a background start never gets without
-            // background location access, so ask for the one tap that restarts it.
-            vm.backgroundMonitoring.value -> MonitorService.postResumeNotification(context)
+        val overlay = vm.overlayEnabled.value && Settings.canDrawOverlays(context)
+        val action = ResumePolicy.action(overlay, vm.backgroundMonitoring.value, context.hasBackgroundLocationPermission())
+        when (action) {
+            ResumeAction.START -> vm.reconcileForegroundService()
+            ResumeAction.NOTIFY -> MonitorService.postResumeNotification(context)
+            ResumeAction.NONE -> Unit
         }
     }
 }
