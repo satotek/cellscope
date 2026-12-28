@@ -174,6 +174,8 @@
 
 - `visited_cells`（主キー `cell_key`）：訪問セル（PLMN・RAT・セル ID・バンド・PCI・ARFCN・初回/最終観測時刻・最高 RSRP・観測回数・SIM ラベル JSON・メモ・更新時刻・eNB/gNB・セクター）。索引：`(last_seen)`。
 - `visited_sites`（主キー `site_key`）：基地局位置推定用の加重集計値（観測数・重み和・緯度経度の加重和/分散・範囲・最高 RSRP 座標・初回/最終観測・TA サンプル JSON）。索引：`(last_observed_at)`。
+- `cell_days`（主キー `cell_key, day`、スキーマバージョン 4）：セルを使った日（端末の暦での 1970-01-01 からの日数）・その日の最初と最後の時刻・最高 RSRP。サンプルの保存期間とは独立に残す。既存のサンプルからの埋め合わせは起動後に行う（`VisitedCellsStore.fillDays`）。`onUpgrade` で行うと、終わるまで DB を使えないため。
+- `site_labels`（主キー `site_key`、スキーマバージョン 4）：基地局に付けた名前とメモ。GPS 観測の無い基地局は `visited_sites` に行を持たず、また推定のやり直しで名前を失わないように、別テーブルにしている。
 - 観測時（`VisitedCellsStore.observe`）は変化した 1 セル（と更新があった 1 基地局）の行だけを 1 トランザクションで upsert し、メモ編集（`setNote`）も対象 1 行だけを更新する。
 
 #### snapshots
@@ -193,7 +195,7 @@
 
 ### 保存期間・容量上限との関係
 
-- `speed_tests`、`visited_cells`、`visited_sites`、`snapshots` は計測データの保存期間・容量上限による自動削除（`pruneOlderThan` / `deleteOldestUnprotected` / `clearUnprotected`）の対象外とする。
+- `speed_tests`、`visited_cells`、`visited_sites`、`cell_days`、`site_labels`、`snapshots` は計測データの保存期間・容量上限による自動削除（`pruneOlderThan` / `deleteOldestUnprotected` / `clearUnprotected`）の対象外とする。
 - 設定画面の「ストレージ使用量」には、これらのテーブルを含む DB 実サイズ（WAL/SHM 込み）に加え、`snapshots/*.png` の画像ファイル合計サイズも含めて表示する。容量上限判定と自動間引きは引き続き DB サイズ基準で行う。
 
 ### 起動時の検証付き移行（StructuredDataMigrator）
@@ -215,7 +217,7 @@ SQLite ファイル本体は含めず、すべてスキーマ非依存の JSON /
 - `snapshots/cellscope-*.png`（PNG 画像のみ）
 - `snapshots/catalogue.jsonl`（`snapshots` の行と、復元先で再結合できるセッション識別子）
 - `speed_tests.jsonl`（`speed_tests` の行）
-- `visits/cells.jsonl`、`visits/sites.jsonl`（`visited_cells` / `visited_sites` の行）
+- `visits/cells.jsonl`、`visits/sites.jsonl`、`visits/days.jsonl`、`visits/labels.jsonl`（`visited_cells` / `visited_sites` / `cell_days` / `site_labels` の行）。後の 2 つを知らない旧版は読み飛ばす
 - `measurements/sessions.json`、`measurements/session-XXXX.jsonl`、`measurements/unprotected.jsonl`（形式 2 と同様）
 
 復元は形式 1・2・3 すべてを受け付ける。形式 1 / 2 の `visits/*.json`、`snapshots/*.json`、`logs/speed.csv`、`settings.json` 内の `speed_results` もディスクへ戻さず直接 SQLite テーブルへ取り込む。再復元時は速度測定は `t`、訪問セル・基地局は `merge`、スナップショットは `file_path`、セッションは `(start_t, end_t, kind, sub_id)` で重複をスキップする。

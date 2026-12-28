@@ -6,6 +6,8 @@ import com.google.gson.JsonObject
 import com.google.gson.JsonParser
 import dev.satotek.cellscope.data.speed.SpeedDetail
 import dev.satotek.cellscope.data.speed.SpeedResult
+import dev.satotek.cellscope.data.visits.CellDay
+import dev.satotek.cellscope.data.visits.SiteLabel
 import dev.satotek.cellscope.data.visits.SiteLocationEstimator
 import dev.satotek.cellscope.data.visits.TaSample
 import dev.satotek.cellscope.data.visits.VisitedCell
@@ -350,6 +352,28 @@ object StructuredDataCodecs {
             sectorId = o.optInt("sectorId"),
         )
     }
+
+    fun encodeCellDayJson(d: CellDay): String = buildString(96) {
+        append("{\"cell\":\"").append(escapeJson(d.cellKey)).append('"')
+        append(",\"day\":").append(d.day)
+        append(",\"firstT\":").append(d.firstT)
+        append(",\"lastT\":").append(d.lastT)
+        d.bestRsrp?.let { append(",\"bestRsrp\":").append(it) }
+        append('}')
+    }
+
+    fun parseCellDayJson(o: JsonObject): CellDay =
+        CellDay(o.reqString("cell"), o.reqLong("day"), o.reqLong("firstT"), o.reqLong("lastT"), o.optInt("bestRsrp"))
+
+    fun encodeSiteLabelJson(l: SiteLabel): String = buildString(96) {
+        append("{\"site\":\"").append(escapeJson(l.siteKey)).append('"')
+        append(",\"name\":\"").append(escapeJson(l.name)).append('"')
+        append(",\"note\":\"").append(escapeJson(l.note)).append('"')
+        append(",\"modifiedAt\":").append(l.modifiedAt).append('}')
+    }
+
+    fun parseSiteLabelJson(o: JsonObject): SiteLabel =
+        SiteLabel(o.reqString("site"), o.optString("name").orEmpty(), o.optString("note").orEmpty(), o.reqLong("modifiedAt"))
 
     fun encodeVisitedSiteJson(s: VisitedSite): String = buildString(384) {
         append('{')

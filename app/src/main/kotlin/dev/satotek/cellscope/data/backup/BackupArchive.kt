@@ -56,6 +56,8 @@ enum class MeasurementBackupMode {
  *   speed_tests.jsonl                speed-test rows from `speed_tests`
  *   visits/cells.jsonl               visited cells from `visited_cells`
  *   visits/sites.jsonl               estimated site aggregates from `visited_sites`
+ *   visits/days.jsonl                days each cell was used, from `cell_days`
+ *   visits/labels.jsonl              the user's names and notes for sites, from `site_labels`
  *   measurements/sessions.json       session metadata array (when mode != NONE)
  *   measurements/session-XXXX.jsonl  per-session JSONL sample stream
  *   measurements/unprotected.jsonl   non-session JSONL sample stream (when mode == ALL)
@@ -76,6 +78,8 @@ object BackupArchive {
     private const val VISITS_DIR = "visits"
     private const val VISITS_CELLS_PATH = "$VISITS_DIR/cells.jsonl"
     private const val VISITS_SITES_PATH = "$VISITS_DIR/sites.jsonl"
+    private const val VISITS_DAYS_PATH = "$VISITS_DIR/days.jsonl"
+    private const val VISITS_LABELS_PATH = "$VISITS_DIR/labels.jsonl"
     private const val SNAPSHOTS_DIR = SnapshotWriter.DIR_NAME
     private const val SNAPSHOTS_CATALOGUE_PATH = "$SNAPSHOTS_DIR/catalogue.jsonl"
     private const val RESTORE_BATCH_SIZE = 500
@@ -237,6 +241,9 @@ object BackupArchive {
             zip.closeEntry()
         }
 
+        writeLines(zip, VISITS_DAYS_PATH, db.listCellDays().sortedWith(compareBy({ it.cellKey }, { it.day })), StructuredDataCodecs::encodeCellDayJson)
+        writeLines(zip, VISITS_LABELS_PATH, db.listSiteLabels().sortedBy { it.siteKey }, StructuredDataCodecs::encodeSiteLabelJson)
+
         val (sessions, unprotectedSamples) = exportMeasurements(zip, repository, measurementMode)
         return Counts(
             sessions = sessions,
@@ -246,6 +253,28 @@ object BackupArchive {
             sites = visitedSites.size,
             speedTests = speedRows.size,
         )
+    }
+
+    private fun <T> writeLines(zip: ZipOutputStream, entry: String, rows: List<T>, encode: (T) -> String) {
+        if (rows.isEmpty()) return
+        zip.putNextEntry(ZipEntry(entry))
+        val writer = BufferedWriter(OutputStreamWriter(zip, Charsets.UTF_8))
+        for (r in rows) {
+            writer.write(encode(r))
+            writer.write('\n'.code)
+        }
+        writer.flush()
+        zip.closeEntry()
+    }
+
+    /** The readable lines of [file]; a damaged one is left out rather than failing the restore. */
+    private fun <T : Any> readLines(file: File?, parse: (JsonObject) -> T): List<T> {
+        if (file == null || !file.isFile) return emptyList()
+        return file.useLines(Charsets.UTF_8) { lines ->
+            lines.filter { it.isNotBlank() }
+                .mapNotNull { line -> runCatching { parse(JsonParser.parseString(line).asJsonObject) }.getOrNull() }
+                .toList()
+        }
     }
 
     internal suspend fun exportMeasurements(
@@ -472,6 +501,8 @@ object BackupArchive {
         var speedTestsFile: File? = null
         var visitsCellsFile: File? = null
         var visitsSitesFile: File? = null
+        var visitsDaysFile: File? = null
+        var visitsLabelsFile: File? = null
         var snapshotsCatalogueFile: File? = null
         var legacySpeedPrefsRaw: String? = null
 
@@ -519,6 +550,14 @@ object BackupArchive {
 
                         path == VISITS_SITES_PATH -> {
                             visitsSitesFile = spoolEntry(File(spoolDir, "visits_v3"), "sites.jsonl", zip)
+                        }
+
+                        path == VISITS_DAYS_PATH -> {
+                            visitsDaysFile = spoolEntry(File(spoolDir, "visits_v3"), "days.jsonl", zip)
+                        }
+
+                        path == VISITS_LABELS_PATH -> {
+                            visitsLabelsFile = spoolEntry(File(spoolDir, "visits_v3"), "labels.jsonl", zip)
                         }
 
                         path == SNAPSHOTS_CATALOGUE_PATH -> {
@@ -580,6 +619,12 @@ object BackupArchive {
                 legacyVisitsDir = legacyVisitsDir,
                 db = db,
             )
+
+            db.mergeCellDays(readLines(visitsDaysFile, StructuredDataCodecs::parseCellDayJson))
+            val labels = db.listSiteLabels().associateBy { it.siteKey }
+            readLines(visitsLabelsFile, StructuredDataCodecs::parseSiteLabelJson)
+                .filter { it.modifiedAt > (labels[it.siteKey]?.modifiedAt ?: Long.MIN_VALUE) }
+                .forEach(db::putSiteLabel)
 
             // 4. Snapshot catalogue (format 3 catalogue.jsonl + format 1/2 snapshots/*.json + bare PNGs).
             val (snapsImported, snapsSkipped) = restoreSnapshots(

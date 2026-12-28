@@ -12,6 +12,8 @@ import dev.satotek.cellscope.data.storage.SessionRecord
 import dev.satotek.cellscope.data.storage.SnapshotRecord
 import dev.satotek.cellscope.data.storage.TrackSamples
 import dev.satotek.cellscope.data.storage.VisitMergeResult
+import dev.satotek.cellscope.data.visits.CellDay
+import dev.satotek.cellscope.data.visits.SiteLabel
 import dev.satotek.cellscope.data.visits.VisitedCell
 import dev.satotek.cellscope.data.visits.VisitedSite
 
@@ -31,6 +33,8 @@ class FakeMeasurementDb(
     val speedTests = LinkedHashMap<Long, SpeedResult>()
     val visitedCells = LinkedHashMap<String, VisitedCell>()
     val visitedSites = LinkedHashMap<String, VisitedSite>()
+    val cellDays = LinkedHashMap<Pair<String, Long>, CellDay>()
+    val siteLabels = LinkedHashMap<String, SiteLabel>()
     val snapshots = LinkedHashMap<String, SnapshotRecord>()
 
     var batchInsertCount = 0
@@ -248,10 +252,45 @@ class FakeMeasurementDb(
 
     override fun getVisitedSite(key: String): VisitedSite? = visitedSites[key]
 
-    override fun upsertVisitObservation(cell: VisitedCell, site: VisitedSite?) {
+    override fun upsertVisitObservation(cell: VisitedCell, site: VisitedSite?, day: CellDay?) {
         visitUpsertCount++
         visitedCells[cell.key] = cell
         if (site != null) visitedSites[site.key] = site
+        if (day != null) mergeCellDays(listOf(day))
+    }
+
+    override fun deleteVisited(cellKeys: Collection<String>, siteKey: String?) {
+        visitedCells.keys.removeAll(cellKeys.toSet())
+        cellDays.keys.removeAll { it.first in cellKeys }
+        if (siteKey != null) {
+            visitedSites.remove(siteKey)
+            siteLabels.remove(siteKey)
+        }
+    }
+
+    override fun deleteVisitedSite(siteKey: String) {
+        visitedSites.remove(siteKey)
+    }
+
+    override fun hasCellDaysBefore(day: Long): Boolean = cellDays.keys.any { it.second < day }
+
+    override fun listCellDays(cellKeys: Collection<String>?): List<CellDay> =
+        cellDays.values.filter { cellKeys == null || it.cellKey in cellKeys }
+
+    override fun cellDaysFromSamples(day: Long, fromT: Long, toT: Long): List<CellDay> =
+        samples.filter { it.t in fromT..toT && it.cellId != null && it.mcc != null && it.mnc != null }
+            .groupBy { "${it.mcc}-${it.mnc}:${it.rat.name}:${it.cellId}" }
+            .filterKeys { it in visitedCells }
+            .map { (key, rows) -> CellDay(key, day, rows.minOf { it.t }, rows.maxOf { it.t }, rows.mapNotNull { it.rsrp }.maxOrNull()) }
+
+    override fun mergeCellDays(days: List<CellDay>) {
+        for (d in days) cellDays.merge(d.cellKey to d.day, d, CellDay::merge)
+    }
+
+    override fun listSiteLabels(): List<SiteLabel> = siteLabels.values.toList()
+
+    override fun putSiteLabel(label: SiteLabel) {
+        if (label.isBlank) siteLabels.remove(label.siteKey) else siteLabels[label.siteKey] = label
     }
 
     override fun updateVisitedCellNote(key: String, note: String, modifiedAt: Long): Boolean {

@@ -45,17 +45,22 @@ class SchemaAndStructuredStorageTest {
 
         val createSql = CellScopeSchema.createStatements()
         assertEquals(
-            CellScopeSchema.V1_STATEMENTS.size + CellScopeSchema.V2_STATEMENTS.size + CellScopeSchema.V3_STATEMENTS.size,
+            CellScopeSchema.V1_STATEMENTS.size + CellScopeSchema.V2_STATEMENTS.size + CellScopeSchema.V3_STATEMENTS.size + CellScopeSchema.V4_STATEMENTS.size,
             createSql.size,
         )
     }
 
     @Test fun schemaUpgradeV2ToV3OnlyAddsTheSpeedDetailColumn() {
-        assertEquals(3, CellScopeSchema.SCHEMA_VERSION)
         assertEquals(listOf("ALTER TABLE speed_tests ADD COLUMN detail_json TEXT"), CellScopeSchema.upgradeStatements(2, 3))
         // A v1 install goes through both steps, creating speed_tests before altering it.
         val fromV1 = CellScopeSchema.upgradeStatements(1, 3)
         assertTrue(fromV1.indexOfFirst { it.contains("CREATE TABLE IF NOT EXISTS speed_tests") } < fromV1.indexOfFirst { it.contains("ADD COLUMN detail_json") })
+    }
+
+    @Test fun schemaUpgradeV3ToV4OnlyAddsTheLedgerTables() {
+        assertEquals(4, CellScopeSchema.SCHEMA_VERSION)
+        assertEquals(CellScopeSchema.V4_STATEMENTS, CellScopeSchema.upgradeStatements(3, 4))
+        assertTrue(CellScopeSchema.V4_STATEMENTS.all { it.startsWith("CREATE TABLE IF NOT EXISTS") })
     }
 
     @Test fun codecsRoundTripSpeedVisitedAndSnapshotRecords() {

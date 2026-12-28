@@ -11,6 +11,8 @@ import dev.satotek.cellscope.data.storage.SessionExporter
 import dev.satotek.cellscope.data.storage.SessionKind
 import dev.satotek.cellscope.data.storage.SnapshotRecord
 import dev.satotek.cellscope.data.storage.StructuredDataCodecs
+import dev.satotek.cellscope.data.visits.CellDay
+import dev.satotek.cellscope.data.visits.SiteLabel
 import dev.satotek.cellscope.data.visits.TaSample
 import dev.satotek.cellscope.data.visits.VisitedCell
 import dev.satotek.cellscope.data.visits.VisitedSite
@@ -364,7 +366,14 @@ class BackupArchiveTest {
                 lastObsLon = 139.768,
                 taSamples = listOf(TaSample(35.681, 139.767, 156.24)),
             )
-            srcDb.upsertVisitObservation(cell, site)
+            val cellDay = CellDay(cell.key, 20_000L, 1_000L, 5_000L, -84)
+            val label = SiteLabel(site.key, "Station \"east\"", "roof\nof the mall", 9_000L)
+            srcDb.upsertVisitObservation(cell, site, cellDay)
+            srcDb.putSiteLabel(label)
+            // Renamed here since the backup was made; the newer name stays.
+            val kept = SiteLabel("440-10:LTE:1", "New", "", 50L)
+            srcDb.putSiteLabel(kept.copy(name = "Old", modifiedAt = 10L))
+            dstDb.putSiteLabel(kept)
             val pngBytes = byteArrayOf(0x89.toByte(), 0x50, 0x4E, 0x47, 1, 2, 3, 4)
             File(srcSnapsDir, "cellscope-20260101-120000.png").writeBytes(pngBytes)
             srcDb.insertSnapshotIfAbsent(
@@ -428,6 +437,8 @@ class BackupArchiveTest {
 
             assertEquals(speed, dstDb.listSpeedTests().single())
             assertEquals(cell, dstDb.listVisitedCells().single())
+            assertEquals(listOf(cellDay), dstDb.listCellDays())
+            assertEquals(setOf(label, kept), dstDb.listSiteLabels().toSet())
             assertEquals(site, dstDb.listVisitedSites().single())
             val dstSnap = dstDb.getSnapshotByPath("snapshots/cellscope-20260101-120000.png")!!
             val restoredSession = dstDb.findSession(1_000L, 2_000L, SessionKind.RECORD, 2)!!

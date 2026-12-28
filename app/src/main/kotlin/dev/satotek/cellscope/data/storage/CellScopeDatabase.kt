@@ -12,6 +12,8 @@ import dev.satotek.cellscope.data.model.NbSample
 import dev.satotek.cellscope.data.model.SignalSample
 import dev.satotek.cellscope.data.speed.SpeedDetail
 import dev.satotek.cellscope.data.speed.SpeedResult
+import dev.satotek.cellscope.data.visits.CellDay
+import dev.satotek.cellscope.data.visits.SiteLabel
 import dev.satotek.cellscope.data.visits.VisitedCell
 import dev.satotek.cellscope.data.visits.VisitedSite
 import java.io.File
@@ -21,7 +23,7 @@ import java.io.File
  * schema creation and v1 -> v2 upgrade paths can be unit-tested on the JVM.
  */
 object CellScopeSchema {
-    const val SCHEMA_VERSION = 3
+    const val SCHEMA_VERSION = 4
 
     val V1_STATEMENTS: List<String> = listOf(
         """
@@ -219,7 +221,30 @@ object CellScopeSchema {
         "ALTER TABLE speed_tests ADD COLUMN detail_json TEXT",
     )
 
-    fun createStatements(): List<String> = V1_STATEMENTS + V2_STATEMENTS + V3_STATEMENTS
+    // The days are filled from the stored samples after the upgrade, not in it: that takes seconds,
+    // and nothing can use the database until onUpgrade returns.
+    val V4_STATEMENTS: List<String> = listOf(
+        """
+        CREATE TABLE IF NOT EXISTS cell_days (
+            cell_key TEXT NOT NULL,
+            day INTEGER NOT NULL,
+            first_t INTEGER NOT NULL,
+            last_t INTEGER NOT NULL,
+            best_rsrp INTEGER,
+            PRIMARY KEY (cell_key, day)
+        ) WITHOUT ROWID
+        """.trimIndent(),
+        """
+        CREATE TABLE IF NOT EXISTS site_labels (
+            site_key TEXT PRIMARY KEY,
+            name TEXT NOT NULL DEFAULT '',
+            note TEXT NOT NULL DEFAULT '',
+            modified_at INTEGER NOT NULL
+        )
+        """.trimIndent(),
+    )
+
+    fun createStatements(): List<String> = V1_STATEMENTS + V2_STATEMENTS + V3_STATEMENTS + V4_STATEMENTS
 
     fun upgradeStatements(oldVersion: Int, newVersion: Int): List<String> {
         val out = ArrayList<String>()
@@ -231,6 +256,10 @@ object CellScopeSchema {
         if (v < 3 && newVersion >= 3) {
             out.addAll(V3_STATEMENTS)
             v = 3
+        }
+        if (v < 4 && newVersion >= 4) {
+            out.addAll(V4_STATEMENTS)
+            v = 4
         }
         return out
     }
@@ -966,14 +995,114 @@ class CellScopeDatabase(context: Context, name: String = DB_NAME) :
 
     override fun getVisitedSite(key: String): VisitedSite? = getVisitedSiteInternal(readableDatabase, key)
 
-    override fun upsertVisitObservation(cell: VisitedCell, site: VisitedSite?) {
+    override fun upsertVisitObservation(cell: VisitedCell, site: VisitedSite?, day: CellDay?) {
         val db = writableDatabase
         db.transaction(exclusive = false) {
             db.insertWithOnConflict("visited_cells", null, visitedCellValues(cell), SQLiteDatabase.CONFLICT_REPLACE)
             if (site != null) {
                 db.insertWithOnConflict("visited_sites", null, visitedSiteValues(site), SQLiteDatabase.CONFLICT_REPLACE)
             }
+            if (day != null) mergeCellDaysInto(db, listOf(day))
         }
+    }
+
+    override fun deleteVisited(cellKeys: Collection<String>, siteKey: String?) {
+        val db = writableDatabase
+        db.transaction(exclusive = false) {
+            for (key in cellKeys) {
+                db.delete("visited_cells", "cell_key = ?", arrayOf(key))
+                db.delete("cell_days", "cell_key = ?", arrayOf(key))
+            }
+            if (siteKey != null) {
+                db.delete("visited_sites", "site_key = ?", arrayOf(siteKey))
+                db.delete("site_labels", "site_key = ?", arrayOf(siteKey))
+            }
+        }
+    }
+
+    override fun deleteVisitedSite(siteKey: String) {
+        writableDatabase.delete("visited_sites", "site_key = ?", arrayOf(siteKey))
+    }
+
+    override fun hasCellDaysBefore(day: Long): Boolean =
+        readableDatabase.rawQuery("SELECT 1 FROM cell_days WHERE day < ? LIMIT 1", arrayOf(day.toString())).use { it.moveToFirst() }
+
+    override fun listCellDays(cellKeys: Collection<String>?): List<CellDay> {
+        val out = ArrayList<CellDay>()
+        fun read(where: String, args: Array<String>?) =
+            readableDatabase.rawQuery("SELECT cell_key, day, first_t, last_t, best_rsrp FROM cell_days $where", args).use { c ->
+                while (c.moveToNext()) out.add(CellDay(c.getString(0), c.getLong(1), c.getLong(2), c.getLong(3), c.optInt(4)))
+            }
+        if (cellKeys == null) read("", null) else cellKeys.forEach { read("WHERE cell_key = ?", arrayOf(it)) }
+        return out
+    }
+
+    override fun cellDaysFromSamples(day: Long, fromT: Long, toT: Long): List<CellDay> {
+        val out = ArrayList<CellDay>()
+        readableDatabase.rawQuery(
+            """
+            SELECT mcc || '-' || mnc || ':' || rat || ':' || cell_id AS k, MIN(t), MAX(t), MAX(rsrp)
+            FROM samples
+            WHERE t >= ? AND t <= ? AND cell_id IS NOT NULL AND mcc IS NOT NULL AND mnc IS NOT NULL
+            GROUP BY mcc, mnc, rat, cell_id
+            HAVING k IN (SELECT cell_key FROM visited_cells)
+            """.trimIndent(),
+            arrayOf(fromT.toString(), toT.toString()),
+        ).use { c ->
+            while (c.moveToNext()) out.add(CellDay(c.getString(0), day, c.getLong(1), c.getLong(2), c.optInt(3)))
+        }
+        return out
+    }
+
+    override fun mergeCellDays(days: List<CellDay>) {
+        if (days.isEmpty()) return
+        val db = writableDatabase
+        db.transaction(exclusive = false) { mergeCellDaysInto(db, days) }
+    }
+
+    private fun mergeCellDaysInto(db: SQLiteDatabase, days: List<CellDay>) {
+        // The two-argument MAX is null when either side is, which would lose a reading.
+        db.compileStatement(
+            """
+            INSERT INTO cell_days (cell_key, day, first_t, last_t, best_rsrp) VALUES (?, ?, ?, ?, ?)
+            ON CONFLICT (cell_key, day) DO UPDATE SET
+                first_t = MIN(first_t, excluded.first_t),
+                last_t = MAX(last_t, excluded.last_t),
+                best_rsrp = COALESCE(MAX(best_rsrp, excluded.best_rsrp), best_rsrp, excluded.best_rsrp)
+            """.trimIndent(),
+        ).use { stmt ->
+            for (d in days) {
+                stmt.clearBindings()
+                stmt.bindString(1, d.cellKey)
+                stmt.bindLong(2, d.day)
+                stmt.bindLong(3, d.firstT)
+                stmt.bindLong(4, d.lastT)
+                stmt.bindOptInt(5, d.bestRsrp)
+                stmt.executeInsert()
+            }
+        }
+    }
+
+    override fun listSiteLabels(): List<SiteLabel> {
+        val out = ArrayList<SiteLabel>()
+        readableDatabase.rawQuery("SELECT site_key, name, note, modified_at FROM site_labels", null).use { c ->
+            while (c.moveToNext()) out.add(SiteLabel(c.getString(0), c.getString(1), c.getString(2), c.getLong(3)))
+        }
+        return out
+    }
+
+    override fun putSiteLabel(label: SiteLabel) {
+        if (label.isBlank) {
+            writableDatabase.delete("site_labels", "site_key = ?", arrayOf(label.siteKey))
+            return
+        }
+        val cv = ContentValues(4).apply {
+            put("site_key", label.siteKey)
+            put("name", label.name)
+            put("note", label.note)
+            put("modified_at", label.modifiedAt)
+        }
+        writableDatabase.insertWithOnConflict("site_labels", null, cv, SQLiteDatabase.CONFLICT_REPLACE)
     }
 
     override fun updateVisitedCellNote(key: String, note: String, modifiedAt: Long): Boolean {

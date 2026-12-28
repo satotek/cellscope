@@ -146,16 +146,50 @@ data class SiteSummary(
     val lastSeen: Long,
     val site: VisitedSite?,
     val estimate: SiteLocationEstimate?,
+    /** The user's own name and note, empty when not given. */
+    val name: String = "",
+    val note: String = "",
+    val visits: Int = 0,
 ) {
     val observationCount: Int get() = site?.count ?: 0
+
+    /** What to call it: the user's name, or its number. */
+    val title: String get() = name.ifBlank { label }
+
+    /** Usable GPS observations still missing before its place can be estimated. */
+    val observationsLeft: Int get() = if (estimate != null) 0 else (SiteLocationEstimator.MIN_OBSERVATIONS - observationCount).coerceAtLeast(0)
+
+    /** Where it is, or failing an estimate where it was strongest: near enough to sort by distance. */
+    val place: Pair<Double, Double>? get() = estimate?.let { it.lat to it.lon } ?: site?.let { it.bestRsrpLat to it.bestRsrpLon }
+}
+
+/**
+ * Remembers each site's estimate until its observations change. The join below runs on every sample
+ * and the estimate is an iterative fit, while a sample changes one site out of hundreds.
+ */
+class SiteEstimates {
+    private val known = HashMap<String, Pair<VisitedSite, SiteLocationEstimate?>>()
+
+    @Synchronized
+    fun of(site: VisitedSite): SiteLocationEstimate? {
+        known[site.key]?.let { (from, estimate) -> if (from === site) return estimate }
+        return SiteLocationEstimator.estimate(site).also { known[site.key] = site to it }
+    }
 }
 
 object SiteSummaries {
+    /** The cells of the site [key], strongest first. */
+    fun cellsOf(key: String, cells: List<VisitedCell>, gnbBits: Int): List<VisitedCell> =
+        cells.filter { c -> c.resolvedSiteId(gnbBits)?.let { VisitedSite.keyOf(c.plmn, c.rat, it) } == key }
+            .sortedByDescending { it.bestRsrp ?: Int.MIN_VALUE }
+
     /** Joins per-cell sector records with per-site location aggregates. */
     fun build(
         cells: List<VisitedCell>,
         sites: List<VisitedSite>,
         gnbBits: Int = 24,
+        labels: Map<String, SiteLabel> = emptyMap(),
+        estimateOf: (VisitedSite) -> SiteLocationEstimate? = SiteLocationEstimator::estimate,
     ): List<SiteSummary> {
         val cellsBySite = linkedMapOf<String, MutableList<VisitedCell>>()
         for (cell in cells) {
@@ -175,8 +209,10 @@ object SiteSummaries {
             val plmn = site?.plmn ?: sampleCell?.plmn ?: return@mapNotNull null
             val rat = site?.rat ?: sampleCell?.rat ?: return@mapNotNull null
             val siteId = site?.siteId ?: sampleCell?.resolvedSiteId(gnbBits) ?: return@mapNotNull null
-            val estimate = site?.let { SiteLocationEstimator.estimate(it) }
-            val bands = group.map { it.band }.filter { it.isNotBlank() && it != "—" }.distinct().sorted()
+            val estimate = site?.let(estimateOf)
+            val bands = group.map { it.band }.filter { it.isNotBlank() && it != "—" }.distinct()
+                // By number, so B3 comes before B28.
+                .sortedWith(compareBy({ b -> b.dropWhile { !it.isDigit() }.takeWhile { it.isDigit() }.toIntOrNull() ?: Int.MAX_VALUE }, { it }))
             val pcis = group.mapNotNull { it.pci }.distinct().sorted()
             val cellIds = group.map { it.cellId }.distinct().sorted()
             val simLabels = group.flatMapTo(linkedSetOf()) { it.simLabels }
@@ -198,6 +234,9 @@ object SiteSummaries {
                 lastSeen = lastSeen,
                 site = site,
                 estimate = estimate,
+                name = labels[key]?.name.orEmpty(),
+                note = labels[key]?.note.orEmpty(),
+                visits = group.sumOf { it.visits },
             )
         }.sortedWith(compareByDescending<SiteSummary> { it.estimate != null }.thenByDescending { it.lastSeen })
     }

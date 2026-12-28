@@ -7,6 +7,9 @@ import dev.satotek.cellscope.data.storage.CellScopeDatabase
 import dev.satotek.cellscope.data.storage.RangePreview
 import dev.satotek.cellscope.data.storage.SampleRecord
 import dev.satotek.cellscope.data.storage.SessionKind
+import dev.satotek.cellscope.data.visits.CellDay
+import dev.satotek.cellscope.data.visits.SiteLabel
+import dev.satotek.cellscope.data.visits.VisitedCell
 import dev.satotek.cellscope.engine.HistoryStore
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -145,5 +148,37 @@ class CellScopeDatabaseTest {
         assertTrue(db.hasUnprotectedSamples())
         db.insertSession(1_000, 2_000, SessionKind.SAVED, "all", null)
         assertFalse(db.hasUnprotectedSamples())
+    }
+
+    private fun visited(cellId: Long) = VisitedCell("440-10:LTE:$cellId", "440-10", "LTE", cellId, "B3", 1, 1300, 1L, 2L, -90, 1, setOf("a"))
+
+    @Test fun cellDaysWidenAndKeepAReadingAgainstAMissingOne() {
+        db.mergeCellDays(listOf(CellDay("a", 5, 100, 200, null), CellDay("a", 5, 50, 150, -90), CellDay("a", 5, 120, 300, null), CellDay("a", 5, 120, 130, -80)))
+        db.mergeCellDays(listOf(CellDay("b", 6, 1, 2, null)))
+        assertEquals(listOf(CellDay("a", 5, 50, 300, -80)), db.listCellDays(listOf("a")))
+        assertEquals(2, db.listCellDays().size)
+        assertTrue(db.hasCellDaysBefore(6))
+        assertFalse(db.hasCellDaysBefore(5))
+    }
+
+    @Test fun daysFromSamplesCoverOnlyCellsInTheLedger() {
+        fun at(t: Long, cellId: Long?, rsrp: Int?) =
+            SampleRecord(t = t, subId = 1, rat = Rat.LTE, band = "B3", pci = 1, rsrp = rsrp, mcc = "440", mnc = "10", cellId = cellId)
+        db.insertBatch(listOf(at(10, 1, -90), at(20, 1, -85), at(30, 1, null), at(40, 2, -70), at(50, null, -60), at(99, 1, -50)), emptyList())
+        db.upsertVisitObservation(visited(1), null)
+        assertEquals(listOf(CellDay("440-10:LTE:1", 7, 10, 30, -85)), db.cellDaysFromSamples(7, 0, 60))
+    }
+
+    @Test fun deletingAVisitedSiteTakesItsCellsDaysAndLabel() {
+        db.upsertVisitObservation(visited(1), null, CellDay("440-10:LTE:1", 1, 1, 2, -90))
+        db.upsertVisitObservation(visited(2), null, CellDay("440-10:LTE:2", 1, 1, 2, -90))
+        db.putSiteLabel(SiteLabel("s", "Home", "", 5))
+        db.putSiteLabel(SiteLabel("t", "Work", "", 5))
+        db.putSiteLabel(SiteLabel("t", " ", "", 6))
+        assertEquals(listOf(SiteLabel("s", "Home", "", 5)), db.listSiteLabels())
+        db.deleteVisited(listOf("440-10:LTE:1"), "s")
+        assertEquals(listOf("440-10:LTE:2"), db.listVisitedCells().map { it.key })
+        assertEquals(listOf("440-10:LTE:2"), db.listCellDays().map { it.cellKey })
+        assertTrue(db.listSiteLabels().isEmpty())
     }
 }

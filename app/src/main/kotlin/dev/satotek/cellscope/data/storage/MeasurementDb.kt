@@ -3,6 +3,8 @@ package dev.satotek.cellscope.data.storage
 import dev.satotek.cellscope.data.map.TrackThinner
 import dev.satotek.cellscope.data.model.SignalSample
 import dev.satotek.cellscope.data.speed.SpeedResult
+import dev.satotek.cellscope.data.visits.CellDay
+import dev.satotek.cellscope.data.visits.SiteLabel
 import dev.satotek.cellscope.data.visits.VisitedCell
 import dev.satotek.cellscope.data.visits.VisitedSite
 
@@ -148,9 +150,9 @@ interface MeasurementDb {
 
     /**
      * Atomically upserts one changed [cell] row and (when non-null) one changed [site] row
-     * without rewriting unaffected rows.
+     * without rewriting unaffected rows, and widens the cell's [day].
      */
-    fun upsertVisitObservation(cell: VisitedCell, site: VisitedSite?)
+    fun upsertVisitObservation(cell: VisitedCell, site: VisitedSite?, day: CellDay? = null)
 
     /** Updates only the note and modification timestamp on a single visited cell row. */
     fun updateVisitedCellNote(key: String, note: String, modifiedAt: Long): Boolean
@@ -160,6 +162,28 @@ interface MeasurementDb {
      * [VisitedSite.merge], skipping rows that are already identical to the stored copy.
      */
     fun mergeVisitedData(cells: List<VisitedCell>, sites: List<VisitedSite>): VisitMergeResult
+
+    /** Deletes the cells with their days and, when [siteKey] is given, that site and its label. */
+    fun deleteVisited(cellKeys: Collection<String>, siteKey: String?)
+
+    /** Deletes only the location aggregate of a site. */
+    fun deleteVisitedSite(siteKey: String)
+
+    fun hasCellDaysBefore(day: Long): Boolean
+
+    /** The recorded days of [cellKeys], or of every cell when null. */
+    fun listCellDays(cellKeys: Collection<String>? = null): List<CellDay>
+
+    /** Days of already visited cells found in the samples of [[fromT], [toT]], all counted as [day]. */
+    fun cellDaysFromSamples(day: Long, fromT: Long, toT: Long): List<CellDay>
+
+    /** Merges [days] with the stored ones through [CellDay.merge]. */
+    fun mergeCellDays(days: List<CellDay>)
+
+    fun listSiteLabels(): List<SiteLabel>
+
+    /** Stores [label], or removes it when it is blank. */
+    fun putSiteLabel(label: SiteLabel)
 
     // ---- snapshots ------------------------------------------------------------------------
 

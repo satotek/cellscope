@@ -30,18 +30,25 @@ import dev.satotek.cellscope.data.storage.migration.LogImportSummary
 import dev.satotek.cellscope.data.storage.migration.MigrationState
 import dev.satotek.cellscope.data.storage.migration.StructuredMigrationState
 import dev.satotek.cellscope.data.telephony.RatLock
+import dev.satotek.cellscope.data.visits.CellDay
+import dev.satotek.cellscope.data.visits.SiteEstimates
+import dev.satotek.cellscope.data.visits.SiteSummaries
+import dev.satotek.cellscope.data.visits.SiteSummary
 import dev.satotek.cellscope.monitor.NotificationFields
 import dev.satotek.cellscope.monitor.StatusBarMetric
 import dev.satotek.cellscope.monitor.StatusBarStyle
 import dev.satotek.cellscope.overlay.HudSize
 import dev.satotek.cellscope.ui.theme.Appearance
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.conflate
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.drop
+import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
@@ -71,11 +78,27 @@ class MainViewModel(private val dependencies: AppDependencies) : ViewModel() {
     val visitedCells = visitedStore.entries
     val visitedSites = visitedStore.sites
 
+    private val siteEstimates = SiteEstimates()
+
+    /**
+     * Every known site with its cells, estimate and name. Shared by the screens that need it, and
+     * worked out off the main thread: the ledger changes with every sample.
+     */
+    val siteSummaries: StateFlow<List<SiteSummary>> =
+        combine(visitedStore.entries, visitedStore.sites, visitedStore.labels, dependencies.settings.gnbBits.flow) { cells, sites, labels, bits ->
+            { SiteSummaries.build(cells, sites, bits, labels, siteEstimates::of) }
+        }.conflate().map { it() }.flowOn(Dispatchers.Default)
+            .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+
     val placeName = dependencies.places.name
     fun resolvePlace(lat: Double, lon: Double) = dependencies.places.update(lat, lon)
     val visitStoreFailed = visitedStore.failed
     fun reloadVisitedCells() = viewModelScope.launch { visitedStore.reload() }
     fun setVisitNote(key: String, note: String) = viewModelScope.launch { visitedStore.setNote(key, note) }
+    fun setSiteLabel(siteKey: String, name: String, note: String) = viewModelScope.launch { visitedStore.setSiteLabel(siteKey, name, note) }
+    fun deleteVisited(cellKeys: Set<String>, siteKey: String? = null) = viewModelScope.launch { visitedStore.delete(cellKeys, siteKey) }
+    fun resetSiteEstimate(siteKey: String) = viewModelScope.launch { visitedStore.resetEstimate(siteKey) }
+    suspend fun cellDays(cellKeys: Collection<String>): List<CellDay> = visitedStore.days(cellKeys)
 
     private val settings = dependencies.settings
 
@@ -404,6 +427,19 @@ class MainViewModel(private val dependencies: AppDependencies) : ViewModel() {
         settings.mapPeriod.value = encoded
     }
 
+    private val _mapSite = MutableStateFlow<String?>(null)
+
+    /** A site another screen asked the map to point out; the map takes it with [mapSiteTaken]. */
+    val mapSite: StateFlow<String?> = _mapSite
+    fun showOnMap(encodedPeriod: String, siteKey: String?) {
+        setMapPeriod(encodedPeriod)
+        _mapSite.value = siteKey
+    }
+
+    fun mapSiteTaken() {
+        _mapSite.value = null
+    }
+
     suspend fun loadSamplesAround(t: Long, marginMs: Long, subId: Int?): List<SignalSample> =
         storage.loadSamplesAround(t, marginMs, subId)
 
@@ -640,6 +676,7 @@ class MainViewModel(private val dependencies: AppDependencies) : ViewModel() {
             visitedStore.reload()
             storage.refreshSnapshots()
             storage.refreshStorageUsage()
+            visitedStore.fillDays()
         }
         viewModelScope.launch { engine.selectedSub.drop(1).collect { refreshRatLock() } }
         observeSettings()
@@ -876,6 +913,7 @@ class MainViewModel(private val dependencies: AppDependencies) : ViewModel() {
         }
         if (counts.sessions > 0 || counts.samples > 0) {
             onMeasurementsRestored()
+            viewModelScope.launch { visitedStore.fillDays(force = true) }
         }
     }
 
