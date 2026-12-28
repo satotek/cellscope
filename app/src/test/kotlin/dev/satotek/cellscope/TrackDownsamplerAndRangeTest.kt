@@ -1,6 +1,7 @@
 package dev.satotek.cellscope
 
 import dev.satotek.cellscope.data.map.TrackDownsampler
+import dev.satotek.cellscope.data.map.TrackGeoJson
 import dev.satotek.cellscope.data.model.Rat
 import dev.satotek.cellscope.data.model.SignalSample
 import dev.satotek.cellscope.data.storage.MeasurementRepository
@@ -75,6 +76,15 @@ class TrackDownsamplerAndRangeTest {
         assertTrue("Band/RAT change preserved", bandChangeT in keptTs)
         assertTrue("Gap start preserved", gapBeforeT in keptTs)
         assertTrue("Gap end preserved", gapAfterT in keptTs)
+    }
+
+    @Test fun cellChangesDoNotCrowdOutTheRouteBetweenThem() {
+        // A bus changes cell every few seconds in town, then runs 20 minutes on one cell.
+        val town = (0 until 2_000).map { i -> locatedSample(i * 1_000L, pci = i / 2).copy(lat = 35.0 + i * 1e-4, lon = 139.0) }
+        val road = (2_000 until 3_200).map { i -> locatedSample(i * 1_000L, pci = 5_000).copy(lat = 35.0 + i * 1e-4, lon = 139.0) }
+        val out = TrackDownsampler.downsample(town + road, maxPoints = 400)
+        assertTrue(out.size <= 400)
+        assertTrue(out.zipWithNext().all { (a, b) -> b.t in (a.t + 1)..(a.t + TrackGeoJson.GAP_MS) })
     }
 
     @Test fun startOfDayMsZeroesTimeComponentsInTimezone() {
