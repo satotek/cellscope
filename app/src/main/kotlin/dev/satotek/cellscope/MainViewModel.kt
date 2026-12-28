@@ -399,6 +399,16 @@ class MainViewModel(private val dependencies: AppDependencies) : ViewModel() {
         settings.mapHiddenSiteRats.value = rats
     }
 
+    val mapPeriod: StateFlow<String> = settings.mapPeriod.flow
+    fun setMapPeriod(encoded: String) {
+        settings.mapPeriod.value = encoded
+    }
+
+    suspend fun loadSamplesAround(t: Long, marginMs: Long, subId: Int?): List<SignalSample> =
+        storage.loadSamplesAround(t, marginMs, subId)
+
+    suspend fun recordedDays(): Set<Long> = storage.recordedDays()
+
     val mapHexes: StateFlow<Boolean> = settings.mapHexes.flow
     fun setMapHexes(on: Boolean) {
         settings.mapHexes.value = on
@@ -841,8 +851,8 @@ class MainViewModel(private val dependencies: AppDependencies) : ViewModel() {
     suspend fun loadTrackRange(fromT: Long, toT: Long, subId: Int?): TrackRangeResult =
         storage.loadTrackRange(fromT, toT, subId)
 
-    suspend fun loadSessionTrack(sessionId: Long): Pair<SessionRecord, TrackRangeResult> =
-        storage.loadSessionTrack(sessionId)
+    suspend fun loadSessionTrack(sessionId: Long, within: LongRange? = null): Pair<SessionRecord, TrackRangeResult> =
+        storage.loadSessionTrack(sessionId, within = within)
 
     suspend fun importLogStreams(items: List<Pair<String, () -> InputStream?>>): LogImportSummary =
         dependencies.migrator.importStreams(items)

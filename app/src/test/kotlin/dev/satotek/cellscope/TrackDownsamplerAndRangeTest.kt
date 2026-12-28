@@ -2,6 +2,7 @@ package dev.satotek.cellscope
 
 import dev.satotek.cellscope.data.map.TrackDownsampler
 import dev.satotek.cellscope.data.map.TrackGeoJson
+import dev.satotek.cellscope.data.model.NbSample
 import dev.satotek.cellscope.data.model.Rat
 import dev.satotek.cellscope.data.model.SignalSample
 import dev.satotek.cellscope.data.storage.MeasurementRepository
@@ -95,6 +96,23 @@ class TrackDownsamplerAndRangeTest {
         // Expected 2026-12-08 00:00:00.000 JST = 15h 30m 45.123s earlier.
         val expectedOffsetMs = ((15 * 60 + 30) * 60 + 45) * 1000L + 123L
         assertEquals(middayJst - expectedOffsetMs, midnight)
+    }
+
+    @Test fun closeUpKeepsWhatTheTrackDrops() = runBlocking {
+        val db = FakeMeasurementDb()
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
+        val repo = MeasurementRepository(db, Dispatchers.Unconfined, scope)
+        val nb = NbSample(Rat.LTE, "B1", 7, 100, -100, -12, 3)
+        db.insertBatch(
+            (0 until 100).map { SampleRecord(t = it * 1_000L, subId = 1, rat = Rat.LTE, band = "B3", pci = 11, neighbours = listOf(nb)) } +
+                SampleRecord(t = 50_000L, subId = 2, rat = Rat.LTE, band = "B1", pci = 5, passive = true),
+            emptyList(),
+        )
+        val around = repo.loadSamplesAround(50_000L, marginMs = 10_000L, subId = null)
+        assertEquals((40..60).map { it * 1_000L }, around.map { it.t })
+        assertTrue(around.all { it.neighbours == listOf(nb) })
+        assertEquals(1, repo.loadSamplesAround(50_000L, marginMs = 10_000L, subId = 2).size)
+        scope.cancel()
     }
 
     @Test fun repositoryLoadTrackRangeFiltersBySimDownsamplesAndKeepsEvents() = runBlocking {

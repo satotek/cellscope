@@ -173,6 +173,9 @@ class FakeMeasurementDb(
 
     override fun oldestSampleTime(): Long? = samples.minOfOrNull { it.t }
 
+    override fun hasFix(fromT: Long, toT: Long): Boolean =
+        samples.any { it.t in fromT..toT && it.lat != null && it.lon != null }
+
     override fun oldestUnprotectedTime(): Long? =
         samples.filter { !RetentionPolicy.isProtected(it.t, it.subId, sessions) }.minOfOrNull { it.t }
 

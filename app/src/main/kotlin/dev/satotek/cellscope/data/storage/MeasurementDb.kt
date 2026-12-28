@@ -94,6 +94,9 @@ interface MeasurementDb {
     /** Timestamp of the oldest row in `samples`, or null when the table is empty. */
     fun oldestSampleTime(): Long?
 
+    /** Whether any sample in [[fromT], [toT]] carries a GPS fix. */
+    fun hasFix(fromT: Long, toT: Long): Boolean
+
     /** Time of the oldest sample outside every session, or null when all are kept by one. */
     fun oldestUnprotectedTime(): Long?
 

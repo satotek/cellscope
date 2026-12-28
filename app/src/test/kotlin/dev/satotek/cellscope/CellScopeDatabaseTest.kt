@@ -126,6 +126,12 @@ class CellScopeDatabaseTest {
         assertEquals(setOf("440-10:LTE:5"), track.cells)
     }
 
+    @Test fun hasFixNeedsAPositionInsideTheRange() {
+        db.insertBatch(listOf(sample(1_000), sample(5_000).copy(lat = 35.0, lon = 139.0)), emptyList())
+        assertFalse(db.hasFix(0, 4_999))
+        assertTrue(db.hasFix(5_000, 5_000))
+    }
+
     @Test fun oldestUnprotectedTimeSkipsWhatSessionsKeep() {
         assertNull(db.oldestUnprotectedTime())
         db.insertBatch(listOf(sample(1_000), sample(2_000), sample(3_000)), emptyList())

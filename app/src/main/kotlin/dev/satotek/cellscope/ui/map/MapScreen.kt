@@ -8,7 +8,6 @@ import androidx.annotation.StringRes
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -16,6 +15,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -30,13 +30,20 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.outlined.Check
+import androidx.compose.material.icons.outlined.Close
+import androidx.compose.material.icons.outlined.DateRange
 import androidx.compose.material.icons.outlined.History
 import androidx.compose.material.icons.outlined.Layers
+import androidx.compose.material.icons.outlined.Save
 import androidx.compose.material.icons.outlined.Share
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.DatePickerDialog
+import androidx.compose.material3.DateRangePicker
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.FilterChip
@@ -47,18 +54,20 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.SelectableDates
 import androidx.compose.material3.SheetValue
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberBottomSheetState
+import androidx.compose.material3.rememberDateRangePickerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
@@ -81,6 +90,8 @@ import androidx.compose.ui.platform.LocalLocale
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -95,12 +106,15 @@ import dev.satotek.cellscope.data.map.MapShareRenderer
 import dev.satotek.cellscope.data.map.SiteMapGeoJson
 import dev.satotek.cellscope.data.map.TrackColorMapper
 import dev.satotek.cellscope.data.map.TrackDownsampler
+import dev.satotek.cellscope.data.map.TrackGeoJson
 import dev.satotek.cellscope.data.map.TrackLegend
 import dev.satotek.cellscope.data.map.TrackMetric
 import dev.satotek.cellscope.data.map.TrackMetricPalette
 import dev.satotek.cellscope.data.model.HistoryWindow
+import dev.satotek.cellscope.data.model.SignalSample
 import dev.satotek.cellscope.data.model.Snapshot
 import dev.satotek.cellscope.data.replay.Track
+import dev.satotek.cellscope.data.replay.TrackPoint
 import dev.satotek.cellscope.data.storage.LastFix
 import dev.satotek.cellscope.data.storage.SessionKind
 import dev.satotek.cellscope.data.storage.SessionRecord
@@ -110,6 +124,7 @@ import dev.satotek.cellscope.data.telephony.Carriers
 import dev.satotek.cellscope.data.visits.SiteLocationEstimator
 import dev.satotek.cellscope.data.visits.SiteSummaries
 import dev.satotek.cellscope.data.visits.SiteSummary
+import dev.satotek.cellscope.engine.HistoryStore
 import dev.satotek.cellscope.ui.components.Legend
 import dev.satotek.cellscope.ui.components.Panel
 import dev.satotek.cellscope.ui.components.SelectedSitePanel
@@ -117,13 +132,17 @@ import dev.satotek.cellscope.ui.components.Tag
 import dev.satotek.cellscope.ui.components.TrackMap
 import dev.satotek.cellscope.ui.components.TrackMapController
 import dev.satotek.cellscope.ui.components.durationText
+import dev.satotek.cellscope.ui.components.localDayAsUtc
 import dev.satotek.cellscope.ui.components.noServiceLabel
+import dev.satotek.cellscope.ui.components.savedRangeMessage
 import dev.satotek.cellscope.ui.components.shareFiles
 import dev.satotek.cellscope.ui.components.tickingState
+import dev.satotek.cellscope.ui.components.withLocalDay
 import dev.satotek.cellscope.ui.signal.SampleSheet
 import dev.satotek.cellscope.ui.theme.LocalSignalThresholds
 import dev.satotek.cellscope.ui.theme.Numeric
 import dev.satotek.cellscope.ui.theme.Palette
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -131,13 +150,11 @@ import kotlinx.coroutines.withContext
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
+import kotlin.math.roundToInt
 
-/** Short live windows backed by in-memory history. */
-private val MapWindows = listOf(5, 15, 60)
-
-private const val PERIOD_MIN = "min"
-private const val PERIOD_TODAY = "today"
-private const val PERIOD_SESSION = "session"
+/** The periods one tap away; everything else is behind the last chip. */
+private val QUICK_PERIODS = listOf(MapPeriod.Live(15), MapPeriod.Live(60), MapPeriod.Recent(24), MapPeriod.Today)
+private val MORE_RECENT = listOf(MapPeriod.Live(5), MapPeriod.Recent(3), MapPeriod.Recent(6), MapPeriod.Recent(3 * 24), MapPeriod.Recent(7 * 24))
 
 /**
  * The map as a screen of its own: the whole tab is the map, so one finger pans and pinches zoom
@@ -145,15 +162,18 @@ private const val PERIOD_SESSION = "session"
  */
 @Composable
 fun MapScreen(vm: MainViewModel, s: Snapshot, history: HistoryWindow = HistoryWindow.EMPTY) {
-    var periodKind by rememberSaveable { mutableStateOf(PERIOD_MIN) }
-    var minutes by rememberSaveable { mutableIntStateOf(MapWindows.last()) }
-    var pickedSessionId by rememberSaveable { mutableLongStateOf(-1L) }
-    var pickedSessionName by rememberSaveable { mutableStateOf("") }
+    val storedPeriod by vm.mapPeriod.collectAsStateWithLifecycle()
+    val period = remember(storedPeriod) { MapPeriod.decode(storedPeriod) }
+    val alwaysRecord by vm.alwaysRecord.collectAsStateWithLifecycle()
+    // Local midnight of the one day of a past period being looked at; null shows all of it.
+    var pickedDay by rememberSaveable { mutableStateOf<Long?>(null) }
+    // Where the time cursor stands; null until it is first moved.
+    var seekT by rememberSaveable { mutableStateOf<Long?>(null) }
 
     var selectedT by remember { mutableStateOf<Long?>(null) }
     var selectedSiteKey by remember { mutableStateOf<String?>(null) }
     var showLayersSheet by rememberSaveable { mutableStateOf(false) }
-    var showSessionSheet by rememberSaveable { mutableStateOf(false) }
+    var showPeriodSheet by rememberSaveable { mutableStateOf(false) }
     var sharing by remember { mutableStateOf(false) }
     var overlayHeight by remember { mutableStateOf(0.dp) }
     val density = LocalDensity.current
@@ -171,99 +191,92 @@ fun MapScreen(vm: MainViewModel, s: Snapshot, history: HistoryWindow = HistoryWi
     val sessions by vm.sessions.collectAsStateWithLifecycle()
     val stackedPanels by vm.stackedPanels.collectAsStateWithLifecycle()
 
-    // Database-backed range state for "Today" and picked sessions.
+    // What the database holds for the period; unused while it is one of the live windows.
     var dbRange by remember { mutableStateOf<TrackRangeResult?>(null) }
     var loadedSession by remember { mutableStateOf<SessionRecord?>(null) }
     var loadingRange by remember { mutableStateOf(false) }
+    var rangeFailed by remember { mutableStateOf(false) }
+    var loadAttempt by remember { mutableIntStateOf(0) }
+    var periodDays by rememberSaveable { mutableStateOf(longArrayOf()) }
+    var confirmSave by remember { mutableStateOf<LongRange?>(null) }
+    val setPeriod = { p: MapPeriod ->
+        vm.setMapPeriod(p.encode())
+        pickedDay = null
+        seekT = null
+        selectedT = null
+        periodDays = longArrayOf()
+    }
 
-    LaunchedEffect(periodKind, pickedSessionId, s.sim?.subId) {
-        when (periodKind) {
-            PERIOD_TODAY -> {
-                loadingRange = true
-                loadedSession = null
-                val now = System.currentTimeMillis()
-                val from = TrackDownsampler.startOfDayMs(now)
-                dbRange = runCatching { vm.loadTrackRange(from, now, s.sim?.subId) }.getOrNull()
-                loadingRange = false
+    // The past does not depend on the SIM shown, so switching it must not load the week again.
+    LaunchedEffect(period, pickedDay, loadAttempt, s.sim?.subId.takeIf { period.growing }) {
+        rangeFailed = false
+        if (period is MapPeriod.Live) {
+            dbRange = null
+            loadedSession = null
+            loadingRange = false
+            return@LaunchedEffect
+        }
+        loadingRange = true
+        val day = pickedDay?.let { SessionTrack.dayRange(it) }
+        if (period is MapPeriod.Session) {
+            if (loadedSession?.id != period.id) dbRange = null
+            val res = loadOrNull { vm.loadSessionTrack(period.id, day) }
+            loadedSession = res?.first
+            dbRange = res?.second
+        } else {
+            // Kept only while moving between the days of one period.
+            if (day == null) dbRange = null
+            loadedSession = null
+            val all = period.bounds(System.currentTimeMillis())!!
+            dbRange = loadOrNull {
+                vm.loadTrackRange(
+                    maxOf(all.first, day?.first ?: Long.MIN_VALUE),
+                    minOf(all.last, day?.last ?: Long.MAX_VALUE),
+                    if (period.past) null else s.sim?.subId,
+                )
             }
-
-            PERIOD_SESSION -> {
-                if (pickedSessionId <= 0L) {
-                    dbRange = null
-                    loadedSession = null
-                    loadingRange = false
-                } else {
-                    loadingRange = true
-                    val res = runCatching { vm.loadSessionTrack(pickedSessionId) }.getOrNull()
-                    loadedSession = res?.first
-                    dbRange = res?.second
-                    loadingRange = false
-                }
-            }
-
-            else -> {
-                dbRange = null
-                loadedSession = null
-                loadingRange = false
-            }
+        }
+        rangeFailed = dbRange == null
+        loadingRange = false
+        if (period.past && day == null) periodDays = SessionTrack.days(dbRange?.points.orEmpty()).toLongArray()
+    }
+    // The period outlives the app, a session may not: it can be deleted in the logs meanwhile.
+    LaunchedEffect(rangeFailed, sessions) {
+        if (rangeFailed && period is MapPeriod.Session && sessions.isNotEmpty() && sessions.none { it.id == period.id }) {
+            setPeriod(MapPeriod.DEFAULT)
         }
     }
 
     val h = history.samples
     val events = history.events
-    val windowMs = minutes * 60_000L
+    val windowMs = (period as? MapPeriod.Live)?.let { it.minutes * 60_000L } ?: 0L
     val latest = h.lastOrNull()?.t ?: 0L
-    val liveVis = remember(history, windowMs, periodKind) {
-        if (periodKind == PERIOD_MIN) h.filter { it.t >= latest - windowMs } else emptyList()
-    }
-    val liveEvents = remember(history, liveVis, periodKind) {
-        if (periodKind == PERIOD_MIN) events.filter { it.t >= (liveVis.firstOrNull()?.t ?: 0L) } else emptyList()
-    }
 
-    // For Today, append newly arrived in-memory fixes after the initial DB query so the track stays live
-    // without re-querying SQLite on every tick.
-    val todayTailSamples = remember(history, dbRange, periodKind) {
-        if (periodKind != PERIOD_TODAY) return@remember emptyList()
-        val cutoff = dbRange?.samples?.lastOrNull()?.t ?: TrackDownsampler.startOfDayMs(System.currentTimeMillis())
-        h.filter { it.t > cutoff && it.lat?.isFinite() == true && it.lon?.isFinite() == true }
+    // For periods that reach now, append newly arrived in-memory fixes after the initial DB query so
+    // the track stays live without re-querying SQLite on every tick.
+    val tailFrom = remember(dbRange, period) {
+        dbRange?.samples?.lastOrNull()?.t ?: period.bounds(System.currentTimeMillis())?.first ?: Long.MAX_VALUE
     }
-    val todayTailEvents = remember(history, dbRange, periodKind) {
-        if (periodKind != PERIOD_TODAY) return@remember emptyList()
-        val cutoff = dbRange?.samples?.lastOrNull()?.t ?: TrackDownsampler.startOfDayMs(System.currentTimeMillis())
-        events.filter { it.t > cutoff }
-    }
-
-    val activeSamples = remember(periodKind, liveVis, dbRange, todayTailSamples) {
-        when (periodKind) {
-            PERIOD_MIN -> liveVis
-            PERIOD_TODAY -> dbRange?.samples.orEmpty() + todayTailSamples
-            PERIOD_SESSION -> dbRange?.samples.orEmpty()
-            else -> liveVis
+    val tailSamples = remember(history, tailFrom, period) {
+        when {
+            period is MapPeriod.Live -> h.filter { it.t >= latest - windowMs }
+            period.growing -> h.filter { it.t > tailFrom && it.lat?.isFinite() == true && it.lon?.isFinite() == true }
+            else -> emptyList()
         }
     }
-    val activeEvents = remember(periodKind, liveEvents, dbRange, todayTailEvents) {
-        when (periodKind) {
-            PERIOD_MIN -> liveEvents
-            PERIOD_TODAY -> dbRange?.events.orEmpty() + todayTailEvents
-            PERIOD_SESSION -> dbRange?.events.orEmpty()
-            else -> liveEvents
+    val tailEvents = remember(history, tailSamples, tailFrom, period) {
+        when {
+            period is MapPeriod.Live -> events.filter { it.t >= (tailSamples.firstOrNull()?.t ?: 0L) }
+            period.growing -> events.filter { it.t > tailFrom }
+            else -> emptyList()
         }
     }
-    val points = remember(periodKind, liveVis, dbRange, todayTailSamples) {
-        when (periodKind) {
-            PERIOD_MIN -> Track.points(liveVis)
-            PERIOD_TODAY -> dbRange?.points.orEmpty() + Track.points(todayTailSamples)
-            PERIOD_SESSION -> dbRange?.points.orEmpty()
-            else -> Track.points(liveVis)
-        }
-    }
+    val activeSamples = remember(dbRange, tailSamples) { dbRange?.samples.orEmpty() + tailSamples }
+    val activeEvents = remember(dbRange, tailEvents) { dbRange?.events.orEmpty() + tailEvents }
+    val points = remember(dbRange, tailSamples) { dbRange?.points.orEmpty() + Track.points(tailSamples) }
 
-    val isLiveRange = when (periodKind) {
-        PERIOD_MIN, PERIOD_TODAY -> true
-        PERIOD_SESSION -> loadedSession?.active == true
-        else -> true
-    }
-    val startFollowing = periodKind == PERIOD_MIN
+    val isLiveRange = !period.past || loadedSession?.active == true
+    val startFollowing = period is MapPeriod.Live
 
     val visited by vm.visitedCells.collectAsStateWithLifecycle()
     val rawSites by vm.visitedSites.collectAsStateWithLifecycle()
@@ -283,8 +296,13 @@ fun MapScreen(vm: MainViewModel, s: Snapshot, history: HistoryWindow = HistoryWi
     LaunchedEffect(s.location, lastFix) {
         (s.location ?: lastFix?.let { it.lat to it.lon })?.let { (lat, lon) -> vm.resolvePlace(lat, lon) }
     }
-    val estimated = remember(visited, rawSites, gnbBits) {
+    val allEstimated = remember(visited, rawSites, gnbBits) {
         SiteSummaries.build(visited, rawSites, gnbBits).filter { it.estimate != null }
+    }
+    // A past period is about where it went; sites it never used only crowd its map.
+    val usedCells = dbRange?.cells?.takeIf { period.past }
+    val estimated = remember(allEstimated, usedCells) {
+        if (usedCells == null) allEstimated else SessionTrack.sitesUsed(allEstimated, usedCells)
     }
     val hiddenCarriers by vm.mapHiddenCarriers.collectAsStateWithLifecycle()
     val hiddenSiteRats by vm.mapHiddenSiteRats.collectAsStateWithLifecycle()
@@ -355,8 +373,9 @@ fun MapScreen(vm: MainViewModel, s: Snapshot, history: HistoryWindow = HistoryWi
 
     // Coverage hexagons: the filter and the time cursor narrow the points, the cell size follows the
     // whole range so cells keep their place while the cursor plays through it.
-    var hexBand by rememberSaveable(mapResetKeyBase(periodKind, pickedSessionId)) { mutableStateOf<String?>(null) }
-    var hexUntil by rememberSaveable(mapResetKeyBase(periodKind, pickedSessionId)) { mutableFloatStateOf(1f) }
+    // Saved per period, so a band picked for one session does not carry over to another.
+    var hexBand by rememberSaveable(storedPeriod) { mutableStateOf<String?>(null) }
+    var hexUntil by rememberSaveable(storedPeriod) { mutableFloatStateOf(1f) }
     val hexBands = remember(points, hexMode) { if (hexMode) HexBins.bands(points) else emptyList() }
     val hexSize = remember(points, hexMode) { if (hexMode) HexBins.autoSize(points) else 0.0 }
     val hexSpan = remember(points) { if (points.isEmpty()) null else points.minOf { it.t }..points.maxOf { it.t } }
@@ -368,26 +387,33 @@ fun MapScreen(vm: MainViewModel, s: Snapshot, history: HistoryWindow = HistoryWi
         if (hexMode) HexBins.geoJson(HexBins.bin(hexPoints, hexSize), metric, thresholds, metricPalette) else null
     }
 
-    val mapResetKey = remember(s.sim?.subId, periodKind, minutes, pickedSessionId) {
-        Triple(s.sim?.subId, periodKind, if (periodKind == PERIOD_MIN) minutes.toLong() else pickedSessionId)
+    val mapResetKey = remember(s.sim?.subId, period, pickedDay) {
+        Triple(period, pickedDay, s.sim?.subId.takeUnless { period.past })
     }
+    val distanceM = remember(points, period) { if (period.past) SessionTrack.distanceM(points) else 0.0 }
+    // A live window is watched, and the hour it can hold is on the signal charts already.
+    val seekable = period !is MapPeriod.Live && !hexMode && points.size > 1
+    val seekPoint = remember(points, seekT, seekable) {
+        seekT?.takeIf { seekable }?.let { points[TrackGeoJson.nearestIndex(points, it)] }
+    }
+    val periodText = pickedDay?.let { dayLabel(it) } ?: periodLabel(period)
 
     val shareMap = {
         if (!sharing) {
             sharing = true
             val nowMs = System.currentTimeMillis()
-            val placeLabel = placeName?.takeIf { it.isNotBlank() }
-                ?: s.location?.let { (lat, lon) -> String.format(Locale.US, "%.5f°, %.5f°", lat, lon) }
-                ?: resources.getString(R.string.app_name)
-            val periodLabel = when (periodKind) {
-                PERIOD_MIN -> if (minutes == 60) resources.getString(R.string.map_period_1h) else resources.getString(R.string.signal_minutes, minutes)
-                PERIOD_TODAY -> resources.getString(R.string.map_period_today)
-                PERIOD_SESSION -> pickedSessionName.ifBlank { resources.getString(R.string.map_period_session) }
-                else -> ""
+            // Where the phone is now says nothing about the past.
+            val placeLabel = if (period.past) {
+                periodText
+            } else {
+                placeName?.takeIf { it.isNotBlank() }
+                    ?: s.location?.let { (lat, lon) -> String.format(Locale.US, "%.5f°, %.5f°", lat, lon) }
+                    ?: resources.getString(R.string.app_name)
             }
+            val periodCaption = if (period.past) SiteMapGeoJson.formatDistance(distanceM) else periodText
             val caption = MapShareCaption(
                 place = placeLabel,
-                period = periodLabel,
+                period = periodCaption,
                 timestampLabel = MapShareRenderer.formatTimestamp(nowMs),
                 metricLabel = resources.getString(metricShortLabelRes(metric)),
                 legendItems = legend.items,
@@ -423,7 +449,7 @@ fun MapScreen(vm: MainViewModel, s: Snapshot, history: HistoryWindow = HistoryWi
 
     Box(Modifier.fillMaxSize()) {
         TrackMap(
-            points, activeEvents, selectedT,
+            points, activeEvents, selectedT ?: seekPoint?.t,
             onSelect = {
                 selectedSiteKey = null
                 selectedT = it
@@ -433,6 +459,9 @@ fun MapScreen(vm: MainViewModel, s: Snapshot, history: HistoryWindow = HistoryWi
             live = isLiveRange,
             panWithOneFinger = true,
             topInset = overlayHeight,
+            // The legend, plus the time cursor above it.
+            bottomInset = if (seekable) 116.dp else 56.dp,
+            keepSelectedInView = selectedT == null && seekPoint != null,
             startFollowing = startFollowing,
             fallbackCenter = s.location ?: lastKnown,
             metric = metric,
@@ -476,6 +505,23 @@ fun MapScreen(vm: MainViewModel, s: Snapshot, history: HistoryWindow = HistoryWi
                     ) {
                         Icon(Icons.Outlined.Share, stringResource(R.string.map_share), Modifier.size(19.dp))
                     }
+                    if (period !is MapPeriod.Session) {
+                        FilledTonalIconButton(
+                            onClick = {
+                                val day = pickedDay?.let { SessionTrack.dayRange(it) }
+                                confirmSave = period.bounds(System.currentTimeMillis())?.let {
+                                    maxOf(it.first, day?.first ?: Long.MIN_VALUE)..minOf(it.last, day?.last ?: Long.MAX_VALUE)
+                                }
+                            },
+                            enabled = points.isNotEmpty(),
+                            modifier = Modifier.mapOverlayShadow(CircleShape).size(36.dp),
+                            colors = IconButtonDefaults.filledTonalIconButtonColors(
+                                containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                            ),
+                        ) {
+                            Icon(Icons.Outlined.Save, stringResource(R.string.map_save_period), Modifier.size(19.dp))
+                        }
+                    }
                 }
             },
             accuracy = if (isLiveRange) s.location?.let { (lat, lon) -> s.locationAccuracyM?.let { Triple(lat, lon, it) } } else null,
@@ -487,54 +533,69 @@ fun MapScreen(vm: MainViewModel, s: Snapshot, history: HistoryWindow = HistoryWi
                     .padding(12.dp)
                     .onSizeChanged { overlayHeight = with(density) { it.height.toDp() } },
             ) {
-                HeaderCard(s, placeName, servingSiteDistanceM, lastFix)
+                if (period.past || seekPoint != null) {
+                    PastHeaderCard(
+                        label = periodText,
+                        range = dbRange,
+                        distanceM = distanceM,
+                        siteCount = estimated.size,
+                        at = seekPoint,
+                    )
+                } else {
+                    HeaderCard(s, placeName, servingSiteDistanceM, lastFix)
+                }
                 Spacer(Modifier.height(8.dp))
                 // The period chips get the full width; the map's own actions live in the right-hand stack.
                 Row(
                     Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
-                    MapWindows.forEach { m ->
-                        val label = if (m == 60) {
-                            stringResource(R.string.map_period_1h)
-                        } else {
-                            stringResource(R.string.signal_minutes, m)
-                        }
+                    QUICK_PERIODS.forEach { p ->
                         FilterChip(
-                            selected = periodKind == PERIOD_MIN && minutes == m,
-                            onClick = {
-                                periodKind = PERIOD_MIN
-                                minutes = m
-                                selectedT = null
-                            },
-                            label = { Text(label) },
+                            selected = period == p,
+                            onClick = { setPeriod(p) },
+                            // Beyond the hour in memory there is only what always-record wrote down.
+                            enabled = alwaysRecord || p !is MapPeriod.Recent,
+                            label = { Text(periodLabel(p)) },
                             colors = overlayChipColors(),
                             elevation = overlayChipElevation(),
                         )
                     }
+                    val other = period !in QUICK_PERIODS
                     FilterChip(
-                        selected = periodKind == PERIOD_TODAY,
-                        onClick = {
-                            periodKind = PERIOD_TODAY
-                            selectedT = null
-                        },
-                        label = { Text(stringResource(R.string.map_period_today)) },
-                        colors = overlayChipColors(),
-                        elevation = overlayChipElevation(),
-                    )
-                    val sessionChipLabel = if (periodKind == PERIOD_SESSION && pickedSessionName.isNotBlank()) {
-                        pickedSessionName
-                    } else {
-                        stringResource(R.string.map_period_session)
-                    }
-                    FilterChip(
-                        selected = periodKind == PERIOD_SESSION,
-                        onClick = { showSessionSheet = true },
+                        selected = other,
+                        onClick = { showPeriodSheet = true },
                         leadingIcon = { Icon(Icons.Outlined.History, null, Modifier.size(16.dp)) },
-                        label = { Text(sessionChipLabel, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                        label = {
+                            Text(
+                                if (other) periodLabel(period) else stringResource(R.string.map_period_pick),
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        },
                         colors = overlayChipColors(),
                         elevation = overlayChipElevation(),
                     )
+                }
+                if (period.past && periodDays.size > 1) {
+                    Row(
+                        Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        (listOf<Long?>(null) + periodDays.toList()).forEach { day ->
+                            FilterChip(
+                                selected = pickedDay == day,
+                                onClick = {
+                                    pickedDay = day
+                                    seekT = null
+                                    selectedT = null
+                                },
+                                label = { Text(day?.let { dayLabel(it) } ?: stringResource(R.string.map_session_all_days)) },
+                                colors = overlayChipColors(),
+                                elevation = overlayChipElevation(),
+                            )
+                        }
+                    }
                 }
                 if (loadingRange) {
                     Spacer(Modifier.height(8.dp))
@@ -545,12 +606,25 @@ fun MapScreen(vm: MainViewModel, s: Snapshot, history: HistoryWindow = HistoryWi
                             color = Palette.textDim,
                         )
                     }
+                } else if (rangeFailed) {
+                    Spacer(Modifier.height(8.dp))
+                    Panel {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text(
+                                stringResource(R.string.map_range_failed),
+                                Modifier.weight(1f),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = Palette.poor,
+                            )
+                            TextButton(onClick = { loadAttempt++ }) { Text(stringResource(R.string.map_range_retry)) }
+                        }
+                    }
                 } else if (points.isEmpty()) {
                     Spacer(Modifier.height(8.dp))
                     Panel {
                         Text(
                             stringResource(
-                                if (periodKind == PERIOD_MIN) R.string.signal_map_empty else R.string.map_range_empty,
+                                if (period is MapPeriod.Live) R.string.signal_map_empty else R.string.map_range_empty,
                             ),
                             style = MaterialTheme.typography.bodySmall,
                             color = Palette.textDim,
@@ -596,6 +670,17 @@ fun MapScreen(vm: MainViewModel, s: Snapshot, history: HistoryWindow = HistoryWi
                         )
                     }
                 }
+                if (seekable) {
+                    MapOverlayTheme {
+                        SeekBar(
+                            points,
+                            seekPoint,
+                            resetKey = mapResetKey,
+                            onSeek = { seekT = it },
+                            onDetails = { seekPoint?.let { selectedT = it.t } },
+                        )
+                    }
+                }
                 // Bottom metric legend pill; sits above the bottom-end attribution and opens the metric sheet on tap.
                 MapOverlayTheme {
                     MapMetricLegendBar(
@@ -608,18 +693,27 @@ fun MapScreen(vm: MainViewModel, s: Snapshot, history: HistoryWindow = HistoryWi
         }
     }
 
+    // The track is thinned to be drawn; a graph of it would show pauses that were never there.
+    val closeUp by produceState<Pair<Long, List<SignalSample>>?>(null, selectedT, period) {
+        value = null
+        val t = selectedT ?: return@produceState
+        if (period is MapPeriod.Live) return@produceState
+        val sub = if (period.past) loadedSession?.subId else s.sim?.subId
+        value = t to (loadOrNull { vm.loadSamplesAround(t, CLOSE_UP_MS, sub) }?.ifEmpty { null } ?: activeSamples)
+    }
     selectedT?.let { t ->
-        if (activeSamples.isNotEmpty()) {
+        val samples = if (period is MapPeriod.Live) activeSamples else closeUp?.takeIf { it.first == t }?.second.orEmpty()
+        if (samples.isNotEmpty()) {
             SampleSheet(
-                samples = activeSamples,
-                events = activeEvents,
+                samples = samples,
+                events = if (period is MapPeriod.Live) activeEvents else remember(samples) { HistoryStore.eventsFrom(samples) },
                 initialT = t,
                 onDismiss = { selectedT = null },
                 panels = stackedPanels,
                 onPanelsChange = vm::setStackedPanels,
-                live = isLiveRange && periodKind == PERIOD_MIN,
-                liveEdgeMs = if (periodKind == PERIOD_MIN) windowMs / 30 else 0L,
-                pinned = periodKind != PERIOD_MIN,
+                live = period is MapPeriod.Live,
+                liveEdgeMs = windowMs / 30,
+                pinned = period !is MapPeriod.Live,
             )
         }
     }
@@ -646,19 +740,35 @@ fun MapScreen(vm: MainViewModel, s: Snapshot, history: HistoryWindow = HistoryWi
             onDismiss = { showLayersSheet = false },
         )
     }
-    if (showSessionSheet) {
-        MapSessionPickerSheet(
+    if (showPeriodSheet) {
+        MapPeriodSheet(
+            period = period,
+            alwaysRecord = alwaysRecord,
             sessions = sessions,
-            selectedId = if (periodKind == PERIOD_SESSION) pickedSessionId else null,
             onRefresh = vm::refreshSessions,
-            onPick = { session ->
-                pickedSessionId = session.id
-                pickedSessionName = session.name
-                periodKind = PERIOD_SESSION
-                selectedT = null
-                showSessionSheet = false
+            recordedDays = vm::recordedDays,
+            onPick = {
+                setPeriod(it)
+                showPeriodSheet = false
             },
-            onDismiss = { showSessionSheet = false },
+            onDismiss = { showPeriodSheet = false },
+        )
+    }
+    confirmSave?.let { range ->
+        AlertDialog(
+            onDismissRequest = { confirmSave = null },
+            title = { Text(stringResource(R.string.map_save_period_title, periodText)) },
+            text = { Text(stringResource(R.string.save_range_kept_note)) },
+            confirmButton = {
+                TextButton(onClick = {
+                    confirmSave = null
+                    scope.launch {
+                        val saved = vm.saveFrom(range.first, range.last)
+                        Toast.makeText(context, savedRangeMessage(resources, saved), Toast.LENGTH_SHORT).show()
+                    }
+                }) { Text(stringResource(R.string.save_range_confirm)) }
+            },
+            dismissButton = { TextButton(onClick = { confirmSave = null }) { Text(stringResource(R.string.cancel)) } },
         )
     }
 }
@@ -914,16 +1024,42 @@ private fun MapLayersSheet(
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun MapSessionPickerSheet(
+private fun periodLabel(p: MapPeriod): String = when (p) {
+    is MapPeriod.Live -> if (p.minutes == 60) stringResource(R.string.map_period_1h) else stringResource(R.string.signal_minutes, p.minutes)
+
+    is MapPeriod.Recent -> if (p.past) stringResource(R.string.map_period_days, p.hours / 24) else stringResource(R.string.map_period_hours, p.hours)
+
+    MapPeriod.Today -> stringResource(R.string.map_period_today)
+
+    is MapPeriod.Range -> when {
+        p == yesterday() -> stringResource(R.string.map_period_yesterday)
+        p.to <= SessionTrack.dayRange(p.from).last -> dayLabel(p.from)
+        else -> SessionTrack.rangeLabel(p.from, p.to)
+    }
+
+    is MapPeriod.Session -> p.name.ifBlank { stringResource(R.string.map_period_session) }
+}
+
+private fun yesterday(): MapPeriod.Range =
+    SessionTrack.dayRange(TrackDownsampler.startOfDayMs(System.currentTimeMillis()) - 1).let { MapPeriod.Range(it.first, it.last) }
+
+/** Every period the chips have no room for: longer live windows, any recorded days, saved sessions. */
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
+@Composable
+private fun MapPeriodSheet(
+    period: MapPeriod,
+    alwaysRecord: Boolean,
     sessions: List<SessionRecord>,
-    selectedId: Long?,
     onRefresh: () -> Unit,
-    onPick: (SessionRecord) -> Unit,
+    recordedDays: suspend () -> Set<Long>,
+    onPick: (MapPeriod) -> Unit,
     onDismiss: () -> Unit,
 ) {
     LaunchedEffect(Unit) { onRefresh() }
+    val days by produceState<Set<Long>?>(null) { value = recordedDays() }
+    var picking by rememberSaveable { mutableStateOf(false) }
+    val selectedId = (period as? MapPeriod.Session)?.id
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = rememberBottomSheetState(
@@ -931,87 +1067,306 @@ private fun MapSessionPickerSheet(
             enabledValues = setOf(SheetValue.Hidden, SheetValue.Expanded),
         ),
     ) {
-        Column(
-            Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 20.dp)
-                .padding(bottom = 24.dp),
+        LazyColumn(
+            contentPadding = PaddingValues(start = 20.dp, end = 20.dp, bottom = 24.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp),
         ) {
-            Text(
-                stringResource(R.string.map_pick_session),
-                style = MaterialTheme.typography.titleLarge,
-                color = Palette.text,
-            )
-            Spacer(Modifier.height(12.dp))
-            if (sessions.isEmpty()) {
-                Text(
-                    stringResource(R.string.map_sessions_empty),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = Palette.textDim,
-                    modifier = Modifier.padding(vertical = 12.dp),
-                )
-            } else {
-                LazyColumn(
-                    modifier = Modifier.heightIn(max = 380.dp),
-                    verticalArrangement = Arrangement.spacedBy(6.dp),
+            item {
+                Text(stringResource(R.string.map_period_pick), style = MaterialTheme.typography.titleLarge, color = Palette.text)
+                Spacer(Modifier.height(12.dp))
+                SheetLabel(R.string.map_period_recent)
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    MORE_RECENT.forEach { p ->
+                        FilterChip(
+                            selected = period == p,
+                            onClick = { onPick(p) },
+                            enabled = alwaysRecord || p is MapPeriod.Live,
+                            label = { Text(periodLabel(p)) },
+                        )
+                    }
+                }
+                if (!alwaysRecord) {
+                    Text(stringResource(R.string.map_period_memory_only), style = MaterialTheme.typography.bodySmall, color = Palette.textDim)
+                }
+                Spacer(Modifier.height(8.dp))
+                SheetLabel(R.string.map_period_dates)
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    val last = yesterday()
+                    FilterChip(
+                        selected = period == last,
+                        onClick = { onPick(last) },
+                        enabled = days?.contains(last.from) == true,
+                        label = { Text(stringResource(R.string.map_period_yesterday)) },
+                    )
+                    FilterChip(
+                        selected = period is MapPeriod.Range && period != last,
+                        onClick = { picking = true },
+                        enabled = !days.isNullOrEmpty(),
+                        leadingIcon = { Icon(Icons.Outlined.DateRange, null, Modifier.size(18.dp)) },
+                        label = { Text(if (period is MapPeriod.Range && period != last) periodLabel(period) else stringResource(R.string.map_period_calendar)) },
+                    )
+                }
+                Spacer(Modifier.height(8.dp))
+                SheetLabel(R.string.map_period_sessions)
+                if (sessions.isEmpty()) {
+                    Text(stringResource(R.string.map_sessions_empty), style = MaterialTheme.typography.bodyMedium, color = Palette.textDim)
+                }
+            }
+            items(sessions, key = { it.id }) { session ->
+                val picked = session.id == selectedId
+                val kindLabel = when {
+                    session.active -> stringResource(R.string.csv_recording)
+                    session.kind == SessionKind.SAVED -> stringResource(R.string.session_kind_saved)
+                    session.kind == SessionKind.AUTO -> stringResource(R.string.session_kind_auto)
+                    else -> null
+                }
+                Surface(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(12.dp))
+                        .clickable { onPick(MapPeriod.Session(session.id, SessionTrack.label(session, clock = false))) },
+                    shape = RoundedCornerShape(12.dp),
+                    color = if (picked) MaterialTheme.colorScheme.secondaryContainer else Palette.surface,
                 ) {
-                    items(sessions, key = { it.id }) { session ->
-                        val picked = session.id == selectedId
-                        val kindLabel = when {
-                            session.active -> stringResource(R.string.csv_recording)
-                            session.kind == SessionKind.SAVED -> stringResource(R.string.session_kind_saved)
-                            session.kind == SessionKind.AUTO -> stringResource(R.string.session_kind_auto)
-                            else -> null
-                        }
-                        Surface(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clip(RoundedCornerShape(12.dp))
-                                .clickable { onPick(session) },
-                            shape = RoundedCornerShape(12.dp),
-                            color = if (picked) MaterialTheme.colorScheme.secondaryContainer else Palette.surface,
-                        ) {
+                    Row(
+                        Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Column(Modifier.weight(1f)) {
                             Row(
-                                Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
                                 verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
                             ) {
-                                Column(Modifier.weight(1f)) {
-                                    Row(
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                    ) {
-                                        Text(
-                                            session.name,
-                                            style = MaterialTheme.typography.titleSmall,
-                                            color = Palette.text,
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis,
-                                            modifier = Modifier.weight(1f, fill = false),
-                                        )
-                                        kindLabel?.let {
-                                            Tag(it, if (session.active) Palette.poor else Palette.accent)
-                                        }
-                                    }
-                                    Spacer(Modifier.height(2.dp))
-                                    Text(
-                                        "${durationText(session.durationMs())} · ${pluralStringResource(R.plurals.session_samples_count, session.sampleCount, session.sampleCount)}",
-                                        fontFamily = Numeric,
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = Palette.textDim,
-                                    )
-                                }
-                                if (picked) {
-                                    Spacer(Modifier.width(8.dp))
-                                    Icon(Icons.Outlined.Check, null, tint = Palette.accent)
+                                Text(
+                                    SessionTrack.label(session, clock = true),
+                                    style = MaterialTheme.typography.titleSmall,
+                                    color = Palette.text,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier.weight(1f, fill = false),
+                                )
+                                kindLabel?.let {
+                                    Tag(it, if (session.active) Palette.poor else Palette.accent)
                                 }
                             }
+                            Spacer(Modifier.height(2.dp))
+                            Text(
+                                "${durationText(session.durationMs())} · ${pluralStringResource(R.plurals.session_samples_count, session.sampleCount, session.sampleCount)}",
+                                fontFamily = Numeric,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = Palette.textDim,
+                            )
+                        }
+                        if (picked) {
+                            Spacer(Modifier.width(8.dp))
+                            Icon(Icons.Outlined.Check, null, tint = Palette.accent)
                         }
                     }
                 }
             }
         }
     }
+    if (picking) DaysPickerDialog(days.orEmpty(), onDismiss = { picking = false }, onPick = onPick)
 }
+
+@Composable
+private fun SheetLabel(@StringRes text: Int) {
+    Text(stringResource(text), style = MaterialTheme.typography.labelMedium, color = Palette.textDim)
+}
+
+/** One day or several in a row. Only days with something to draw can be tapped, which shows where the records are. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun DaysPickerDialog(days: Set<Long>, onDismiss: () -> Unit, onPick: (MapPeriod) -> Unit) {
+    val utcDays = remember(days) { days.mapTo(HashSet()) { localDayAsUtc(it) } }
+    val state = rememberDateRangePickerState(
+        initialDisplayedMonthMillis = utcDays.maxOrNull(),
+        selectableDates = object : SelectableDates {
+            override fun isSelectableDate(utcTimeMillis: Long) = utcTimeMillis in utcDays
+        },
+    )
+    DatePickerDialog(
+        onDismissRequest = onDismiss,
+        confirmButton = {
+            TextButton(
+                enabled = state.selectedStartDateMillis != null,
+                onClick = {
+                    val start = state.selectedStartDateMillis ?: return@TextButton
+                    val now = System.currentTimeMillis()
+                    val first = SessionTrack.dayRange(withLocalDay(now, start))
+                    val last = SessionTrack.dayRange(withLocalDay(now, state.selectedEndDateMillis ?: start))
+                    onPick(MapPeriod.Range(first.first, last.last))
+                },
+            ) { Text(stringResource(R.string.ok)) }
+        },
+        dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.cancel)) } },
+    ) {
+        DateRangePicker(
+            state,
+            Modifier.weight(1f),
+            title = {
+                Text(
+                    stringResource(R.string.map_period_calendar_hint),
+                    Modifier.padding(start = 24.dp, end = 24.dp, top = 16.dp),
+                    style = MaterialTheme.typography.labelLarge,
+                )
+            },
+            showModeToggle = false,
+        )
+    }
+}
+
+/** Like [runCatching], but a load replaced by a newer one is cancelled, not failed. */
+private suspend fun <T> loadOrNull(load: suspend () -> T): T? = try {
+    load()
+} catch (e: CancellationException) {
+    throw e
+} catch (_: Throwable) {
+    // Throwable, not Exception: a range too large for the heap has to end in a message, not a crash.
+    null
+}
+
+@Composable
+private fun dayLabel(day: Long): String {
+    val locale = LocalLocale.current.platformLocale
+    return remember(day, locale) { SimpleDateFormat("M/d (EEE)", locale).format(Date(day)) }
+}
+
+/**
+ * Takes the place of [HeaderCard] for the past, which the current position and signal have
+ * nothing to do with: the period's totals, or the moment [at] the time cursor. Both have the
+ * same rows, so the card keeps its height and the map under it does not move while seeking.
+ */
+@Composable
+private fun PastHeaderCard(label: String, range: TrackRangeResult?, distanceM: Double, siteCount: Int, at: TrackPoint?) {
+    val locale = LocalLocale.current.platformLocale
+    val clock = remember(locale) { SimpleDateFormat("M/d (EEE) HH:mm:ss", locale) }
+    val rsrp = if (at != null) at.rsrp else range?.meanRsrp?.roundToInt()
+    Panel(modifier = Modifier.mapOverlayShadow(MaterialTheme.shapes.extraLarge), padding = 14.dp) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text(
+                    if (at != null) clock.format(Date(at.t)) else label,
+                    style = MaterialTheme.typography.titleLarge,
+                    fontWeight = FontWeight.Bold,
+                    color = Palette.text,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                Text(
+                    if (at != null) {
+                        String.format(Locale.US, "%.6f°, %.6f°", at.lat, at.lon)
+                    } else {
+                        range?.let { pluralStringResource(R.plurals.session_samples_count, it.sampleCount, it.sampleCount) } ?: "…"
+                    },
+                    fontFamily = Numeric,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = Palette.textDim,
+                )
+            }
+            Spacer(Modifier.width(12.dp))
+            Column(horizontalAlignment = Alignment.End) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        rsrp?.toString() ?: "—",
+                        fontFamily = Numeric,
+                        fontWeight = FontWeight.Bold,
+                        style = MaterialTheme.typography.headlineMedium,
+                        color = Palette.rsrp(rsrp),
+                    )
+                    Text(" dBm", style = MaterialTheme.typography.bodySmall, color = Palette.textDim)
+                }
+                Text(
+                    stringResource(if (at != null) R.string.map_metric_rsrp else R.string.map_session_mean_rsrp),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = Palette.textDim,
+                )
+            }
+        }
+        val cells = if (at != null) {
+            listOf(
+                stringResource(R.string.map_metric_band) to (at.band ?: "—"),
+                "PCI" to (at.pci?.toString() ?: "—"),
+                "SINR" to (at.sinr?.let { "$it dB" } ?: "—"),
+                "RSRQ" to (at.rsrq?.let { "$it dB" } ?: "—"),
+            )
+        } else {
+            listOf(
+                stringResource(R.string.map_session_distance) to if (range == null) "—" else SiteMapGeoJson.formatDistance(distanceM),
+                stringResource(R.string.map_session_changes) to (range?.events?.size?.toString() ?: "—"),
+                stringResource(R.string.map_session_sites) to if (range == null) "—" else siteCount.toString(),
+            )
+        }
+        Spacer(Modifier.height(10.dp))
+        Row(Modifier.fillMaxWidth()) {
+            cells.forEach { (name, value) ->
+                Column(Modifier.weight(1f)) {
+                    Text(name, style = MaterialTheme.typography.labelSmall, color = Palette.textDim)
+                    Text(value, fontFamily = Numeric, style = MaterialTheme.typography.titleSmall, color = Palette.text, maxLines = 1)
+                }
+            }
+        }
+    }
+}
+
+/**
+ * Time cursor over a period. The slider is linear in time; play steps through the kept points
+ * instead, which are dense where the phone moved, so the hours it lay still pass in a moment.
+ */
+@Composable
+private fun SeekBar(points: List<TrackPoint>, at: TrackPoint?, resetKey: Any, onSeek: (Long?) -> Unit, onDetails: () -> Unit) {
+    val first = points.first().t
+    val span = (points.last().t - first).coerceAtLeast(1L)
+    var playing by remember(resetKey) { mutableStateOf(false) }
+    val latestAt = rememberUpdatedState(at)
+    // Today and the like gain a point every second, which must not start the playback over.
+    val latestPoints = rememberUpdatedState(points)
+    LaunchedEffect(playing, resetKey) {
+        if (!playing) return@LaunchedEffect
+        val points = latestPoints.value
+        val step = (points.size * SEEK_PLAY_FRAME_MS / SEEK_PLAY_MS).toInt().coerceAtLeast(1)
+        var i = latestAt.value?.let { TrackGeoJson.nearestIndex(points, it.t) }?.takeIf { it < points.lastIndex } ?: 0
+        while (i < points.lastIndex) {
+            onSeek(points[i].t)
+            delay(SEEK_PLAY_FRAME_MS)
+            i += step
+        }
+        onSeek(points.last().t)
+        playing = false
+    }
+    val seekLabel = stringResource(R.string.map_seek)
+    Surface(shape = RoundedCornerShape(20.dp), color = Palette.surface.copy(alpha = 0.94f), shadowElevation = 2.dp) {
+        Row(Modifier.padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+            IconButton(onClick = { playing = !playing }) {
+                Icon(
+                    if (playing) Icons.Filled.Pause else Icons.Filled.PlayArrow,
+                    contentDescription = stringResource(if (playing) R.string.map_hex_pause else R.string.map_hex_play),
+                )
+            }
+            Slider(
+                value = at?.let { (it.t - first).toFloat() / span } ?: 0f,
+                onValueChange = {
+                    playing = false
+                    onSeek(first + (span * it.toDouble()).toLong())
+                },
+                modifier = Modifier.weight(1f).semantics { contentDescription = seekLabel },
+            )
+            TextButton(onClick = onDetails, enabled = at != null) { Text(stringResource(R.string.map_seek_details)) }
+            if (at != null) {
+                IconButton(onClick = {
+                    playing = false
+                    onSeek(null)
+                }) { Icon(Icons.Outlined.Close, stringResource(R.string.map_seek_clear)) }
+            }
+        }
+    }
+}
+
+/** Either side of a moment opened from the map; the graph shows up to an hour around it. */
+private const val CLOSE_UP_MS = 60 * 60_000L
+
+private const val SEEK_PLAY_MS = 20_000L
+private const val SEEK_PLAY_FRAME_MS = 80L
 
 @Composable
 private fun HeaderCard(s: Snapshot, placeName: String?, servingSiteDistanceM: Double?, lastFix: LastFix?) {
@@ -1136,9 +1491,6 @@ private fun lastKnownLocation(context: Context): Pair<Double, Double>? {
             ?.let { it.latitude to it.longitude }
     }.getOrNull()
 }
-
-/** Saved per range, so a band picked for one session does not carry over to another. */
-private fun mapResetKeyBase(periodKind: String, sessionId: Long?): String = "$periodKind:$sessionId"
 
 /**
  * Narrows the coverage hexagons: a band filter, and a time cursor that shows only what had been

@@ -175,6 +175,8 @@ fun TrackMap(
     panWithOneFinger: Boolean = false,
     /** Height of anything the caller floats over the map's top edge, so the map's own buttons clear it. */
     topInset: Dp = 0.dp,
+    /** The same for the bottom edge, which the fitted track and a moving cursor stay clear of. */
+    bottomInset: Dp = 0.dp,
     /** Current fix and its accuracy in metres, drawn as a circle under the track. */
     accuracy: Triple<Double, Double, Float>? = null,
     /** Open centred on the newest point instead of the whole track: right for "where am I now" screens. */
@@ -207,6 +209,8 @@ fun TrackMap(
     hexes: FeatureCollection? = null,
     /** Extra positions the opening view must include, such as a base station away from the track. */
     fitAlso: List<Pair<Double, Double>> = emptyList(),
+    /** Moves the map along when [selectedT] leaves the view, for a time cursor rather than a tap. */
+    keepSelectedInView: Boolean = false,
 ) {
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
@@ -598,7 +602,7 @@ fun TrackMap(
     }
 
     // Position the camera once the map has a real viewport size, and keep fitting or following until user gesture.
-    LaunchedEffect(mapRef, points, cameraMode, resetKey, viewSize, topInset, fallbackCenter) {
+    LaunchedEffect(mapRef, points, cameraMode, resetKey, viewSize, topInset, bottomInset, fallbackCenter) {
         val map = mapRef ?: return@LaunchedEffect
         if (viewSize.width <= 0 || viewSize.height <= 0) return@LaunchedEffect
         if (points.isEmpty()) {
@@ -610,11 +614,28 @@ fun TrackMap(
             return@LaunchedEffect
         }
         // Centre and fit within the part of the map not covered by the caller's overlay.
-        map.moveCamera(CameraUpdateFactory.paddingTo(0.0, (topInset.value * density).toDouble(), 0.0, 0.0))
         when (cameraMode) {
-            CameraMode.FIT -> fitCameraToTrack(map, points.map { it.lat to it.lon } + fitAlso, (24 * density).toInt())
+            CameraMode.FIT -> {
+                // The fit brings its own padding; the camera's, left from following, would add to it.
+                map.moveCamera(CameraUpdateFactory.paddingTo(0.0, 0.0, 0.0, 0.0))
+                val edge = 24 * density
+                // In a short window the overlays may cover most of the map; keep some of it to fit into.
+                val inset = (topInset.value + bottomInset.value) * density
+                val shrink = (viewSize.height * 0.6f / inset.coerceAtLeast(1f)).coerceAtMost(1f)
+                fitCameraToTrack(
+                    map,
+                    points.map { it.lat to it.lon } + fitAlso,
+                    intArrayOf(
+                        edge.toInt(),
+                        (topInset.value * density * shrink + edge).toInt(),
+                        edge.toInt(),
+                        (bottomInset.value * density * shrink + edge).toInt(),
+                    ),
+                )
+            }
 
             CameraMode.FOLLOW -> {
+                map.moveCamera(CameraUpdateFactory.paddingTo(0.0, (topInset.value * density).toDouble(), 0.0, 0.0))
                 val last = points.last()
                 val targetZoom = map.cameraPosition.zoom.coerceAtLeast(DEFAULT_POINT_ZOOM)
                 map.animateCamera(
@@ -624,6 +645,20 @@ fun TrackMap(
             }
 
             CameraMode.FREE -> Unit
+        }
+    }
+
+    LaunchedEffect(mapRef, selectedT, keepSelectedInView) {
+        val map = mapRef ?: return@LaunchedEffect
+        if (!keepSelectedInView || selectedT == null || points.isEmpty()) return@LaunchedEffect
+        val p = points[TrackGeoJson.nearestIndex(points, selectedT)]
+        val at = map.projection.toScreenLocation(LatLng(p.lat, p.lon))
+        val margin = 12 * density
+        val inView = at.x in margin..(viewSize.width - margin) && at.y in (topInset.value * density + margin)..(viewSize.height - bottomInset.value * density - margin)
+        if (!inView) {
+            cameraMode = CameraMode.FREE
+            map.moveCamera(CameraUpdateFactory.paddingTo(0.0, (topInset.value * density).toDouble(), 0.0, (bottomInset.value * density).toDouble()))
+            map.moveCamera(CameraUpdateFactory.newLatLng(LatLng(p.lat, p.lon)))
         }
     }
 
@@ -707,6 +742,16 @@ private fun trackColorExpression(colours: TrackColours): Expression =
         Expression.toColor(Expression.get(TrackGeoJson.PROP_COLOR)),
         Expression.color(colours.none),
     )
+
+/**
+ * Site and event dots keep their size up close but shrink when zoomed out, where at full size they
+ * merged into a band that hid the track under them.
+ */
+private const val EVENTS_MIN_ZOOM = 10f
+private const val SITE_LABELS_MIN_ZOOM = 11.5f
+
+private fun byZoom(vararg stops: Pair<Float, Float>): Expression =
+    Expression.interpolate(Expression.linear(), Expression.zoom(), *stops.map { (z, v) -> Expression.stop(z, v) }.toTypedArray())
 
 private fun installOverlayLayers(
     style: Style,
@@ -816,17 +861,17 @@ private fun installOverlayLayers(
     )
     style.addLayer(
         CircleLayer(LAYER_EVENTS, SRC_EVENTS).withProperties(
-            PropertyFactory.circleRadius(4.5f),
+            PropertyFactory.circleRadius(byZoom(10f to 1.5f, 13f to 4.5f)),
             PropertyFactory.circleColor(AndroidColor.WHITE),
-            PropertyFactory.circleStrokeWidth(1.5f),
+            PropertyFactory.circleStrokeWidth(byZoom(10f to 0.5f, 13f to 1.5f)),
             PropertyFactory.circleStrokeColor(AndroidColor.BLACK),
-        ),
+        ).apply { minZoom = EVENTS_MIN_ZOOM },
     )
     style.addLayer(
         CircleLayer(LAYER_SITE_MARKERS, SRC_SITE_MARKERS).withProperties(
-            PropertyFactory.circleRadius(6.5f),
+            PropertyFactory.circleRadius(byZoom(6f to 1.5f, 10f to 3f, 13f to 6.5f)),
             PropertyFactory.circleColor(ratColor),
-            PropertyFactory.circleStrokeWidth(2.0f),
+            PropertyFactory.circleStrokeWidth(byZoom(6f to 0f, 10f to 0.8f, 13f to 2f)),
             PropertyFactory.circleStrokeColor(AndroidColor.WHITE),
         ),
     )
@@ -847,7 +892,7 @@ private fun installOverlayLayers(
             PropertyFactory.textColor(siteColours.labelPrimary),
             PropertyFactory.textHaloColor(siteColours.labelHalo),
             PropertyFactory.textHaloWidth(1.5f),
-        ),
+        ).apply { minZoom = SITE_LABELS_MIN_ZOOM },
     )
     style.addLayer(
         CircleLayer(LAYER_LIVE, SRC_LIVE).withProperties(
@@ -914,7 +959,7 @@ private fun accuracyCircle(accuracy: Triple<Double, Double, Float>?): FeatureCol
     return FeatureCollection.fromFeature(Feature.fromGeometry(Polygon.fromLngLats(listOf(ring))))
 }
 
-private fun fitCameraToTrack(map: MapLibreMap, points: List<Pair<Double, Double>>, padPx: Int) {
+private fun fitCameraToTrack(map: MapLibreMap, points: List<Pair<Double, Double>>, padPx: IntArray) {
     var minLat = Double.MAX_VALUE
     var maxLat = -Double.MAX_VALUE
     var minLon = Double.MAX_VALUE
@@ -933,14 +978,14 @@ private fun fitCameraToTrack(map: MapLibreMap, points: List<Pair<Double, Double>
         .include(LatLng(minLat, minLon))
         .include(LatLng(maxLat, maxLon))
         .build()
-    val fitted = map.getCameraForLatLngBounds(bounds, intArrayOf(padPx, padPx, padPx, padPx))
+    val fitted = map.getCameraForLatLngBounds(bounds, padPx)
     if (fitted != null) {
         val clamped = CameraPosition.Builder(fitted)
             .zoom(fitted.zoom.coerceIn(2.0, MAX_FIT_ZOOM))
             .build()
         map.moveCamera(CameraUpdateFactory.newCameraPosition(clamped))
     } else {
-        map.moveCamera(CameraUpdateFactory.newLatLngBounds(bounds, padPx))
+        map.moveCamera(CameraUpdateFactory.newLatLngBounds(bounds, padPx[0], padPx[1], padPx[2], padPx[3]))
     }
 }
 

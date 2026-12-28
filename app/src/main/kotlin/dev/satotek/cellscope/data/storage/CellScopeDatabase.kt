@@ -792,6 +792,13 @@ class CellScopeDatabase(context: Context, name: String = DB_NAME) :
         }
     }
 
+    override fun hasFix(fromT: Long, toT: Long): Boolean {
+        readableDatabase.rawQuery(
+            "SELECT 1 FROM samples WHERE t >= ? AND t <= ? AND lat IS NOT NULL AND lon IS NOT NULL LIMIT 1",
+            arrayOf(fromT.toString(), toT.toString()),
+        ).use { c -> return c.moveToFirst() }
+    }
+
     override fun oldestUnprotectedTime(): Long? {
         readableDatabase.rawQuery(
             "SELECT t FROM samples WHERE NOT EXISTS ($SESSION_PROTECTS_SAMPLE) ORDER BY t LIMIT 1",

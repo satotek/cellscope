@@ -323,6 +323,7 @@ class SettingsStore internal constructor(
 
     val mapShowEvents = boolPref("map_show_events", true)
     val mapHexes = boolPref("map_hexes", false)
+    val mapPeriod = stringPref("map_period", "")
 
     val retentionDays = intPref(
         "storage_retention_days",

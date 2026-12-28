@@ -368,6 +368,34 @@ class MeasurementRepository(
         }
     }
 
+    /**
+     * Every sample within [marginMs] of [t], with neighbours, for looking closely at one moment of a
+     * track that was thinned to be drawn. Without a [subId], standby SIMs only when nothing else is there.
+     */
+    suspend fun loadSamplesAround(t: Long, marginMs: Long, subId: Int?): List<SignalSample> = withContext(ioDispatcher) {
+        dbMutex.withLock {
+            flushLocked()
+            val rows = db.querySamples(t - marginMs, t + marginMs, subId, includePassive = subId != null)
+            if (subId != null || rows.isNotEmpty()) rows else db.querySamples(t - marginMs, t + marginMs)
+        }.map { it.toSignalSample() }
+    }
+
+    /** Local midnights of the days with something to draw on a map. */
+    suspend fun recordedDays(): Set<Long> = withContext(ioDispatcher) {
+        dbMutex.withLock {
+            val out = LinkedHashSet<Long>()
+            val now = clock()
+            var day = TrackDownsampler.startOfDayMs(db.oldestSampleTime() ?: return@withLock out)
+            while (day <= now) {
+                // A day and a half on is always the next day, whatever daylight saving does.
+                val next = TrackDownsampler.startOfDayMs(day + 36 * 3_600_000L)
+                if (db.hasFix(day, next - 1)) out.add(day)
+                day = next
+            }
+            out
+        }
+    }
+
     /** Start of what automatic deletion would take first, or null when sessions keep everything. */
     suspend fun oldestUnsavedTime(): Long? = withContext(ioDispatcher) {
         dbMutex.withLock {

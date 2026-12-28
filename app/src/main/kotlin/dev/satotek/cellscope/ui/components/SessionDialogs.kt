@@ -456,7 +456,7 @@ private fun SpanPickerDialog(initialStart: Long, initialEnd: Long, onDismiss: ()
 }
 
 /** The date picker speaks in UTC midnights; this maps a local time to its day there. */
-private fun localDayAsUtc(t: Long): Long {
+internal fun localDayAsUtc(t: Long): Long {
     val local = Calendar.getInstance().apply { timeInMillis = t }
     return Calendar.getInstance(TimeZone.getTimeZone("UTC")).apply {
         clear()
@@ -465,7 +465,7 @@ private fun localDayAsUtc(t: Long): Long {
 }
 
 /** [t] moved to the local day the picker's UTC midnight [utcDay] names, keeping its clock time. */
-private fun withLocalDay(t: Long, utcDay: Long): Long {
+internal fun withLocalDay(t: Long, utcDay: Long): Long {
     val day = Calendar.getInstance(TimeZone.getTimeZone("UTC")).apply { timeInMillis = utcDay }
     return Calendar.getInstance().apply {
         timeInMillis = t
