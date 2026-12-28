@@ -443,7 +443,6 @@
     <plurals name="cells_count">
         <item quantity="other">%2$d件中 %1$d件</item>
     </plurals>
-    <string name="cells_all">すべて</string>
     <string name="cells_filter_empty">この条件に一致するセルはありません</string>
     <string name="cells_open_details">セル詳細を表示</string>
     <string name="cells_search">PCI で検索</string>
@@ -468,7 +467,7 @@
     <string name="cell_sheet_handovers">ハンドオーバー 入 / 出</string>
     <string name="cell_sheet_handovers_value">%1$d / %2$d</string>
     <string name="cell_sheet_first_seen">初めて接続した日時</string>
-    <string name="cell_sheet_visits">接続した回数</string>
+    <string name="cell_sheet_visits">接続回数</string>
     <string name="cell_sheet_best">最良 RSRP</string>
     <string name="cell_sheet_site">基地局</string>
     <string name="cell_sheet_seconds">%1$d秒</string>
@@ -486,7 +485,7 @@
     <string name="visits_empty">接続セルの観測を待っています</string>
     <string name="visits_note">セルのメモ</string>
     <string name="visits_save">保存</string>
-    <string name="visits_count">観測回数</string>
+    <string name="visits_count">接続回数</string>
     <string name="visits_best_rsrp">最良 RSRP</string>
     <string name="visits_sites_disclaimer">位置は端末での観測データから推定したもので、公式な基地局位置ではありません。推定には基地局ごとに GPS 観測が 5 件以上（精度 50 m 以内）必要です。</string>
     <plurals name="visits_sites_count">
@@ -509,7 +508,7 @@
     <string name="visits_method_centroid">重み付き重心</string>
     <string name="visits_method_ta">TA 測位</string>
     <string name="visits_site_confidence">誤差目安</string>
-    <string name="visits_site_observations">観測数</string>
+    <string name="visits_site_observations">位置の観測数</string>
     <string name="visits_map_title">推定基地局マップ</string>
     <string name="visits_map_disclaimer">端末での観測から推定した位置です（公式な基地局位置ではありません）。</string>
     <string name="visits_map_tap_hint">マーカーをタップすると基地局の詳細を表示します。</string>
@@ -532,7 +531,7 @@
     <string name="ledger_sort_recent">最近使った順</string>
     <string name="ledger_sort_near">近い順</string>
     <string name="ledger_sort_strongest">電波が強い順</string>
-    <string name="ledger_sort_visits">使用回数順</string>
+    <string name="ledger_sort_visits">接続回数順</string>
     <string name="ledger_sort_newest">新しく見つけた順</string>
     <string name="ledger_estimated">位置推定あり</string>
     <string name="ledger_almost">推定まであと少し</string>
@@ -552,6 +551,13 @@
     <string name="site_days_all">すべての日を表示</string>
     <string name="site_day_open">この日をマップで開く</string>
     <string name="site_open">基地局の記録を開く</string>
+    <string name="cells_sort_frequency">周波数順</string>
+    <string name="panel_fold">折りたたむ</string>
+    <string name="panel_unfold">詳しく表示</string>
+    <string name="site_open_short">記録</string>
+    <string name="site_coordinates">座標</string>
+    <string name="site_rsrp_by_day">日ごとの最良 RSRP</string>
+    <string name="site_rsrp_by_day_summary">%1$s から %2$s までの日ごとの最良 RSRP、%3$d〜%4$d dBm</string>
     <string name="site_reset">推定をやり直す</string>
     <string name="site_reset_body">この基地局の位置推定に使った観測を捨て、これからの観測で推定し直します。セル・名前・メモは残ります。</string>
     <string name="site_no_estimate">これまでの観測では位置を推定できません。</string>

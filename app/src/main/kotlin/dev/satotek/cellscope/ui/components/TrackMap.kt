@@ -157,7 +157,7 @@ class TrackMapController {
 
 /** Around a macro site in town: far enough for its track to show, near enough to tell streets apart. */
 private const val FOCUS_RADIUS_M = 1_500.0
-private const val FOCUS_PANEL_DP = 260f
+private const val FOCUS_PANEL_DP = 200f
 
 /**
  * The drive track on MapLibre vector tiles (OpenFreeMap), coloured by serving RSRP with
@@ -615,7 +615,10 @@ fun TrackMap(
         val map = mapRef ?: return@LaunchedEffect
         if (viewSize.width <= 0 || viewSize.height <= 0) return@LaunchedEffect
         if (points.isEmpty()) {
-            if (cameraMode != CameraMode.FREE) {
+            if (focus != null && cameraMode == CameraMode.FOCUS) {
+                val edge = (16 * density).toInt()
+                fitCameraToTrack(map, fitAlso + focus, intArrayOf(edge, edge, edge, edge))
+            } else if (cameraMode != CameraMode.FREE) {
                 fallbackCenter?.let { (lat, lon) ->
                     map.moveCamera(CameraUpdateFactory.newLatLngZoom(LatLng(lat, lon), FALLBACK_ZOOM))
                 }
@@ -877,10 +880,12 @@ private fun installOverlayLayers(
         ),
     )
     style.addLayer(
+        // Narrower than the track until street level: where cells change often the dots join up
+        // and would hide the colours under them.
         CircleLayer(LAYER_EVENTS, SRC_EVENTS).withProperties(
-            PropertyFactory.circleRadius(byZoom(10f to 1.5f, 13f to 4.5f)),
+            PropertyFactory.circleRadius(byZoom(10f to 1f, 14f to 2f, 17f to 4.5f)),
             PropertyFactory.circleColor(AndroidColor.WHITE),
-            PropertyFactory.circleStrokeWidth(byZoom(10f to 0.5f, 13f to 1.5f)),
+            PropertyFactory.circleStrokeWidth(byZoom(10f to 0.3f, 14f to 0.7f, 17f to 1.5f)),
             PropertyFactory.circleStrokeColor(AndroidColor.BLACK),
         ).apply { minZoom = EVENTS_MIN_ZOOM },
     )

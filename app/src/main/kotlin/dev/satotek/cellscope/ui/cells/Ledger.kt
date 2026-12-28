@@ -135,6 +135,17 @@ internal object Ledger {
         return rows.sortedWith(first.thenByDescending { it.lastSeen }.thenBy { it.key })
     }
 
+    /** The day [r] stands under when ordered [by] time; null for the orders that are not. */
+    fun dayIn(r: LedgerRow, by: LedgerSort): Long? = when (by) {
+        LedgerSort.RECENT -> CellDay.dayOf(r.lastSeen)
+        LedgerSort.NEWEST -> CellDay.dayOf(r.firstSeen)
+        else -> null
+    }
+
+    /** Sorted [rows] cut into their days, or one part without a day. */
+    fun sections(rows: List<LedgerRow>, by: LedgerSort): List<Pair<Long?, List<LedgerRow>>> =
+        rows.groupBy { dayIn(it, by) }.toList()
+
     /** How many rows were first seen on each of the [days] days up to and including [today], oldest first. */
     fun discoveries(rows: List<LedgerRow>, today: Long, days: Int): List<Int> {
         val out = IntArray(days)

@@ -18,13 +18,19 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
+import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material.icons.outlined.Map
+import androidx.compose.material.icons.outlined.OpenInFull
+import androidx.compose.material.icons.outlined.Refresh
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -41,6 +47,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -51,6 +58,8 @@ import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -65,6 +74,7 @@ import dev.satotek.cellscope.data.visits.VisitedCell
 import dev.satotek.cellscope.ui.LocalFabClearance
 import dev.satotek.cellscope.ui.components.KeyValueRow
 import dev.satotek.cellscope.ui.components.Panel
+import dev.satotek.cellscope.ui.components.TrackMap
 import dev.satotek.cellscope.ui.components.fmt
 import dev.satotek.cellscope.ui.components.groupItemShape
 import dev.satotek.cellscope.ui.components.plmnWithCarrier
@@ -76,6 +86,9 @@ import java.time.format.DateTimeFormatter
 import java.util.Date
 import java.util.Locale
 import kotlin.math.roundToInt
+
+/** Close enough to read the streets, however sure the estimate. */
+private const val MINI_MAP_MIN_RADIUS_M = 250.0
 
 /** Days a page lists before the rest is behind a button; a site at home has one for every day. */
 private const val DAYS_SHOWN = 10
@@ -108,7 +121,10 @@ internal fun SitePage(
                 if (site.name.isNotBlank()) Text(site.label, style = MaterialTheme.typography.bodySmall, color = Palette.textDim)
             }
             IconButton(onClick = { editing = true }) { Icon(Icons.Outlined.Edit, stringResource(R.string.site_edit), tint = Palette.textDim) }
-            IconButton(onClick = { deleting = true }) { Icon(Icons.Outlined.Delete, stringResource(R.string.ledger_delete), tint = Palette.textDim) }
+            RecordMenu(
+                onReset = { resetting = true }.takeIf { site.site != null },
+                onDelete = { deleting = true },
+            )
         }
         LazyColumn(
             Modifier.weight(1f),
@@ -129,7 +145,7 @@ internal fun SitePage(
                     Seen(site.firstSeen, site.lastSeen)
                 }
             }
-            item(key = "place") { PlacePanel(site, here, onShowOnSiteMap, onReset = { resetting = true }) }
+            item(key = "place") { PlacePanel(site, here, onShowOnSiteMap) }
             if (cells.isNotEmpty()) {
                 item(key = "cells") { Heading("${stringResource(R.string.cells_section_cells)} · ${cells.size}") }
                 itemsIndexed(cells, key = { _, c -> c.key }) { i, c ->
@@ -145,7 +161,12 @@ internal fun SitePage(
             }
             if (days.isNotEmpty()) {
                 val shown = if (allDays) days else days.take(DAYS_SHOWN)
-                item(key = "days") { Heading("${stringResource(R.string.site_days)} · ${days.size}") }
+                item(key = "days") {
+                    Column {
+                        Heading("${stringResource(R.string.site_days)} · ${days.size}")
+                        RsrpByDay(days, Modifier.padding(bottom = 8.dp))
+                    }
+                }
                 itemsIndexed(shown, key = { _, d -> "day:${d.day}" }) { i, d ->
                     DayRow(d, groupItemShape(i, shown.size), showCells = true, canOpen = canOpenDay(d.firstT)) { onOpenDay(d.firstT) }
                 }
@@ -201,7 +222,7 @@ private fun Seen(first: Long, last: Long) {
 }
 
 @Composable
-private fun PlacePanel(site: SiteSummary, here: Pair<Double, Double>?, onShowOnMap: () -> Unit, onReset: () -> Unit) {
+private fun PlacePanel(site: SiteSummary, here: Pair<Double, Double>?, onShowOnMap: () -> Unit) {
     val est = site.estimate
     Panel(title = stringResource(R.string.visits_site_coords)) {
         if (est == null) {
@@ -218,13 +239,15 @@ private fun PlacePanel(site: SiteSummary, here: Pair<Double, Double>?, onShowOnM
                 color = Palette.textDim,
             )
         } else {
+            SiteMiniMap(site, onShowOnMap)
+            Spacer(Modifier.height(8.dp))
             if (here != null) {
                 KeyValueRow(
                     stringResource(R.string.map_site_distance),
                     SiteMapGeoJson.formatDistance(SiteLocationEstimator.distanceMeters(here.first, here.second, est.lat, est.lon)),
                 )
             }
-            KeyValueRow(stringResource(R.string.visits_site_coords), String.format(Locale.US, "%.5f, %.5f", est.lat, est.lon))
+            KeyValueRow(stringResource(R.string.site_coordinates), String.format(Locale.US, "%.5f, %.5f", est.lat, est.lon))
             KeyValueRow(stringResource(R.string.visits_site_confidence), "±${est.confidenceRadiusM.roundToInt()} m")
             KeyValueRow(
                 stringResource(R.string.visits_site_method),
@@ -234,15 +257,66 @@ private fun PlacePanel(site: SiteSummary, here: Pair<Double, Double>?, onShowOnM
                 stringResource(R.string.visits_site_observations),
                 if (est.taSampleCount > 0) "${est.observationCount} (TA: ${est.taSampleCount})" else "${est.observationCount}",
             )
-            Row(Modifier.fillMaxWidth().padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                OutlinedButton(onClick = onShowOnMap, modifier = Modifier.weight(1f)) {
-                    Icon(Icons.Outlined.Map, null, Modifier.size(18.dp))
-                    Spacer(Modifier.width(6.dp))
-                    Text(stringResource(R.string.visits_site_show_on_map))
-                }
-                TextButton(onClick = onReset) { Text(stringResource(R.string.site_reset)) }
-            }
         }
+    }
+}
+
+/** Delete sits a step away from the edit button beside it, where a slip would cost a record. */
+@Composable
+private fun RecordMenu(onReset: (() -> Unit)?, onDelete: () -> Unit) {
+    var open by remember { mutableStateOf(false) }
+    Box {
+        IconButton(onClick = { open = true }) { Icon(Icons.Filled.MoreVert, stringResource(R.string.ledger_menu), tint = Palette.textDim) }
+        DropdownMenu(open, onDismissRequest = { open = false }) {
+            if (onReset != null) {
+                DropdownMenuItem(
+                    text = { Text(stringResource(R.string.site_reset)) },
+                    leadingIcon = { Icon(Icons.Outlined.Refresh, null) },
+                    onClick = {
+                        open = false
+                        onReset()
+                    },
+                )
+            }
+            DropdownMenuItem(
+                text = { Text(stringResource(R.string.ledger_delete), color = Palette.poor) },
+                leadingIcon = { Icon(Icons.Outlined.Delete, null, tint = Palette.poor) },
+                onClick = {
+                    open = false
+                    onDelete()
+                },
+            )
+        }
+    }
+}
+
+/** The site and its margin of error, as a picture: a tap opens the map that can be moved. */
+@Composable
+private fun SiteMiniMap(site: SiteSummary, onOpen: () -> Unit) {
+    val est = site.estimate ?: return
+    val around = remember(est) { SiteLocationEstimator.circlePolygon(est.lat, est.lon, est.confidenceRadiusM.coerceAtLeast(MINI_MAP_MIN_RADIUS_M)) }
+    val open = stringResource(R.string.visits_site_show_on_map)
+    Box(Modifier.fillMaxWidth().height(160.dp)) {
+        TrackMap(
+            points = emptyList(),
+            events = emptyList(),
+            selectedT = null,
+            onSelect = {},
+            modifier = Modifier.fillMaxSize(),
+            resetKey = site.key,
+            sites = listOf(site),
+            selectedSiteKey = site.key,
+            fitAlso = around,
+            focus = est.lat to est.lon,
+        )
+        // Over the map, so a drag starting on it scrolls the page.
+        Box(Modifier.fillMaxSize().clip(RoundedCornerShape(12.dp)).clickable(role = Role.Button, onClickLabel = open, onClick = onOpen).semantics { contentDescription = open })
+        Icon(
+            Icons.Outlined.OpenInFull,
+            null,
+            Modifier.align(Alignment.TopEnd).padding(8.dp).clip(RoundedCornerShape(8.dp)).background(Palette.surfaceHi).padding(6.dp).size(18.dp),
+            tint = Palette.text,
+        )
     }
 }
 
@@ -323,7 +397,7 @@ internal fun CellRecordSheet(
                     modifier = Modifier.weight(1f),
                 )
                 IconButton(onClick = { editing = true }) { Icon(Icons.Outlined.Edit, stringResource(R.string.visits_note), tint = Palette.textDim) }
-                IconButton(onClick = { deleting = true }) { Icon(Icons.Outlined.Delete, stringResource(R.string.ledger_delete), tint = Palette.textDim) }
+                RecordMenu(onReset = null, onDelete = { deleting = true })
             }
             if (cell.note.isNotBlank()) Text(cell.note, color = Palette.text, modifier = Modifier.padding(bottom = 8.dp))
             KeyValueRow(stringResource(R.string.site_carrier), plmnWithCarrier(cell.plmn))
@@ -339,6 +413,7 @@ internal fun CellRecordSheet(
             }
             if (days.isNotEmpty()) {
                 Heading("${stringResource(R.string.site_days)} · ${days.size}")
+                RsrpByDay(days, Modifier.padding(bottom = 8.dp))
                 val shown = days.take(DAYS_SHOWN)
                 shown.forEachIndexed { i, d ->
                     DayRow(d, groupItemShape(i, shown.size), showCells = false, canOpen = canOpenDay(d.firstT)) { onOpenDay(d.firstT) }

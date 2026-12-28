@@ -85,6 +85,14 @@ class LedgerTest {
         assertEquals(listOf(257L, 512L, 256L, 9L), by(LedgerSort.NEWEST))
     }
 
+    @Test fun timeOrdersAreCutIntoDaysAndOthersAreNot() {
+        fun parts(s: LedgerSort) = Ledger.sections(Ledger.sort(cellRows, s), s).map { (day, rows) -> day?.let { CellDay.dayOf(now) - it } to ids(rows) }
+        assertEquals(listOf(0L to listOf(257L), 1L to listOf(512L), 5L to listOf(256L), 20L to listOf(9L)), parts(LedgerSort.NEWEST))
+        assertEquals(listOf(0L to listOf(512L, 256L, 257L, 9L)), parts(LedgerSort.RECENT))
+        assertEquals(listOf(null to listOf(256L, 257L, 512L, 9L)), parts(LedgerSort.STRONGEST))
+        assertEquals(emptyList<Any>(), Ledger.sections(emptyList(), LedgerSort.RECENT))
+    }
+
     @Test fun discoveriesCountTheDaysUpToToday() {
         assertEquals(listOf(1, 0, 0, 0, 1, 1), Ledger.discoveries(cellRows, CellDay.dayOf(now), 6))
     }

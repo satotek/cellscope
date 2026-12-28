@@ -160,7 +160,7 @@ private val MORE_RECENT = listOf(MapPeriod.Live(5), MapPeriod.Recent(3), MapPeri
  * without fighting a scrolling page. What is being measured and where sits in a card on top.
  */
 @Composable
-fun MapScreen(vm: MainViewModel, s: Snapshot, history: HistoryWindow = HistoryWindow.EMPTY) {
+fun MapScreen(vm: MainViewModel, s: Snapshot, history: HistoryWindow = HistoryWindow.EMPTY, onOpenSite: (String) -> Unit = {}) {
     val storedPeriod by vm.mapPeriod.collectAsStateWithLifecycle()
     val period = remember(storedPeriod) { MapPeriod.decode(storedPeriod) }
     val alwaysRecord by vm.alwaysRecord.collectAsStateWithLifecycle()
@@ -214,6 +214,7 @@ fun MapScreen(vm: MainViewModel, s: Snapshot, history: HistoryWindow = HistoryWi
         val key = sentSite ?: return@LaunchedEffect
         pinnedSiteKey = key
         selectedSiteKey = key
+        seekT = vm.mapSiteTime
         vm.mapSiteTaken()
     }
 
@@ -473,7 +474,7 @@ fun MapScreen(vm: MainViewModel, s: Snapshot, history: HistoryWindow = HistoryWi
             panWithOneFinger = true,
             topInset = overlayHeight,
             // The legend, plus the time cursor above it.
-            bottomInset = if (seekable) 116.dp else 56.dp,
+            bottomInset = (if (seekable) 116.dp else 56.dp) + (if (selectedSite != null) 80.dp else 0.dp),
             focus = remember(pinnedSiteKey, allEstimated) {
                 allEstimated.firstOrNull { it.key == pinnedSiteKey }?.estimate?.let { it.lat to it.lon }
             },
@@ -650,61 +651,55 @@ fun MapScreen(vm: MainViewModel, s: Snapshot, history: HistoryWindow = HistoryWi
             }
         }
 
-        if (selectedSite != null) {
-            Box(
-                Modifier
-                    .align(Alignment.BottomCenter)
-                    .fillMaxWidth()
-                    .padding(start = 12.dp, end = 12.dp, bottom = 22.dp),
-            ) {
+        Column(
+            Modifier
+                .align(Alignment.BottomStart)
+                .padding(start = 12.dp, end = 12.dp, bottom = 22.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            if (selectedSite != null) {
                 MapOverlayTheme {
                     SelectedSitePanel(
                         s = selectedSite,
                         distanceMeters = selectedSiteDistanceM,
                         onDismiss = { selectedSiteKey = null },
+                        onOpen = { onOpenSite(selectedSite.key) },
+                        compact = true,
                     )
                 }
             }
-        } else {
-            Column(
-                Modifier
-                    .align(Alignment.BottomStart)
-                    .padding(start = 12.dp, end = 12.dp, bottom = 22.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                if (hexMode && hexSpan != null) {
-                    MapOverlayTheme {
-                        HexControls(
-                            bands = hexBands,
-                            band = hexBand,
-                            onBand = { hexBand = it },
-                            span = hexSpan,
-                            until = hexUntil,
-                            onUntil = { hexUntil = it },
-                            sizeM = hexSize,
-                            cells = hexGeo?.features()?.size ?: 0,
-                        )
-                    }
-                }
-                if (seekable) {
-                    MapOverlayTheme {
-                        SeekBar(
-                            points,
-                            seekPoint,
-                            resetKey = mapResetKey,
-                            onSeek = { seekT = it },
-                            onDetails = { seekPoint?.let { selectedT = it.t } },
-                        )
-                    }
-                }
-                // Bottom metric legend pill; sits above the bottom-end attribution and opens the metric sheet on tap.
+            if (hexMode && hexSpan != null && selectedSite == null) {
                 MapOverlayTheme {
-                    MapMetricLegendBar(
-                        metric = metric,
-                        legend = legend,
-                        onClick = { showLayersSheet = true },
+                    HexControls(
+                        bands = hexBands,
+                        band = hexBand,
+                        onBand = { hexBand = it },
+                        span = hexSpan,
+                        until = hexUntil,
+                        onUntil = { hexUntil = it },
+                        sizeM = hexSize,
+                        cells = hexGeo?.features()?.size ?: 0,
                     )
                 }
+            }
+            if (seekable) {
+                MapOverlayTheme {
+                    SeekBar(
+                        points,
+                        seekPoint,
+                        resetKey = mapResetKey,
+                        onSeek = { seekT = it },
+                        onDetails = { seekPoint?.let { selectedT = it.t } },
+                    )
+                }
+            }
+            // Bottom metric legend pill; sits above the bottom-end attribution and opens the metric sheet on tap.
+            MapOverlayTheme {
+                MapMetricLegendBar(
+                    metric = metric,
+                    legend = legend,
+                    onClick = { showLayersSheet = true },
+                )
             }
         }
     }
@@ -808,7 +803,7 @@ private fun mapIsLight() = MaterialTheme.colorScheme.background.luminance() >= 0
  * keeps its tonal surfaces, which already stand off the dark tiles.
  */
 @Composable
-private fun MapOverlayTheme(content: @Composable () -> Unit) {
+internal fun MapOverlayTheme(content: @Composable () -> Unit) {
     val cs = MaterialTheme.colorScheme
     if (!mapIsLight()) return content()
     val white = cs.surfaceContainerLowest

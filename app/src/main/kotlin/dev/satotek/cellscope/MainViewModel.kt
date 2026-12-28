@@ -431,8 +431,13 @@ class MainViewModel(private val dependencies: AppDependencies) : ViewModel() {
 
     /** A site another screen asked the map to point out; the map takes it with [mapSiteTaken]. */
     val mapSite: StateFlow<String?> = _mapSite
-    fun showOnMap(encodedPeriod: String, siteKey: String?) {
+
+    /** Where the map's time cursor should stand for [mapSite], or null to leave it out. */
+    var mapSiteTime: Long? = null
+        private set
+    fun showOnMap(encodedPeriod: String, siteKey: String?, at: Long? = null) {
         setMapPeriod(encodedPeriod)
+        mapSiteTime = at
         _mapSite.value = siteKey
     }
 
@@ -444,6 +449,11 @@ class MainViewModel(private val dependencies: AppDependencies) : ViewModel() {
         storage.loadSamplesAround(t, marginMs, subId)
 
     suspend fun recordedDays(): Set<Long> = storage.recordedDays()
+
+    val ledgerFindsOpen: StateFlow<Boolean> = settings.ledgerFindsOpen.flow
+    fun setLedgerFindsOpen(on: Boolean) {
+        settings.ledgerFindsOpen.value = on
+    }
 
     val mapHexes: StateFlow<Boolean> = settings.mapHexes.flow
     fun setMapHexes(on: Boolean) {

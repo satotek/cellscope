@@ -471,7 +471,6 @@
         <item quantity="one">%1$d of %2$d cell</item>
         <item quantity="other">%1$d of %2$d cells</item>
     </plurals>
-    <string name="cells_all">All</string>
     <string name="cells_filter_empty">No cells match this filter</string>
     <string name="cells_open_details">Show cell details</string>
     <string name="cells_search">Search PCI</string>
@@ -496,7 +495,7 @@
     <string name="cell_sheet_handovers">Handovers in / out</string>
     <string name="cell_sheet_handovers_value">%1$d / %2$d</string>
     <string name="cell_sheet_first_seen">First served</string>
-    <string name="cell_sheet_visits">Visits</string>
+    <string name="cell_sheet_visits">Connections</string>
     <string name="cell_sheet_best">Best RSRP</string>
     <string name="cell_sheet_site">Site</string>
     <string name="cell_sheet_seconds">%1$d s</string>
@@ -514,7 +513,7 @@
     <string name="visits_empty">Waiting for a serving-cell observation</string>
     <string name="visits_note">Cell note</string>
     <string name="visits_save">Save</string>
-    <string name="visits_count">Visits</string>
+    <string name="visits_count">Connections</string>
     <string name="visits_best_rsrp">Best RSRP</string>
     <string name="visits_sites_disclaimer">Locations are estimated from your own measurements, not official base-station positions. At least 5 GPS observations (≤ 50 m accuracy) are needed per site.</string>
     <plurals name="visits_sites_count">
@@ -539,7 +538,7 @@
     <string name="visits_method_centroid">Weighted centroid</string>
     <string name="visits_method_ta">TA multilateration</string>
     <string name="visits_site_confidence">Error radius</string>
-    <string name="visits_site_observations">Observations</string>
+    <string name="visits_site_observations">Position fixes</string>
     <string name="visits_map_title">Estimated sites</string>
     <string name="visits_map_disclaimer">Estimated from your own measurements — not official base-station locations.</string>
     <string name="visits_map_tap_hint">Tap a marker to inspect a site.</string>
@@ -562,7 +561,7 @@
     <string name="ledger_sort_recent">Recently used</string>
     <string name="ledger_sort_near">Nearest</string>
     <string name="ledger_sort_strongest">Strongest</string>
-    <string name="ledger_sort_visits">Most used</string>
+    <string name="ledger_sort_visits">Most connected</string>
     <string name="ledger_sort_newest">Newest finds</string>
     <string name="ledger_estimated">Located</string>
     <string name="ledger_almost">Almost located</string>
@@ -582,6 +581,13 @@
     <string name="site_days_all">Show all days</string>
     <string name="site_day_open">Open this day on the map</string>
     <string name="site_open">Open site record</string>
+    <string name="cells_sort_frequency">By frequency</string>
+    <string name="panel_fold">Show less</string>
+    <string name="panel_unfold">Show more</string>
+    <string name="site_open_short">Record</string>
+    <string name="site_coordinates">Coordinates</string>
+    <string name="site_rsrp_by_day">Best RSRP by day</string>
+    <string name="site_rsrp_by_day_summary">Best RSRP by day from %1$s to %2$s, between %3$d and %4$d dBm</string>
     <string name="site_reset">Estimate again</string>
     <string name="site_reset_body">Discards the observations behind this location and starts over from new ones. Its cells, name and note stay.</string>
     <string name="site_no_estimate">The observations so far do not give a location.</string>

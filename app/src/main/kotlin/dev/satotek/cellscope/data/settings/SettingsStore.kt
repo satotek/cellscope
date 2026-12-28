@@ -325,6 +325,9 @@ class SettingsStore internal constructor(
     val mapHexes = boolPref("map_hexes", false)
     val mapPeriod = stringPref("map_period", "")
 
+    /** Whether the chart of new finds over the site and cell lists is unfolded. */
+    val ledgerFindsOpen = boolPref("ledger_finds_open", true)
+
     val retentionDays = intPref(
         "storage_retention_days",
         RetentionPolicy.DEFAULT_RETENTION_DAYS,

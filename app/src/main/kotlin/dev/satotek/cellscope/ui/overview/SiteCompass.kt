@@ -6,6 +6,7 @@ import android.hardware.SensorEventListener
 import android.hardware.SensorManager
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -32,6 +33,7 @@ import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringArrayResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
@@ -108,7 +110,7 @@ internal fun rememberHeading(): State<Float?> {
  * once the site has been located, and says how sure that estimate is.
  */
 @Composable
-internal fun SiteCompassCard(site: SiteSummary, here: Pair<Double, Double>, fromLastFix: Boolean) {
+internal fun SiteCompassCard(site: SiteSummary, here: Pair<Double, Double>, fromLastFix: Boolean, onOpen: () -> Unit = {}) {
     val est = site.estimate ?: return
     val (lat, lon) = here
     val bearing = bearingDegrees(lat, lon, est.lat, est.lon)
@@ -116,9 +118,10 @@ internal fun SiteCompassCard(site: SiteSummary, here: Pair<Double, Double>, from
     val point = stringArrayResource(R.array.compass_points)[compassPoint(bearing)]
     val heading = rememberHeading()
     val method = stringResource(if (est.method == EstimationMethod.TA_MULTILATERATION) R.string.compass_method_ta else R.string.compass_method_centroid)
-    val summary = "${site.label} · $point ${SiteMapGeoJson.formatDistance(distance)}"
+    val summary = "${site.title} · $point ${SiteMapGeoJson.formatDistance(distance)}"
     Row(
         Modifier.fillMaxWidth().clip(groupItemShape(0, 1, outer = 28.dp)).background(Palette.surface)
+            .clickable(role = Role.Button, onClickLabel = stringResource(R.string.site_open), onClick = onOpen)
             .semantics(mergeDescendants = true) { contentDescription = summary }
             .padding(horizontal = 18.dp, vertical = 14.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -127,7 +130,7 @@ internal fun SiteCompassCard(site: SiteSummary, here: Pair<Double, Double>, from
         Spacer(Modifier.width(16.dp))
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
             Text(
-                "${stringResource(R.string.compass_title)} · ${site.label}",
+                "${stringResource(R.string.compass_title)} · ${site.title}",
                 style = MaterialTheme.typography.labelMedium,
                 color = Palette.textDim,
             )

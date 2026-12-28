@@ -3,11 +3,10 @@ package dev.satotek.cellscope.ui.cells
 import android.content.ClipData
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -18,8 +17,11 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
@@ -120,7 +122,6 @@ private fun lostCells(history: List<SignalSample>, present: Set<String>): List<L
     return seen.values.toList()
 }
 
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun CellsScreen(
     s: Snapshot,
@@ -131,6 +132,7 @@ fun CellsScreen(
     onOpenSite: (String) -> Unit = {},
     /** The tab's own section switch, under the title so it scrolls away with it. */
     switcher: (@Composable () -> Unit)? = null,
+    listState: LazyListState = rememberLazyListState(),
 ) {
     // Held as state objects and read only inside CellSheetHost, so opening or closing the sheet
     // does not recompose the whole list in the frame the sheet's window goes away.
@@ -181,6 +183,7 @@ fun CellsScreen(
 
     LazyColumn(
         Modifier.fillMaxSize(),
+        state = listState,
         contentPadding = PaddingValues(start = 16.dp, top = 16.dp, end = 16.dp, bottom = 16.dp + LocalFabClearance.current),
         // Rows in a section join with tight seams; the section labels carry the space between groups.
         verticalArrangement = Arrangement.spacedBy(2.dp),
@@ -236,10 +239,13 @@ fun CellsScreen(
             }
         }
         item(key = "filter") {
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                FilterChip(selected = band == null, onClick = { band = null }, label = { Text(stringResource(R.string.cells_all)) })
+            Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                SortChip(
+                    current = byStrength,
+                    choices = listOf(true to stringResource(R.string.cells_sort_strength), false to stringResource(R.string.cells_sort_frequency)),
+                    onPick = { byStrength = it },
+                )
                 bands.forEach { b -> FilterChip(selected = band == b, onClick = { band = if (band == b) null else b }, label = { Text(b) }) }
-                FilterChip(selected = byStrength, onClick = { byStrength = !byStrength }, label = { Text(stringResource(R.string.cells_sort_strength)) })
                 FilterChip(selected = hideWeak, onClick = { hideWeak = !hideWeak }, label = { Text(stringResource(R.string.cells_hide_weak, -WEAK_DBM)) })
             }
         }

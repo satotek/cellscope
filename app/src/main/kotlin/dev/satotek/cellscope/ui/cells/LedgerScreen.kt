@@ -29,6 +29,8 @@ import androidx.compose.material.icons.filled.ArrowDropDown
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.outlined.ExpandLess
+import androidx.compose.material.icons.outlined.ExpandMore
 import androidx.compose.material.icons.outlined.FileDownload
 import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material.icons.outlined.Map
@@ -59,6 +61,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -119,6 +122,9 @@ internal fun shortWhen(t: Long, now: Long = System.currentTimeMillis()): String 
     return at.format(DateTimeFormatter.ofPattern(pattern))
 }
 
+internal fun clockTime(t: Long): String =
+    Instant.ofEpochMilli(t).atZone(ZoneId.systemDefault()).format(DateTimeFormatter.ofPattern("H:mm"))
+
 /** Every site or cell ever connected to, to search, narrow and order. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -130,6 +136,7 @@ internal fun LedgerScreen(
     hasPlace: Boolean,
     carriersReady: Boolean,
     switcher: @Composable () -> Unit,
+    onOpenSite: (String) -> Unit,
     onOpen: (LedgerRow) -> Unit,
 ) {
     val isSites = section == CellsSection.SITES
@@ -150,6 +157,8 @@ internal fun LedgerScreen(
     val shown = remember(rows, filter, query, effectiveSort, carriersReady) {
         Ledger.sort(Ledger.filter(rows, filter, query.orEmpty(), Carriers::peek), effectiveSort)
     }
+    val sections = remember(shown, effectiveSort) { Ledger.sections(shown, effectiveSort) }
+    val foundOpen by vm.ledgerFindsOpen.collectAsStateWithLifecycle()
     val found = remember(rows, today) { Ledger.discoveries(rows, today, DISCOVERY_DAYS) }
     // A new order or filter is read from its top.
     var settled by remember { mutableStateOf(Triple(filter, effectiveSort, query)) }
@@ -235,14 +244,26 @@ internal fun LedgerScreen(
         if (migration.failedVisits.isNotEmpty()) item(key = "migration") { StructuredMigrationWarningPanel(migration.failedVisits) }
         if (rows.isNotEmpty()) {
             item(key = "found") {
-                DiscoveryCard(found, today, isSites, selected = filter.foundOn) { filter = filter.copy(foundOn = it.takeIf { d -> d != filter.foundOn }) }
+                DiscoveryCard(found, today, isSites, foundOpen, onFold = { vm.setLedgerFindsOpen(!foundOpen) }, selected = filter.foundOn) { filter = filter.copy(foundOn = it.takeIf { d -> d != filter.foundOn }) }
             }
             item(key = "filters") {
                 FilterRow(filter, sort, hasPlace, onFilter = { filter = it }, onSort = { sort = it }, onOpenSheet = { showFilter = true })
             }
         }
-        itemsIndexed(shown, key = { _, r -> r.key }) { i, r ->
-            LedgerRowItem(r, effectiveSort, CellDay.dayOf(r.firstSeen) == today, groupItemShape(i, shown.size)) { onOpen(r) }
+        sections.forEach { (day, part) ->
+            if (day != null) {
+                stickyHeader(key = "day:$day") {
+                    Text(
+                        "${dayHeading(day, today)} · ${part.size}",
+                        style = MaterialTheme.typography.titleSmall,
+                        color = Palette.textDim,
+                        modifier = Modifier.fillMaxWidth().background(Palette.bg).padding(top = 12.dp, bottom = 6.dp),
+                    )
+                }
+            }
+            itemsIndexed(part, key = { _, r -> r.key }) { i, r ->
+                LedgerRowItem(r, effectiveSort, CellDay.dayOf(r.firstSeen) == today, groupItemShape(i, part.size)) { onOpen(r) }
+            }
         }
         if (shown.isEmpty()) {
             item(key = "empty") {
@@ -285,19 +306,59 @@ internal fun LedgerScreen(
             confirmButton = { TextButton(onClick = { showAbout = false }) { Text(stringResource(R.string.close)) } },
         )
     }
-    if (showMap) SitesMapDialog(sites = shown.mapNotNull { it.site }, onDismiss = { showMap = false })
+    if (showMap) {
+        SitesMapDialog(
+            sites = shown.mapNotNull { it.site },
+            onOpenSite = {
+                showMap = false
+                onOpenSite(it)
+            },
+            onDismiss = { showMap = false },
+        )
+    }
 }
 
-/** New finds a day over the last two weeks; a bar narrows the list to that day's. */
 @Composable
-private fun DiscoveryCard(found: List<Int>, today: Long, isSites: Boolean, selected: Long?, onPick: (Long) -> Unit) {
+private fun dayHeading(day: Long, today: Long): String = when (day) {
+    today -> stringResource(R.string.map_period_today)
+
+    today - 1 -> stringResource(R.string.map_period_yesterday)
+
+    else -> {
+        val date = LocalDate.ofEpochDay(day)
+        val pattern = if (date.year == LocalDate.ofEpochDay(today).year) "M/d (E)" else "yyyy/M/d (E)"
+        date.format(DateTimeFormatter.ofPattern(pattern, LocalConfiguration.current.locales[0]))
+    }
+}
+
+/**
+ * New finds a day over the last two weeks; a bar narrows the list to that day's. Folded, only the
+ * counts stay.
+ */
+@Composable
+private fun DiscoveryCard(
+    found: List<Int>,
+    today: Long,
+    isSites: Boolean,
+    open: Boolean,
+    onFold: () -> Unit,
+    selected: Long?,
+    onPick: (Long) -> Unit,
+) {
     val date = remember { DateTimeFormatter.ofPattern("M/d") }
     val max = found.max().coerceAtLeast(1)
     Column(
         Modifier.fillMaxWidth().padding(vertical = 6.dp).clip(RoundedCornerShape(20.dp)).background(Palette.surface).padding(horizontal = 16.dp, vertical = 12.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        Row {
+        Row(
+            Modifier.clickable(
+                role = Role.Button,
+                onClickLabel = stringResource(if (open) R.string.panel_fold else R.string.panel_unfold),
+                onClick = onFold,
+            ),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
             Text(
                 stringResource(if (isSites) R.string.ledger_found_sites else R.string.ledger_found_cells),
                 style = MaterialTheme.typography.titleSmall,
@@ -310,7 +371,9 @@ private fun DiscoveryCard(found: List<Int>, today: Long, isSites: Boolean, selec
                 style = MaterialTheme.typography.bodyMedium,
                 color = Palette.textDim,
             )
+            Icon(if (open) Icons.Outlined.ExpandLess else Icons.Outlined.ExpandMore, null, Modifier.padding(start = 6.dp).size(20.dp), tint = Palette.textDim)
         }
+        if (!open) return@Column
         Row(Modifier.fillMaxWidth().height(48.dp), horizontalArrangement = Arrangement.spacedBy(3.dp)) {
             found.forEachIndexed { i, n ->
                 val day = today - (found.size - 1 - i)
@@ -372,28 +435,13 @@ private fun FilterRow(
     onSort: (LedgerSort) -> Unit,
     onOpenSheet: () -> Unit,
 ) {
-    var sorting by remember { mutableStateOf(false) }
     Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(bottom = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        Box {
-            FilterChip(
-                selected = false,
-                onClick = { sorting = true },
-                label = { Text(stringResource(sort.label)) },
-                trailingIcon = { Icon(Icons.Filled.ArrowDropDown, null, Modifier.size(18.dp)) },
-            )
-            DropdownMenu(sorting, onDismissRequest = { sorting = false }) {
-                LedgerSort.entries.forEach {
-                    DropdownMenuItem(
-                        text = { Text(stringResource(it.label), color = if (it == sort) Palette.accent else Palette.text) },
-                        enabled = it != LedgerSort.NEAR || hasPlace,
-                        onClick = {
-                            sorting = false
-                            onSort(it)
-                        },
-                    )
-                }
-            }
-        }
+        SortChip(
+            current = sort,
+            choices = LedgerSort.entries.map { it to stringResource(it.label) },
+            enabled = { it != LedgerSort.NEAR || hasPlace },
+            onPick = onSort,
+        )
         filter.foundOn?.let { day ->
             FilterChip(
                 selected = true,
@@ -413,6 +461,32 @@ private fun FilterRow(
                 onClick = { onFilter(filter.copy(status = filter.status.toggled(it))) },
                 label = { Text(stringResource(it.label)) },
             )
+        }
+    }
+}
+
+/** The order of a list, at the head of its chips; it opens a menu, unlike the filters after it. */
+@Composable
+internal fun <T> SortChip(current: T, choices: List<Pair<T, String>>, enabled: (T) -> Boolean = { true }, onPick: (T) -> Unit) {
+    var open by remember { mutableStateOf(false) }
+    Box {
+        FilterChip(
+            selected = false,
+            onClick = { open = true },
+            label = { Text(choices.first { it.first == current }.second) },
+            trailingIcon = { Icon(Icons.Filled.ArrowDropDown, null, Modifier.size(18.dp)) },
+        )
+        DropdownMenu(open, onDismissRequest = { open = false }) {
+            choices.forEach { (value, name) ->
+                DropdownMenuItem(
+                    text = { Text(name, color = if (value == current) Palette.accent else Palette.text) },
+                    enabled = enabled(value),
+                    onClick = {
+                        open = false
+                        onPick(value)
+                    },
+                )
+            }
         }
     }
 }
@@ -512,7 +586,10 @@ private fun LedgerRowItem(r: LedgerRow, sort: LedgerSort, isNew: Boolean, shape:
 
                     LedgerSort.VISITS -> stringResource(R.string.ledger_visits, r.visits)
 
-                    LedgerSort.NEWEST -> shortWhen(r.firstSeen)
+                    // The date is in the heading above.
+                    LedgerSort.NEWEST -> clockTime(r.firstSeen)
+
+                    LedgerSort.RECENT -> clockTime(r.lastSeen)
 
                     else -> shortWhen(r.lastSeen)
                 },

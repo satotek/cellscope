@@ -107,6 +107,7 @@ import dev.satotek.cellscope.ui.overview.OverviewScreen
 import dev.satotek.cellscope.ui.signal.SignalScreen
 import dev.satotek.cellscope.ui.snapshot.SnapshotCaptureHost
 import dev.satotek.cellscope.ui.theme.Palette
+import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.launch
 
 private enum class Tab(@param:StringRes val labelRes: Int, val icon: ImageVector) {
@@ -157,12 +158,37 @@ fun CellScopeRoot(
     val snapshotRender by vm.snapshotRender.collectAsStateWithLifecycle()
     var tab by rememberSaveable { mutableIntStateOf(0) }
     var cellsSection by rememberSaveable { mutableStateOf(CellsSection.LIVE) }
-    var sitePageOpen by rememberSaveable { mutableStateOf(false) }
+    var openSite by rememberSaveable { mutableStateOf<String?>(null) }
+    // The tab a site's page was opened from, when that was not the list it belongs to.
+    var siteFrom by rememberSaveable { mutableStateOf<Int?>(null) }
     val cellsHolder = rememberSaveableStateHolder()
     // The map opened from a site's page leads back to it; opened from the bar it leaves the app.
     var mapFromCells by rememberSaveable { mutableStateOf(false) }
     LaunchedEffect(tab) { if (tab != Tab.MAP.ordinal) mapFromCells = false }
     BackHandler(enabled = mapFromCells && tab == Tab.MAP.ordinal) { tab = Tab.CELLS.ordinal }
+    val closeSite = {
+        siteFrom?.let {
+            // The map forgets its selection when left, so it is told again what was being looked at.
+            if (it == Tab.MAP.ordinal) vm.showOnMap(vm.mapPeriod.value, openSite)
+            tab = it
+        }
+        siteFrom = null
+        openSite = null
+    }
+    BackHandler(enabled = siteFrom != null && tab == Tab.CELLS.ordinal) { closeSite() }
+    val showSite = { key: String ->
+        siteFrom = tab
+        openSite = key
+        tab = Tab.CELLS.ordinal
+    }
+    val cellsReselected = remember { MutableSharedFlow<Unit>(extraBufferCapacity = 1) }
+    val selectTab = { i: Int ->
+        if (i == tab && i == Tab.CELLS.ordinal) {
+            if (openSite != null) openSite = null else cellsReselected.tryEmit(Unit)
+        }
+        siteFrom = null
+        tab = i
+    }
     val homeEditing by vm.homeEditing.collectAsStateWithLifecycle()
     // Settings can ask for the Home editor; follow it there, and drop it if the user leaves Home.
     LaunchedEffect(homeEditing) { if (homeEditing) tab = Tab.OVERVIEW.ordinal }
@@ -280,7 +306,7 @@ fun CellScopeRoot(
                     val label = stringResource(t.labelRes)
                     NavigationSuiteItem(
                         selected = tab == i,
-                        onClick = { tab = i },
+                        onClick = { selectTab(i) },
                         // Each item lays itself out for a bar or a rail; it must be told which one it is in.
                         navigationSuiteType = navType,
                         icon = { Icon(t.icon, label) },
@@ -294,7 +320,7 @@ fun CellScopeRoot(
             val fabShown = state.permissionsGranted && state.sims.size >= 2 &&
                 // Home has its own SIM cards, so the selector would only duplicate them there.
                 // The ledger covers every SIM, so there is nothing to select on it.
-                (Tab.entries[tab] == Tab.SIGNAL || (Tab.entries[tab] == Tab.CELLS && cellsSection == CellsSection.LIVE && !sitePageOpen))
+                (Tab.entries[tab] == Tab.SIGNAL || (Tab.entries[tab] == Tab.CELLS && cellsSection == CellsSection.LIVE && openSite == null))
             var fabHeightPx by remember { mutableIntStateOf(0) }
             // The selector's own height (it grows with font scale) plus the scaffold's 16dp FAB margin
             // and a gap, so the last card stops above it rather than under it.
@@ -365,6 +391,7 @@ fun CellScopeRoot(
                                                     pattern = homePattern,
                                                     layout = layout,
                                                     site = servingSite,
+                                                    onOpenSite = showSite,
                                                     here = state.location ?: lastFix?.let { it.lat to it.lon },
                                                     hereFromLastFix = state.location == null && lastFix != null,
                                                     capturing = snapshotState is SnapshotState.Capturing,
@@ -396,10 +423,22 @@ fun CellScopeRoot(
 
                                             // Its search, filter and open page wait for the reader to come back from the map.
                                             Tab.CELLS -> cellsHolder.SaveableStateProvider("cells") {
-                                                CellsTab(vm, state, cellsSection, onSection = { cellsSection = it }, onSitePage = { sitePageOpen = it }, onOpenMap = {
-                                                    mapFromCells = true
-                                                    tab = Tab.MAP.ordinal
-                                                })
+                                                CellsTab(
+                                                    vm = vm,
+                                                    s = state,
+                                                    section = cellsSection,
+                                                    onSection = { cellsSection = it },
+                                                    siteKey = openSite,
+                                                    onOpenSite = { openSite = it },
+                                                    onCloseSite = closeSite,
+                                                    ownsBack = siteFrom == null,
+                                                    reselected = cellsReselected,
+                                                    onOpenMap = {
+                                                        siteFrom = null
+                                                        mapFromCells = true
+                                                        tab = Tab.MAP.ordinal
+                                                    },
+                                                )
                                             }
 
                                             Tab.SIGNAL -> {
@@ -418,7 +457,7 @@ fun CellScopeRoot(
 
                                             Tab.MAP -> {
                                                 val history by vm.history.collectAsStateWithLifecycle()
-                                                MapScreen(vm, state, history)
+                                                MapScreen(vm, state, history, onOpenSite = showSite)
                                             }
 
                                             Tab.MORE -> MoreScreen(vm, state, onExit = onExit)
@@ -485,7 +524,7 @@ fun CellScopeRoot(
             NavBall(
                 items = Tab.entries.map { NavBallItem(stringResource(it.labelRes), it.icon) },
                 selected = tab,
-                onSelect = { tab = it },
+                onSelect = selectTab,
                 atStart = ballAtStart,
                 modifier = Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Bottom + WindowInsetsSides.Horizontal)),
             )

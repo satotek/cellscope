@@ -114,6 +114,7 @@ fun OverviewScreen(
     layout: List<HomeCardSlot> = HomeLayout.DEFAULT,
     /** The serving cell's located site, for the compass; null until the site has an estimate. */
     site: SiteSummary? = null,
+    onOpenSite: (String) -> Unit = {},
     /** Where the phone is, or was last seen when [hereFromLastFix]. */
     here: Pair<Double, Double>? = null,
     hereFromLastFix: Boolean = false,
@@ -155,7 +156,7 @@ fun OverviewScreen(
             HomeCard.STANDBY -> StandbySimCard(s, onSelectSub)
             HomeCard.NETWORK -> NetworkChips(s, opts.networkChips)
             HomeCard.TICKER -> EventTicker(history)
-            HomeCard.SITE -> if (site != null && here != null) SiteCompassCard(site, here, hereFromLastFix)
+            HomeCard.SITE -> if (site != null && here != null) SiteCompassCard(site, here, hereFromLastFix, onOpen = { onOpenSite(site.key) })
             HomeCard.CA -> if (cc.isNotEmpty()) CarrierAggregationCard(cc, s.privilege, listOfNotNull(s.serving) + s.secondaries, s.guessedSecondaries) else SecondaryCard(s.secondaries)
             HomeCard.NEIGHBOURS -> NeighboursCard(s, onShowAllCells, opts.neighbourCount)
         }

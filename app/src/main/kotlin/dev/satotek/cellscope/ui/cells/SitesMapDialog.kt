@@ -2,6 +2,7 @@ package dev.satotek.cellscope.ui.cells
 
 import android.content.ComponentCallbacks2
 import android.content.res.Configuration
+import android.graphics.PointF
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -15,6 +16,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.systemBarsPadding
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Close
@@ -66,6 +68,7 @@ import dev.satotek.cellscope.ui.components.Panel
 import dev.satotek.cellscope.ui.components.SelectedSitePanel
 import dev.satotek.cellscope.ui.components.SiteMapColours
 import dev.satotek.cellscope.ui.components.ratColorExpression
+import dev.satotek.cellscope.ui.map.MapOverlayTheme
 import dev.satotek.cellscope.ui.theme.Numeric
 import dev.satotek.cellscope.ui.theme.Palette
 import org.maplibre.android.camera.CameraPosition
@@ -103,6 +106,9 @@ private const val MAX_SITE_FIT_ZOOM = 16.5
 private const val SINGLE_SITE_ZOOM = 15.0
 private const val MIN_SPAN_DEG = 1e-4
 
+/** The folded panel with its margin and the marker's own size. */
+private const val PANEL_COVER_DP = 116f
+
 /**
  * Full-screen dialog displaying estimated base-station locations and their geographic confidence
  * circles on the app's themed MapLibre basemap.
@@ -111,6 +117,7 @@ private const val MIN_SPAN_DEG = 1e-4
 fun SitesMapDialog(
     sites: List<SiteSummary>,
     initialSiteKey: String? = null,
+    onOpenSite: ((String) -> Unit)? = null,
     onDismiss: () -> Unit,
 ) {
     val estimated = remember(sites) { sites.filter { it.estimate != null } }
@@ -138,28 +145,40 @@ fun SitesMapDialog(
                     }
                 }
                 Spacer(Modifier.height(8.dp))
-                SitesMapCanvas(
-                    sites = estimated,
-                    selectedKey = selectedKey,
-                    initialFocusKey = initialSiteKey,
-                    onSelect = { selectedKey = it },
-                    modifier = Modifier.fillMaxWidth().weight(1f),
-                )
+                // Over the map rather than under it: a map that changes height with every pick jumps.
+                Box(Modifier.fillMaxWidth().weight(1f)) {
+                    SitesMapCanvas(
+                        sites = estimated,
+                        selectedKey = selectedKey,
+                        initialFocusKey = initialSiteKey,
+                        onSelect = { selectedKey = it },
+                        modifier = Modifier.fillMaxSize(),
+                    )
+                    Box(Modifier.align(Alignment.BottomCenter).padding(start = 8.dp, end = 8.dp, bottom = 20.dp)) {
+                        MapOverlayTheme {
+                            if (selected != null) {
+                                SelectedSitePanel(
+                                    selected,
+                                    onDismiss = { selectedKey = null },
+                                    onOpen = onOpenSite?.let { { it(selected.key) } },
+                                    compact = true,
+                                )
+                            } else {
+                                Text(
+                                    stringResource(R.string.visits_map_tap_hint),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = Palette.textDim,
+                                    modifier = Modifier.clip(CircleShape).background(Palette.surface).padding(horizontal = 14.dp, vertical = 8.dp),
+                                )
+                            }
+                        }
+                    }
+                }
                 Spacer(Modifier.height(8.dp))
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                     Legend(Palette.nr, "5G NR")
                     Legend(Palette.lte, "LTE")
                     Legend(Palette.wcdma, "WCDMA")
-                }
-                Spacer(Modifier.height(8.dp))
-                if (selected != null && selected.estimate != null) {
-                    SelectedSitePanel(selected)
-                } else {
-                    Text(
-                        stringResource(R.string.visits_map_tap_hint),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = Palette.textDim,
-                    )
                 }
             }
         }
@@ -416,10 +435,24 @@ private fun SitesMapCanvas(
             focusedInitially = true
             fitted = false
             map.moveCamera(CameraUpdateFactory.newLatLngZoom(LatLng(initial.lat, initial.lon), SINGLE_SITE_ZOOM))
-        } else if (fitted || fitTrigger > 0) {
+        } else if (fitted) {
             focusedInitially = true
             fitCameraToSites(map, sites, pad)
             fitted = true
+        }
+    }
+
+    // Only as far as it takes to bring a picked marker out from under its panel.
+    LaunchedEffect(mapRef, selectedKey) {
+        val map = mapRef ?: return@LaunchedEffect
+        // The site the map opens on is centred anyway, and that move may still be to come.
+        if (selectedKey == initialFocusKey) return@LaunchedEffect
+        val est = sites.firstOrNull { it.key == selectedKey }?.estimate ?: return@LaunchedEffect
+        val over = map.projection.toScreenLocation(LatLng(est.lat, est.lon)).y - (viewSize.height - PANEL_COVER_DP * density)
+        if (viewSize.height > 0 && over > 0 && over < PANEL_COVER_DP * density) {
+            fitted = false
+            val centre = map.projection.fromScreenLocation(PointF(viewSize.width / 2f, viewSize.height / 2f + over))
+            map.animateCamera(CameraUpdateFactory.newLatLng(centre), 200)
         }
     }
 

@@ -13,6 +13,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
@@ -31,6 +32,7 @@ import dev.satotek.cellscope.ui.components.PagedContent
 import dev.satotek.cellscope.ui.map.MapPeriod
 import dev.satotek.cellscope.ui.map.SessionTrack
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.withContext
 import kotlin.math.roundToInt
 
@@ -49,21 +51,34 @@ fun CellsTab(
     s: Snapshot,
     section: CellsSection,
     onSection: (CellsSection) -> Unit,
+    /** The site whose page covers the list, if any. */
+    siteKey: String?,
+    onOpenSite: (String) -> Unit,
+    onCloseSite: () -> Unit,
+    /** Whether back from a page leads to the list; otherwise the caller takes it elsewhere. */
+    ownsBack: Boolean,
+    /** The tab was tapped while already open: back to the top. */
+    reselected: Flow<Unit>,
     onOpenMap: () -> Unit,
-    /** Whether a site's page covers the list. */
-    onSitePage: (Boolean) -> Unit = {},
 ) {
     val sites by vm.siteSummaries.collectAsStateWithLifecycle()
     val cells by vm.visitedCells.collectAsStateWithLifecycle()
     val gnbBits by vm.gnbBits.collectAsStateWithLifecycle()
 
-    var siteKey by rememberSaveable { mutableStateOf<String?>(null) }
-    LaunchedEffect(siteKey != null) { onSitePage(siteKey != null) }
     var cellKey by rememberSaveable { mutableStateOf<String?>(null) }
     var siteMap by rememberSaveable { mutableStateOf<String?>(null) }
     // Up here because a site's page takes the list out of composition, and back should find it as it was.
     val siteList = rememberLedgerState()
     val cellList = rememberLedgerState()
+    val liveList = rememberLazyListState()
+    val currentList by rememberUpdatedState(
+        when (section) {
+            CellsSection.LIVE -> liveList
+            CellsSection.SITES -> siteList.list
+            CellsSection.CELLS -> cellList.list
+        },
+    )
+    LaunchedEffect(reselected) { reselected.collect { currentList.scrollToItem(0) } }
 
     val lastFix by produceState<LastFix?>(null, s.location == null) {
         value = if (s.location == null) vm.latestFix() else null
@@ -82,7 +97,7 @@ fun CellsTab(
     val openDay = { t: Long, key: String? ->
         val day = SessionTrack.dayRange(t)
         val period = if (System.currentTimeMillis() in day) MapPeriod.Today else MapPeriod.Range(day.first, day.last)
-        vm.showOnMap(period.encode(), key)
+        vm.showOnMap(period.encode(), key, at = t)
         cellKey = null
         onOpenMap()
     }
@@ -115,9 +130,9 @@ fun CellsTab(
     val page = CellsPage(siteKey)
     PagedContent(
         page = page,
-        parent = if (siteKey != null) CellsPage(null) else null,
+        parent = if (siteKey != null && ownsBack) CellsPage(null) else null,
         depthOf = { if (it.site == null) 0 else 1 },
-        onBack = { siteKey = null },
+        onBack = onCloseSite,
         label = "cells",
     ) { shown ->
         val key = shown.site
@@ -129,7 +144,7 @@ fun CellsTab(
                     site = site,
                     cells = remember(key, cells, gnbBits) { SiteSummaries.cellsOf(key, cells, gnbBits) },
                     here = here,
-                    onBack = { siteKey = null },
+                    onBack = onCloseSite,
                     onOpenCell = { cellKey = it },
                     onShowOnSiteMap = { siteMap = key },
                     canOpenDay = canOpenDay,
@@ -137,23 +152,23 @@ fun CellsTab(
                 )
             } else if (sites.isNotEmpty()) {
                 // Deleted, or renumbered by a change of the gNB length.
-                LaunchedEffect(key) { siteKey = null }
+                LaunchedEffect(key) { onCloseSite() }
             }
         } else {
             when (section) {
                 CellsSection.LIVE -> {
                     val history by vm.history.collectAsStateWithLifecycle()
-                    CellsScreen(s, history, cells, sites, gnbBits, onOpenSite = { siteKey = it }, switcher = switcher)
+                    CellsScreen(s, history, cells, sites, gnbBits, onOpenSite = onOpenSite, switcher = switcher, listState = liveList)
                 }
 
                 CellsSection.SITES -> {
                     val rows = remember(sites, here) { Ledger.siteRows(sites, here) }
-                    LedgerScreen(vm, section, siteList, rows, here != null, carriersReady, switcher) { siteKey = it.key }
+                    LedgerScreen(vm, section, siteList, rows, here != null, carriersReady, switcher, onOpenSite) { onOpenSite(it.key) }
                 }
 
                 CellsSection.CELLS -> {
                     val rows = remember(cells, sites, gnbBits, here) { Ledger.cellRows(cells, sites, gnbBits, here) }
-                    LedgerScreen(vm, section, cellList, rows, here != null, carriersReady, switcher) { cellKey = it.key }
+                    LedgerScreen(vm, section, cellList, rows, here != null, carriersReady, switcher, onOpenSite) { cellKey = it.key }
                 }
             }
         }
@@ -171,7 +186,7 @@ fun CellsTab(
                 onOpenSite = site?.takeIf { it.key != siteKey }?.let {
                     {
                         cellKey = null
-                        siteKey = it.key
+                        onOpenSite(it.key)
                     }
                 },
                 canOpenDay = canOpenDay,
@@ -181,7 +196,15 @@ fun CellsTab(
         }
     }
     siteMap?.let { focus ->
-        SitesMapDialog(sites = sites, initialSiteKey = focus, onDismiss = { siteMap = null })
+        SitesMapDialog(
+            sites = sites,
+            initialSiteKey = focus,
+            onOpenSite = {
+                siteMap = null
+                onOpenSite(it)
+            },
+            onDismiss = { siteMap = null },
+        )
     }
 }
 
