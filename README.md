@@ -13,7 +13,7 @@ CellScope is a native Android cellular radio monitor built with Kotlin and Jetpa
 - **Signal**: Serving and neighbour RSRP, RSRQ, and SINR charts over 1–60 min windows with cell-change markers, swipe/pinch time navigation, a recent RSRP track map (OpenStreetMap), and a tap-to-inspect detail sheet with a scrub cursor and landscape fullscreen view.
 - **Traffic**: Live mobile throughput and ping RTT charts, NDT7 speed tests (M-Lab or custom server), test history, and CSV export.
 - **Stats** (**More → Stats**): Time-weighted RAT/band share, signal-quality distribution, CA ratios, and throughput/RTT aggregates.
-- **Visited cells** (**More → Visited cells**): On-device ledger of serving cells seen on the selected SIM with first/last seen timestamps, best RSRP, visit count, search, and notes.
+- **Site and cell records** (**Cells → Sites / Cells**): On-device ledger of every site and cell each SIM has connected to. Filter by carrier, RAT, or band, sort by distance, strength, or use, see new finds per day, name sites, open any day a site was used on the map, and export KML, GeoJSON, or CSV.
 - **Logs** (**More → Logs**): Simultaneous CSV and JSONL recording, log **Replay** with pinch-to-zoom, an RSRP-colored drive map (OpenStreetMap), and import of logs from other devices.
 - **Snapshots** (**More → Snapshots**): Captures and shares a summary card image with an OpenStreetMap map of the current location (also saved to `Pictures/CellScope/` for gallery apps such as Google Photos).
 - **Backup** (**More → Backup**): Exports and restores all logs, snapshots, the visited-cell ledger, and settings in a single `.zip` archive.

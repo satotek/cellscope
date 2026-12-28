@@ -41,7 +41,7 @@ internal fun SelectedSitePanel(
     Panel(padding = 14.dp) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Text(
-                "${s.label} · ${s.rat}",
+                "${s.title} · ${s.rat}",
                 style = MaterialTheme.typography.titleSmall,
                 color = Palette.text,
                 modifier = Modifier.weight(1f),

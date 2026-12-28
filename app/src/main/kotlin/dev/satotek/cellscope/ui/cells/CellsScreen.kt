@@ -62,7 +62,6 @@ import dev.satotek.cellscope.data.model.HistoryWindow
 import dev.satotek.cellscope.data.model.Rat
 import dev.satotek.cellscope.data.model.SignalSample
 import dev.satotek.cellscope.data.model.Snapshot
-import dev.satotek.cellscope.data.visits.SiteSummaries
 import dev.satotek.cellscope.data.visits.SiteSummary
 import dev.satotek.cellscope.data.visits.VisitedCell
 import dev.satotek.cellscope.data.visits.VisitedSite
@@ -127,14 +126,15 @@ fun CellsScreen(
     s: Snapshot,
     history: HistoryWindow = HistoryWindow.EMPTY,
     visitedCells: List<VisitedCell> = emptyList(),
-    visitedSites: List<VisitedSite> = emptyList(),
+    sites: List<SiteSummary> = emptyList(),
     gnbBits: Int = 24,
+    onOpenSite: (String) -> Unit = {},
+    /** The tab's own section switch, under the title so it scrolls away with it. */
+    switcher: (@Composable () -> Unit)? = null,
 ) {
     // Held as state objects and read only inside CellSheetHost, so opening or closing the sheet
     // does not recompose the whole list in the frame the sheet's window goes away.
     val sheetKey = rememberSaveable { mutableStateOf<String?>(null) }
-    val mapFocus = rememberSaveable { mutableStateOf<String?>(null) }
-    val sites = remember(visitedCells, visitedSites, gnbBits) { SiteSummaries.build(visitedCells, visitedSites, gnbBits) }
     var band by rememberSaveable { mutableStateOf<String?>(null) }
     var hideWeak by rememberSaveable { mutableStateOf(false) }
     var byStrength by rememberSaveable { mutableStateOf(true) }
@@ -210,6 +210,7 @@ fun CellsScreen(
                 }
             }
         }
+        switcher?.let { item(key = "switcher") { it() } }
         frozen?.let { (f, _) ->
             item(key = "paused") {
                 val at = SimpleDateFormat("HH:mm:ss", LocalConfiguration.current.locales[0]).format(Date(f.lastUpdate))
@@ -295,19 +296,19 @@ fun CellsScreen(
             }
         }
     }
-    CellSheetHost(sheetKey, mapFocus, viewHistory, all, lost, visitedCells, sites, gnbBits)
+    CellSheetHost(sheetKey, viewHistory, all, lost, visitedCells, sites, gnbBits, onOpenSite)
 }
 
 @Composable
 private fun CellSheetHost(
     sheetKey: MutableState<String?>,
-    mapFocus: MutableState<String?>,
     viewHistory: HistoryWindow,
     all: List<CellEntry>,
     lost: List<LostCell>,
     visitedCells: List<VisitedCell>,
     sites: List<SiteSummary>,
     gnbBits: Int,
+    onOpenSite: (String) -> Unit,
 ) {
     sheetKey.value?.let { key ->
         val cell = all.firstOrNull { historyKey(it) == key }
@@ -324,17 +325,14 @@ private fun CellSheetHost(
             history = viewHistory,
             visit = visit,
             site = site,
-            onShowSite = site?.takeIf { it.estimate != null }?.let { found ->
+            onShowSite = site?.let { found ->
                 {
                     sheetKey.value = null
-                    mapFocus.value = found.key
+                    onOpenSite(found.key)
                 }
             },
             onDismiss = { sheetKey.value = null },
         )
-    }
-    mapFocus.value?.let { focus ->
-        SitesMapDialog(sites = sites.filter { it.estimate != null }, initialSiteKey = focus, onDismiss = { mapFocus.value = null })
     }
 }
 

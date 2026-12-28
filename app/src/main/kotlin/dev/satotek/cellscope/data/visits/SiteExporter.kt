@@ -48,6 +48,12 @@ object SiteExporter {
         }
     }
 
+    fun writeCells(dir: File, csv: String, stamp: String = timestamp()): File {
+        dir.mkdirs()
+        pruneStaleExports(dir)
+        return File(dir, "cellscope-cells-$stamp.csv").apply { writeText(csv, Charsets.UTF_8) }
+    }
+
     fun buildKml(sites: List<SiteSummary>, includeConfidenceCircles: Boolean = true): String {
         val estimated = sites.filter { it.estimate != null }
         return buildString {
@@ -90,7 +96,7 @@ object SiteExporter {
                 }
 
                 appendLine("    <Placemark>")
-                appendLine("      <name>${escapeXml(s.label)}</name>")
+                appendLine("      <name>${escapeXml(s.title)}</name>")
                 appendLine("      <styleUrl>#$styleId</styleUrl>")
                 appendLine("      <description>${escapeXml(desc)}</description>")
                 appendLine("      <ExtendedData>")
@@ -228,7 +234,7 @@ object SiteExporter {
     private fun pruneStaleExports(dir: File) {
         val cutoff = System.currentTimeMillis() - STALE_EXPORT_MS
         dir.listFiles()?.forEach { f ->
-            if (f.isFile && f.name.startsWith("cellscope-sites-") && f.lastModified() < cutoff) {
+            if (f.isFile && (f.name.startsWith("cellscope-sites-") || f.name.startsWith("cellscope-cells-")) && f.lastModified() < cutoff) {
                 f.delete()
             }
         }

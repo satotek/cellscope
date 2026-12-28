@@ -2,6 +2,7 @@ package dev.satotek.cellscope.ui
 
 import android.Manifest
 import android.content.pm.PackageManager
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.annotation.StringRes
@@ -62,6 +63,7 @@ import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -86,8 +88,8 @@ import dev.satotek.cellscope.SnapshotState
 import dev.satotek.cellscope.data.map.SiteMapGeoJson
 import dev.satotek.cellscope.data.snapshot.SnapshotWriter
 import dev.satotek.cellscope.data.storage.LastFix
-import dev.satotek.cellscope.data.visits.SiteSummaries
-import dev.satotek.cellscope.ui.cells.CellsScreen
+import dev.satotek.cellscope.ui.cells.CellsSection
+import dev.satotek.cellscope.ui.cells.CellsTab
 import dev.satotek.cellscope.ui.components.NavBall
 import dev.satotek.cellscope.ui.components.NavBallClearance
 import dev.satotek.cellscope.ui.components.NavBallItem
@@ -154,6 +156,13 @@ fun CellScopeRoot(
     val snapshotState by vm.snapshotState.collectAsStateWithLifecycle()
     val snapshotRender by vm.snapshotRender.collectAsStateWithLifecycle()
     var tab by rememberSaveable { mutableIntStateOf(0) }
+    var cellsSection by rememberSaveable { mutableStateOf(CellsSection.LIVE) }
+    var sitePageOpen by rememberSaveable { mutableStateOf(false) }
+    val cellsHolder = rememberSaveableStateHolder()
+    // The map opened from a site's page leads back to it; opened from the bar it leaves the app.
+    var mapFromCells by rememberSaveable { mutableStateOf(false) }
+    LaunchedEffect(tab) { if (tab != Tab.MAP.ordinal) mapFromCells = false }
+    BackHandler(enabled = mapFromCells && tab == Tab.MAP.ordinal) { tab = Tab.CELLS.ordinal }
     val homeEditing by vm.homeEditing.collectAsStateWithLifecycle()
     // Settings can ask for the Home editor; follow it there, and drop it if the user leaves Home.
     LaunchedEffect(homeEditing) { if (homeEditing) tab = Tab.OVERVIEW.ordinal }
@@ -284,7 +293,8 @@ fun CellScopeRoot(
         ) {
             val fabShown = state.permissionsGranted && state.sims.size >= 2 &&
                 // Home has its own SIM cards, so the selector would only duplicate them there.
-                Tab.entries[tab] in listOf(Tab.CELLS, Tab.SIGNAL)
+                // The ledger covers every SIM, so there is nothing to select on it.
+                (Tab.entries[tab] == Tab.SIGNAL || (Tab.entries[tab] == Tab.CELLS && cellsSection == CellsSection.LIVE && !sitePageOpen))
             var fabHeightPx by remember { mutableIntStateOf(0) }
             // The selector's own height (it grows with font scale) plus the scaffold's 16dp FAB margin
             // and a gap, so the last card stops above it rather than under it.
@@ -341,19 +351,9 @@ fun CellScopeRoot(
                                                 val homeCardOptions by vm.homeCardOptions.collectAsStateWithLifecycle()
                                                 val cardOptions = remember(homeCardOptions) { HomeCardOptions.parse(homeCardOptions) }
                                                 val siteShown = layout.any { it.card == HomeCard.SITE && it.visible }
-                                                val visitedCells by vm.visitedCells.collectAsStateWithLifecycle()
-                                                val visitedSites by vm.visitedSites.collectAsStateWithLifecycle()
-                                                val gnbBits by vm.gnbBits.collectAsStateWithLifecycle()
-                                                // Only worked out while the compass is on Home; the join walks every visited cell.
-                                                val servingSite = remember(siteShown, state.serving, visitedCells, visitedSites, gnbBits) {
-                                                    if (!siteShown) {
-                                                        null
-                                                    } else {
-                                                        SiteMapGeoJson.findServingSite(
-                                                            state.serving,
-                                                            SiteSummaries.build(visitedCells, visitedSites, gnbBits).filter { it.estimate != null },
-                                                        )
-                                                    }
+                                                val sites by vm.siteSummaries.collectAsStateWithLifecycle()
+                                                val servingSite = remember(siteShown, state.serving, sites) {
+                                                    if (siteShown) SiteMapGeoJson.findServingSite(state.serving, sites) else null
                                                 }
                                                 // Indoors GPS may never fix; the last recorded fix still points the needle, flagged as old.
                                                 val lastFix by produceState<LastFix?>(null, siteShown && servingSite != null && state.location == null) {
@@ -368,7 +368,10 @@ fun CellScopeRoot(
                                                     here = state.location ?: lastFix?.let { it.lat to it.lon },
                                                     hereFromLastFix = state.location == null && lastFix != null,
                                                     capturing = snapshotState is SnapshotState.Capturing,
-                                                    onShowAllCells = { tab = Tab.CELLS.ordinal },
+                                                    onShowAllCells = {
+                                                        cellsSection = CellsSection.LIVE
+                                                        tab = Tab.CELLS.ordinal
+                                                    },
                                                     onSelectSub = selectSub,
                                                     onEnterPip = onEnterPip,
                                                     onTakeSnapshot = { vm.takeSnapshot() },
@@ -391,12 +394,12 @@ fun CellScopeRoot(
                                                 )
                                             }
 
-                                            Tab.CELLS -> {
-                                                val history by vm.history.collectAsStateWithLifecycle()
-                                                val visitedCells by vm.visitedCells.collectAsStateWithLifecycle()
-                                                val visitedSites by vm.visitedSites.collectAsStateWithLifecycle()
-                                                val gnbBits by vm.gnbBits.collectAsStateWithLifecycle()
-                                                CellsScreen(state, history, visitedCells, visitedSites, gnbBits)
+                                            // Its search, filter and open page wait for the reader to come back from the map.
+                                            Tab.CELLS -> cellsHolder.SaveableStateProvider("cells") {
+                                                CellsTab(vm, state, cellsSection, onSection = { cellsSection = it }, onSitePage = { sitePageOpen = it }, onOpenMap = {
+                                                    mapFromCells = true
+                                                    tab = Tab.MAP.ordinal
+                                                })
                                             }
 
                                             Tab.SIGNAL -> {

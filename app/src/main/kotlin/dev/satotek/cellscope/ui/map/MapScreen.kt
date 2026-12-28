@@ -122,7 +122,6 @@ import dev.satotek.cellscope.data.storage.TrackRangeResult
 import dev.satotek.cellscope.data.telephony.Carrier
 import dev.satotek.cellscope.data.telephony.Carriers
 import dev.satotek.cellscope.data.visits.SiteLocationEstimator
-import dev.satotek.cellscope.data.visits.SiteSummaries
 import dev.satotek.cellscope.data.visits.SiteSummary
 import dev.satotek.cellscope.engine.HistoryStore
 import dev.satotek.cellscope.ui.components.Legend
@@ -199,12 +198,23 @@ fun MapScreen(vm: MainViewModel, s: Snapshot, history: HistoryWindow = HistoryWi
     var loadAttempt by remember { mutableIntStateOf(0) }
     var periodDays by rememberSaveable { mutableStateOf(longArrayOf()) }
     var confirmSave by remember { mutableStateOf<LongRange?>(null) }
+    // The site another screen sent the reader here for, shown whatever the filters hide.
+    var pinnedSiteKey by rememberSaveable { mutableStateOf<String?>(null) }
     val setPeriod = { p: MapPeriod ->
+        pinnedSiteKey = null
         vm.setMapPeriod(p.encode())
         pickedDay = null
         seekT = null
         selectedT = null
         periodDays = longArrayOf()
+    }
+
+    val sentSite by vm.mapSite.collectAsStateWithLifecycle()
+    LaunchedEffect(sentSite) {
+        val key = sentSite ?: return@LaunchedEffect
+        pinnedSiteKey = key
+        selectedSiteKey = key
+        vm.mapSiteTaken()
     }
 
     // The past does not depend on the SIM shown, so switching it must not load the week again.
@@ -279,7 +289,7 @@ fun MapScreen(vm: MainViewModel, s: Snapshot, history: HistoryWindow = HistoryWi
     val startFollowing = period is MapPeriod.Live
 
     val visited by vm.visitedCells.collectAsStateWithLifecycle()
-    val rawSites by vm.visitedSites.collectAsStateWithLifecycle()
+    val allSites by vm.siteSummaries.collectAsStateWithLifecycle()
     val gnbBits by vm.gnbBits.collectAsStateWithLifecycle()
     val placeName by vm.placeName.collectAsStateWithLifecycle()
     // Stopping on ON_STOP as well as on leaving the tab: a backgrounded map is not being looked at.
@@ -296,9 +306,7 @@ fun MapScreen(vm: MainViewModel, s: Snapshot, history: HistoryWindow = HistoryWi
     LaunchedEffect(s.location, lastFix) {
         (s.location ?: lastFix?.let { it.lat to it.lon })?.let { (lat, lon) -> vm.resolvePlace(lat, lon) }
     }
-    val allEstimated = remember(visited, rawSites, gnbBits) {
-        SiteSummaries.build(visited, rawSites, gnbBits).filter { it.estimate != null }
-    }
+    val allEstimated = remember(allSites) { allSites.filter { it.estimate != null } }
     // A past period is about where it went; sites it never used only crowd its map.
     val usedCells = dbRange?.cells?.takeIf { period.past }
     val estimated = remember(allEstimated, usedCells) {
@@ -327,6 +335,11 @@ fun MapScreen(vm: MainViewModel, s: Snapshot, history: HistoryWindow = HistoryWi
             SiteFilter.apply(estimated, SiteSummary::plmn, SiteSummary::rat, carrierOf, hiddenCarriers, hiddenSiteRats)
         }
     }
+    val drawnSites = remember(shownSites, showSites, pinnedSiteKey, allEstimated) {
+        val listed = if (showSites) shownSites else emptyList()
+        val pinned = pinnedSiteKey?.let { key -> allEstimated.firstOrNull { it.key == key } }
+        if (pinned == null || pinned in listed) listed else listed + pinned
+    }
     val servingSite = remember(s.serving, estimated) {
         SiteMapGeoJson.findServingSite(s.serving, estimated)
     }
@@ -341,9 +354,9 @@ fun MapScreen(vm: MainViewModel, s: Snapshot, history: HistoryWindow = HistoryWi
     }
     // Resolved from what the map actually draws, so a site the filter or the layer switch hides
     // also takes its panel away instead of describing a marker that is no longer there.
-    val visibleSites = remember(showSites, shownSites, isLiveRange, servingSite, secondarySites) {
+    val visibleSites = remember(drawnSites, isLiveRange, servingSite, secondarySites) {
         SiteMapGeoJson.mergeVisibleSites(
-            if (showSites) shownSites else emptyList(),
+            drawnSites,
             if (isLiveRange) servingSite else null,
             if (isLiveRange) secondarySites else emptyList(),
         )
@@ -461,6 +474,9 @@ fun MapScreen(vm: MainViewModel, s: Snapshot, history: HistoryWindow = HistoryWi
             topInset = overlayHeight,
             // The legend, plus the time cursor above it.
             bottomInset = if (seekable) 116.dp else 56.dp,
+            focus = remember(pinnedSiteKey, allEstimated) {
+                allEstimated.firstOrNull { it.key == pinnedSiteKey }?.estimate?.let { it.lat to it.lon }
+            },
             keepSelectedInView = selectedT == null && seekPoint != null,
             startFollowing = startFollowing,
             fallbackCenter = s.location ?: lastKnown,
@@ -472,7 +488,7 @@ fun MapScreen(vm: MainViewModel, s: Snapshot, history: HistoryWindow = HistoryWi
             servingSite = if (isLiveRange) servingSite else null,
             servingPosition = if (isLiveRange) s.location else null,
             secondarySites = if (isLiveRange) secondarySites else emptyList(),
-            sites = if (showSites) shownSites else emptyList(),
+            sites = drawnSites,
             selectedSiteKey = selectedSiteKey,
             onSelectSite = { key ->
                 if (key != null) selectedT = null

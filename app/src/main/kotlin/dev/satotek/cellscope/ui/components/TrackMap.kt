@@ -135,7 +135,7 @@ private const val DEFAULT_POINT_ZOOM = 16.0
 private const val FALLBACK_ZOOM = 12.0
 private const val MIN_BOUNDS_SPAN_DEG = 1e-5
 
-private enum class CameraMode { FIT, FOLLOW, FREE }
+private enum class CameraMode { FIT, FOCUS, FOLLOW, FREE }
 
 /** Imperative bridge for one-shot actions on [TrackMap] such as capturing a MapLibre snapshot. */
 class TrackMapController {
@@ -154,6 +154,10 @@ class TrackMapController {
         }
     }
 }
+
+/** Around a macro site in town: far enough for its track to show, near enough to tell streets apart. */
+private const val FOCUS_RADIUS_M = 1_500.0
+private const val FOCUS_PANEL_DP = 260f
 
 /**
  * The drive track on MapLibre vector tiles (OpenFreeMap), coloured by serving RSRP with
@@ -209,6 +213,8 @@ fun TrackMap(
     hexes: FeatureCollection? = null,
     /** Extra positions the opening view must include, such as a base station away from the track. */
     fitAlso: List<Pair<Double, Double>> = emptyList(),
+    /** A place to open on instead of the whole track, with the part of the track around it. */
+    focus: Pair<Double, Double>? = null,
     /** Moves the map along when [selectedT] leaves the view, for a time cursor rather than a tap. */
     keepSelectedInView: Boolean = false,
 ) {
@@ -275,6 +281,9 @@ fun TrackMap(
 
     val cameraModeState = remember(resetKey) { mutableStateOf(if (startFollowing && live) CameraMode.FOLLOW else CameraMode.FIT) }
     var cameraMode by cameraModeState
+
+    // The place is often known only after the first frame, once the sites have loaded.
+    LaunchedEffect(focus) { if (focus != null) cameraMode = CameraMode.FOCUS }
 
     // The gesture listener is attached once per map, but a new resetKey makes a new state: without
     // this it would keep writing FREE into the old one and every fix would refit the user's zoom.
@@ -602,7 +611,7 @@ fun TrackMap(
     }
 
     // Position the camera once the map has a real viewport size, and keep fitting or following until user gesture.
-    LaunchedEffect(mapRef, points, cameraMode, resetKey, viewSize, topInset, bottomInset, fallbackCenter) {
+    LaunchedEffect(mapRef, points, cameraMode, resetKey, viewSize, topInset, bottomInset, fallbackCenter, focus) {
         val map = mapRef ?: return@LaunchedEffect
         if (viewSize.width <= 0 || viewSize.height <= 0) return@LaunchedEffect
         if (points.isEmpty()) {
@@ -615,21 +624,29 @@ fun TrackMap(
         }
         // Centre and fit within the part of the map not covered by the caller's overlay.
         when (cameraMode) {
-            CameraMode.FIT -> {
+            CameraMode.FIT, CameraMode.FOCUS -> {
                 // The fit brings its own padding; the camera's, left from following, would add to it.
                 map.moveCamera(CameraUpdateFactory.paddingTo(0.0, 0.0, 0.0, 0.0))
                 val edge = 24 * density
                 // In a short window the overlays may cover most of the map; keep some of it to fit into.
-                val inset = (topInset.value + bottomInset.value) * density
+                val near = focus?.takeIf { cameraMode == CameraMode.FOCUS }
+                // Whatever is focused on is described in a panel at the bottom.
+                val bottom = if (near != null) maxOf(bottomInset.value, FOCUS_PANEL_DP) else bottomInset.value
+                val inset = (topInset.value + bottom) * density
                 val shrink = (viewSize.height * 0.6f / inset.coerceAtLeast(1f)).coerceAtMost(1f)
                 fitCameraToTrack(
                     map,
-                    points.map { it.lat to it.lon } + fitAlso,
+                    if (near != null) {
+                        points.filter { SiteLocationEstimator.distanceMeters(near.first, near.second, it.lat, it.lon) <= FOCUS_RADIUS_M }
+                            .map { it.lat to it.lon } + near
+                    } else {
+                        points.map { it.lat to it.lon } + fitAlso
+                    },
                     intArrayOf(
                         edge.toInt(),
                         (topInset.value * density * shrink + edge).toInt(),
                         edge.toInt(),
-                        (bottomInset.value * density * shrink + edge).toInt(),
+                        (bottom * density * shrink + edge).toInt(),
                     ),
                 )
             }

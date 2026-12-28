@@ -106,7 +106,7 @@ object SiteMapGeoJson {
             val est = s.estimate ?: return@mapNotNull null
             Feature.fromGeometry(Point.fromLngLat(est.lon, est.lat)).apply {
                 addStringProperty(PROP_RAT, s.rat)
-                addStringProperty(PROP_LABEL, s.label)
+                addStringProperty(PROP_LABEL, s.title)
                 addStringProperty(PROP_KEY, s.key)
             }
         }

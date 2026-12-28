@@ -18,7 +18,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.Map
+import androidx.compose.material.icons.outlined.CellTower
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
@@ -226,15 +226,15 @@ internal fun CellSheetContent(
                     stringResource(R.string.cell_sheet_first_seen) to date.format(Date(visit.firstSeen)),
                     stringResource(R.string.cell_sheet_visits) to visit.visits.toString(),
                     stringResource(R.string.cell_sheet_best) to (visit.bestRsrp?.let { "${fmt(it)} dBm" } ?: "—"),
-                    stringResource(R.string.cell_sheet_site) to (site?.label ?: "—"),
+                    stringResource(R.string.cell_sheet_site) to (site?.title ?: "—"),
                 ),
             )
         }
         if (onShowSite != null) {
             OutlinedButton(onClick = onShowSite, modifier = Modifier.fillMaxWidth()) {
-                Icon(Icons.Outlined.Map, null, Modifier.size(18.dp))
+                Icon(Icons.Outlined.CellTower, null, Modifier.size(18.dp))
                 Spacer(Modifier.width(8.dp))
-                Text(stringResource(R.string.visits_site_show_on_map))
+                Text(stringResource(R.string.site_open))
             }
         }
 

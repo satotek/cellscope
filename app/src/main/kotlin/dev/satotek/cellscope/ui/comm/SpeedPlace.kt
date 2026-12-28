@@ -18,7 +18,6 @@ import dev.satotek.cellscope.data.map.SiteMapGeoJson
 import dev.satotek.cellscope.data.replay.TrackPoint
 import dev.satotek.cellscope.data.speed.SpeedResult
 import dev.satotek.cellscope.data.visits.SiteLocationEstimator
-import dev.satotek.cellscope.data.visits.SiteSummaries
 import dev.satotek.cellscope.data.visits.SiteSummary
 import dev.satotek.cellscope.ui.components.Panel
 import dev.satotek.cellscope.ui.components.TrackMap
@@ -30,13 +29,10 @@ import dev.satotek.cellscope.ui.theme.Palette
  */
 @Composable
 fun rememberSpeedSite(vm: MainViewModel, r: SpeedResult): SiteSummary? {
-    val visited by vm.visitedCells.collectAsStateWithLifecycle()
-    val rawSites by vm.visitedSites.collectAsStateWithLifecycle()
-    val gnbBits by vm.gnbBits.collectAsStateWithLifecycle()
+    val sites by vm.siteSummaries.collectAsStateWithLifecycle()
     val cellId = r.cellId ?: return null
-    return remember(visited, rawSites, gnbBits, cellId, r.rat) {
-        SiteSummaries.build(visited, rawSites, gnbBits)
-            .firstOrNull { it.estimate != null && it.rat == r.rat && cellId in it.cellIds }
+    return remember(sites, cellId, r.rat) {
+        sites.firstOrNull { it.estimate != null && it.rat == r.rat && cellId in it.cellIds }
     }
 }
 
@@ -75,7 +71,7 @@ fun SpeedPlacePanel(r: SpeedResult, candidate: SiteSummary?) {
             val d = SiteLocationEstimator.distanceMeters(lat, lon, est.lat, est.lon)
             stringResource(
                 R.string.speed_place_site,
-                site.label,
+                site.title,
                 SiteMapGeoJson.formatDistance(d),
                 SiteMapGeoJson.formatDistance(est.confidenceRadiusM),
             )

@@ -1,24 +1,6 @@
 package dev.satotek.cellscope.ui.more
 
-import androidx.activity.compose.PredictiveBackHandler
 import androidx.annotation.StringRes
-import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.AnimatedContentTransitionScope
-import androidx.compose.animation.ContentTransform
-import androidx.compose.animation.EnterTransition
-import androidx.compose.animation.core.FastOutLinearInEasing
-import androidx.compose.animation.core.FastOutSlowInEasing
-import androidx.compose.animation.core.LinearEasing
-import androidx.compose.animation.core.LinearOutSlowInEasing
-import androidx.compose.animation.core.SeekableTransitionState
-import androidx.compose.animation.core.rememberTransition
-import androidx.compose.animation.core.tween
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.scaleOut
-import androidx.compose.animation.slideInHorizontally
-import androidx.compose.animation.slideOutHorizontally
-import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -37,7 +19,6 @@ import androidx.compose.material.icons.automirrored.outlined.Logout
 import androidx.compose.material.icons.automirrored.outlined.ShowChart
 import androidx.compose.material.icons.outlined.Backup
 import androidx.compose.material.icons.outlined.Description
-import androidx.compose.material.icons.outlined.History
 import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material.icons.outlined.PhotoLibrary
 import androidx.compose.material.icons.outlined.Settings
@@ -47,7 +28,6 @@ import androidx.compose.material.icons.outlined.Terminal
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.ListItem
@@ -56,7 +36,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -68,7 +47,6 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.satotek.cellscope.MainViewModel
@@ -80,9 +58,8 @@ import dev.satotek.cellscope.data.root.PrivAppInstaller
 import dev.satotek.cellscope.data.storage.SessionRecord
 import dev.satotek.cellscope.data.update.InstallState
 import dev.satotek.cellscope.data.update.UpdateState
-import dev.satotek.cellscope.ui.cells.VisitedCellsScreen
 import dev.satotek.cellscope.ui.comm.SpeedTestPane
-import dev.satotek.cellscope.ui.components.Panel
+import dev.satotek.cellscope.ui.components.PagedContent
 import dev.satotek.cellscope.ui.components.groupItemShape
 import dev.satotek.cellscope.ui.raw.RawScreen
 import dev.satotek.cellscope.ui.replay.ReplayScreen
@@ -94,7 +71,6 @@ import dev.satotek.cellscope.ui.settings.SettingsScreen
 import dev.satotek.cellscope.ui.stats.StatsScreen
 import dev.satotek.cellscope.ui.theme.Palette
 import kotlinx.coroutines.flow.MutableStateFlow
-import kotlin.coroutines.cancellation.CancellationException
 
 @Composable
 fun MoreScreen(vm: MainViewModel, state: Snapshot, onExit: () -> Unit = {}) {
@@ -132,111 +108,82 @@ fun MoreScreen(
         }
     }
 
-    // Seekable so the back gesture can drive the transition to the parent page by hand: the page
-    // shrinks under the finger with the real parent behind it, and letting go finishes the same
-    // transition rather than starting a new one.
-    val pages = remember { SeekableTransitionState(page) }
-    var backGesture by remember { mutableStateOf(false) }
-    LaunchedEffect(page) {
-        pages.animateTo(page)
-        backGesture = false
-    }
-    PredictiveBackHandler(enabled = page.parent != null) { events ->
-        val parent = page.parent ?: return@PredictiveBackHandler
-        backGesture = true
-        try {
-            events.collect { pages.seekTo(it.progress, targetState = parent) }
-            goBack()
-        } catch (e: CancellationException) {
-            pages.animateTo(page)
-            backGesture = false
-            throw e
-        }
-    }
-    rememberTransition(pages, label = "more").AnimatedContent(
-        transitionSpec = {
-            if (backGesture) predictiveBack() else sharedAxisX(forward = targetState.depth > initialState.depth)
-        },
-    ) { shown ->
-        Box(Modifier.fillMaxSize().background(Palette.bg)) {
-            val s = shown.sub
-            when {
-                s == null -> MoreHome(update, onOpen = { sub = it }, onExit = onExit)
+    PagedContent(page, page.parent, MorePage::depth, goBack, label = "more") { shown ->
+        val s = shown.sub
+        when {
+            s == null -> MoreHome(update, onOpen = { sub = it }, onExit = onExit)
 
-                s == "settings" -> SubScreen(stringResource(R.string.more_setup), onBack = goBack) {
-                    SettingsHub { group, entry ->
-                        settingsTarget = entry?.title
-                        sub = "set:${group.id}"
-                    }
+            s == "settings" -> SubScreen(stringResource(R.string.more_setup), onBack = goBack) {
+                SettingsHub { group, entry ->
+                    settingsTarget = entry?.title
+                    sub = "set:${group.id}"
                 }
+            }
 
-                s.startsWith("set:") -> {
-                    val group = SettingsGroup.fromId(s.removePrefix("set:"))
-                    if (group != null) {
-                        val target = SETTINGS_INDEX.firstOrNull { it.title == settingsTarget && it.block in group.blocks }
-                        SubScreen(stringResource(group.title), onBack = goBack) { setup(group.id, target) }
+            s.startsWith("set:") -> {
+                val group = SettingsGroup.fromId(s.removePrefix("set:"))
+                if (group != null) {
+                    val target = SETTINGS_INDEX.firstOrNull { it.title == settingsTarget && it.block in group.blocks }
+                    SubScreen(stringResource(group.title), onBack = goBack) { setup(group.id, target) }
+                } else {
+                    MoreHome(update, onOpen = { sub = it }, onExit = onExit)
+                }
+            }
+
+            else -> when (s) {
+                "stats" -> SubScreen(stringResource(R.string.tab_stats), onBack = goBack) {
+                    if (vm != null) {
+                        val history by vm.history.collectAsStateWithLifecycle()
+                        StatsScreen(history)
                     } else {
-                        MoreHome(update, onOpen = { sub = it }, onExit = onExit)
+                        StatsScreen(previewHistory)
                     }
                 }
 
-                else -> when (s) {
-                    "visits" -> SubScreen(stringResource(R.string.more_visits), onBack = goBack) { if (vm != null) VisitedCellsScreen(vm) }
+                "speed" -> SubScreen(stringResource(R.string.speed_test), onBack = goBack) { if (vm != null) SpeedTestPane(vm, state) }
 
-                    "stats" -> SubScreen(stringResource(R.string.tab_stats), onBack = goBack) {
-                        if (vm != null) {
-                            val history by vm.history.collectAsStateWithLifecycle()
-                            StatsScreen(history)
-                        } else {
-                            StatsScreen(previewHistory)
+                "raw" -> SubScreen(stringResource(R.string.more_raw), onBack = goBack) { RawScreen(state, showTitle = false) }
+
+                "logs" -> {
+                    val sessionId = shown.replaySessionId
+                    if (sessionId == null) {
+                        SubScreen(stringResource(R.string.more_logs), onBack = goBack) {
+                            LogsPane(
+                                vm = vm,
+                                onOpenSession = { replaySessionId = it.id },
+                            )
                         }
-                    }
-
-                    "speed" -> SubScreen(stringResource(R.string.speed_test), onBack = goBack) { if (vm != null) SpeedTestPane(vm, state) }
-
-                    "raw" -> SubScreen(stringResource(R.string.more_raw), onBack = goBack) { RawScreen(state, showTitle = false) }
-
-                    "logs" -> {
-                        val sessionId = shown.replaySessionId
-                        if (sessionId == null) {
-                            SubScreen(stringResource(R.string.more_logs), onBack = goBack) {
-                                LogsPane(
-                                    vm = vm,
-                                    onOpenSession = { replaySessionId = it.id },
-                                )
-                            }
-                        } else {
-                            val title = sessions.firstOrNull { it.id == sessionId }?.name ?: "#$sessionId"
-                            SubScreen(title, onBack = goBack) {
-                                if (vm != null) {
-                                    val panels by vm.stackedPanels.collectAsStateWithLifecycle()
-                                    ReplayScreen(sessionId, title, panels, vm::setStackedPanels) { id ->
-                                        LogReader.fromRecords(vm.loadSessionSamples(id).second)
-                                    }
+                    } else {
+                        val title = sessions.firstOrNull { it.id == sessionId }?.name ?: "#$sessionId"
+                        SubScreen(title, onBack = goBack) {
+                            if (vm != null) {
+                                val panels by vm.stackedPanels.collectAsStateWithLifecycle()
+                                ReplayScreen(sessionId, title, panels, vm::setStackedPanels) { id ->
+                                    LogReader.fromRecords(vm.loadSessionSamples(id).second)
                                 }
                             }
                         }
                     }
-
-                    "backup" -> SubScreen(stringResource(R.string.more_backup), onBack = goBack) { BackupPane(vm) }
-
-                    "snapshots" -> SubScreen(stringResource(R.string.more_snapshots), onBack = goBack) { SnapshotsPane(vm) }
-
-                    "about" -> SubScreen(stringResource(R.string.more_about), onBack = goBack) {
-                        AboutPane(
-                            state, privApp, onOpen = { sub = it }, update = update, updateAuto = updateAuto,
-                            onCheckUpdate = { vm?.checkForUpdates() }, onUpdateAuto = { vm?.setUpdateAuto(it) },
-                            install = install, canInstall = vm?.canInstallUpdates == true,
-                            onInstall = { vm?.installUpdate() }, onDismissInstall = { vm?.dismissInstall() },
-                        )
-                    }
-
-                    "license" -> SubScreen(stringResource(R.string.about_license), onBack = goBack) { AssetTextPane("LICENSE") }
-
-                    "oss" -> SubScreen(stringResource(R.string.about_oss), onBack = goBack) { OssPane() }
-
-                    else -> MoreHome(update, onOpen = { sub = it }, onExit = onExit)
                 }
+
+                "backup" -> SubScreen(stringResource(R.string.more_backup), onBack = goBack) { BackupPane(vm) }
+
+                "snapshots" -> SubScreen(stringResource(R.string.more_snapshots), onBack = goBack) { SnapshotsPane(vm) }
+
+                "about" -> SubScreen(stringResource(R.string.more_about), onBack = goBack) {
+                    AboutPane(
+                        state, privApp, onOpen = { sub = it }, update = update, updateAuto = updateAuto,
+                        onCheckUpdate = { vm?.checkForUpdates() }, onUpdateAuto = { vm?.setUpdateAuto(it) },
+                        install = install, canInstall = vm?.canInstallUpdates == true,
+                        onInstall = { vm?.installUpdate() }, onDismissInstall = { vm?.dismissInstall() },
+                    )
+                }
+
+                "license" -> SubScreen(stringResource(R.string.about_license), onBack = goBack) { AssetTextPane("LICENSE") }
+
+                "oss" -> SubScreen(stringResource(R.string.about_oss), onBack = goBack) { OssPane() }
+
+                else -> MoreHome(update, onOpen = { sub = it }, onExit = onExit)
             }
         }
     }
@@ -260,39 +207,9 @@ private data class MorePage(val sub: String?, val replaySessionId: Long?) {
     }
 }
 
-/**
- * The system's predictive back look: the page shrinks under the finger with the parent already in
- * place behind it. The parent is drawn underneath (AnimatedContent puts the incoming page on top by
- * default) and each page has an opaque ground, so the two never show through each other. Linear,
- * because the gesture's progress is the clock here and easing would make the page lag the finger.
- */
-private fun <S> AnimatedContentTransitionScope<S>.predictiveBack(): ContentTransform {
-    val follow = tween<Float>(300, easing = LinearEasing)
-    // The page stays opaque while the finger is down and only fades in the last stretch, after the
-    // gesture has been committed, so the parent is seen around it rather than through it.
-    val vanish = tween<Float>(90, delayMillis = 210, easing = LinearEasing)
-    return ContentTransform(
-        targetContentEnter = EnterTransition.None,
-        initialContentExit = scaleOut(follow, targetScale = 0.85f) + fadeOut(vanish),
-        targetContentZIndex = -1f,
-    )
-}
-
-/**
- * Material's shared axis on X for a parent/child step: the child comes in from the side it will be
- * dismissed to, so opening and going back read as one axis rather than two unrelated cuts.
- */
-private fun <S> AnimatedContentTransitionScope<S>.sharedAxisX(forward: Boolean): ContentTransform {
-    val sign = if (forward) 1 else -1
-    val move = tween<IntOffset>(300, easing = FastOutSlowInEasing)
-    return (slideInHorizontally(move) { sign * it / 10 } + fadeIn(tween(210, delayMillis = 90, easing = LinearOutSlowInEasing))) togetherWith
-        (slideOutHorizontally(move) { -sign * it / 10 } + fadeOut(tween(90, easing = FastOutLinearInEasing)))
-}
-
 private data class MoreRow(val id: String, @param:StringRes val title: Int, val icon: ImageVector)
 
 private val dataRows = listOf(
-    MoreRow("visits", R.string.more_visits, Icons.Outlined.History),
     MoreRow("stats", R.string.tab_stats, Icons.AutoMirrored.Outlined.ShowChart),
     MoreRow("logs", R.string.more_logs, Icons.Outlined.Description),
     MoreRow("snapshots", R.string.more_snapshots, Icons.Outlined.PhotoLibrary),
@@ -385,7 +302,7 @@ private fun RowGroup(title: String?, rows: List<MoreRow>, onOpen: (String) -> Un
 
 @Composable
 private fun SubScreen(title: String, onBack: () -> Unit, content: @Composable () -> Unit) {
-    // The system back gesture is handled once, predictively, by MoreScreen; this only draws the arrow.
+    // The system back gesture is handled once, predictively, by PagedContent; this only draws the arrow.
     Column(Modifier.fillMaxSize()) {
         Row(Modifier.fillMaxWidth().padding(end = 16.dp), verticalAlignment = Alignment.CenterVertically) {
             IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Outlined.ArrowBack, stringResource(R.string.back), tint = Palette.text) }
