@@ -51,6 +51,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.satotek.cellscope.MainViewModel
 import dev.satotek.cellscope.R
+import dev.satotek.cellscope.data.backup.AutoBackup
 import dev.satotek.cellscope.data.model.HistoryWindow
 import dev.satotek.cellscope.data.model.Snapshot
 import dev.satotek.cellscope.data.root.PrivAppInstaller
@@ -98,6 +99,9 @@ fun MoreScreen(
     val install by (vm?.install ?: idleInstall).collectAsStateWithLifecycle()
     val noSessions = remember { MutableStateFlow<List<SessionRecord>>(emptyList()) }
     val sessions by (vm?.sessions ?: noSessions).collectAsStateWithLifecycle()
+    val noAutoBackup = remember { MutableStateFlow(AutoBackup.State()) }
+    val autoBackup by (vm?.autoBackup ?: noAutoBackup).collectAsStateWithLifecycle()
+    val backupFailing = autoBackup.error != null
     // Replay is a level below its log list, so it takes part in the direction like any other page.
     val page = MorePage(sub, if (sub == "logs") replaySessionId else null)
     val goBack: () -> Unit = {
@@ -110,7 +114,7 @@ fun MoreScreen(
     PagedContent(page, page.parent, MorePage::depth, goBack, label = "more") { shown ->
         val s = shown.sub
         when {
-            s == null -> MoreHome(update, onOpen = { sub = it }, onExit = onExit)
+            s == null -> MoreHome(update, backupFailing, onOpen = { sub = it }, onExit = onExit)
 
             s == "settings" -> SubScreen(stringResource(R.string.more_setup), onBack = goBack) {
                 SettingsHub { group, entry ->
@@ -125,7 +129,7 @@ fun MoreScreen(
                     val target = SETTINGS_INDEX.firstOrNull { it.title == settingsTarget && it.block in group.blocks }
                     SubScreen(stringResource(group.title), onBack = goBack) { setup(group.id, target) }
                 } else {
-                    MoreHome(update, onOpen = { sub = it }, onExit = onExit)
+                    MoreHome(update, backupFailing, onOpen = { sub = it }, onExit = onExit)
                 }
             }
 
@@ -180,7 +184,7 @@ fun MoreScreen(
 
                 "oss" -> SubScreen(stringResource(R.string.about_oss), onBack = goBack) { OssPane() }
 
-                else -> MoreHome(update, onOpen = { sub = it }, onExit = onExit)
+                else -> MoreHome(update, backupFailing, onOpen = { sub = it }, onExit = onExit)
             }
         }
     }
@@ -226,7 +230,7 @@ private val aboutRows = listOf(
 )
 
 @Composable
-private fun MoreHome(update: UpdateState, onOpen: (String) -> Unit, onExit: () -> Unit) {
+private fun MoreHome(update: UpdateState, backupFailing: Boolean, onOpen: (String) -> Unit, onExit: () -> Unit) {
     var confirmExit by remember { mutableStateOf(false) }
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         item { Text(stringResource(R.string.tab_more), style = MaterialTheme.typography.headlineMedium, color = Palette.text) }
@@ -247,7 +251,10 @@ private fun MoreHome(update: UpdateState, onOpen: (String) -> Unit, onExit: () -
         }
         item { RowGroup(stringResource(R.string.more_data), dataRows, onOpen) }
         // Records and tools first: they are what this tab is opened for; settings change rarely.
-        item { RowGroup(stringResource(R.string.more_tools), toolsRows, onOpen) }
+        item {
+            // Nobody opens the backup page to see whether it still works, so a failure is told here.
+            RowGroup(stringResource(R.string.more_tools), toolsRows, onOpen, warnings = if (backupFailing) mapOf("backup" to R.string.auto_backup_failing) else emptyMap())
+        }
         item { RowGroup(null, settingsRows + aboutRows, onOpen) }
         item {
             // Exit: the ViewModel is process-wide, so leaving via Home keeps polling; this actually stops it.
@@ -279,12 +286,13 @@ private fun MoreHome(update: UpdateState, onOpen: (String) -> Unit, onExit: () -
 }
 
 @Composable
-private fun RowGroup(title: String?, rows: List<MoreRow>, onOpen: (String) -> Unit) {
+private fun RowGroup(title: String?, rows: List<MoreRow>, onOpen: (String) -> Unit, warnings: Map<String, Int> = emptyMap()) {
     Column {
         if (title != null) Text(title, style = MaterialTheme.typography.labelLarge, color = Palette.accent, modifier = Modifier.padding(start = 16.dp, bottom = 6.dp))
         Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
             rows.forEachIndexed { i, r ->
                 ListItem(
+                    supportingContent = warnings[r.id]?.let { { Text(stringResource(it), color = Palette.poor) } },
                     leadingContent = { Icon(r.icon, null, tint = Palette.textDim) },
                     trailingContent = { Icon(Icons.AutoMirrored.Outlined.KeyboardArrowRight, null, tint = Palette.textDim) },
                     modifier = Modifier.clip(groupItemShape(i, rows.size)).clickable { onOpen(r.id) },

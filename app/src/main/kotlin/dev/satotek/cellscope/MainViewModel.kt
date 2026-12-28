@@ -3,6 +3,7 @@ package dev.satotek.cellscope
 import android.graphics.Bitmap
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import dev.satotek.cellscope.data.backup.AutoBackup
 import dev.satotek.cellscope.data.backup.BackupArchive
 import dev.satotek.cellscope.data.backup.MeasurementBackupMode
 import dev.satotek.cellscope.data.map.TrackMetric
@@ -692,6 +693,7 @@ class MainViewModel(private val dependencies: AppDependencies) : ViewModel() {
         }
         viewModelScope.launch { engine.selectedSub.drop(1).collect { refreshRatLock() } }
         observeSettings()
+        dependencies.scheduleAutoBackup()
         if (settings.updateAuto.value && updates.isDue()) checkForUpdates()
     }
 
@@ -912,6 +914,22 @@ class MainViewModel(private val dependencies: AppDependencies) : ViewModel() {
 
     suspend fun importBackup(input: InputStream, restoreSettings: Boolean): BackupArchive.Counts =
         withContext(dependencies.ioDispatcher) { dependencies.importBackup(input, restoreSettings) }
+
+    val autoBackup: StateFlow<AutoBackup.State> = dependencies.autoBackup.state
+
+    /** [folder] as a tree URI, already granted for good; null turns automatic backup off. */
+    fun setAutoBackupFolder(folder: String?) {
+        dependencies.autoBackup.setFolder(folder)
+        dependencies.scheduleAutoBackup()
+        // The first one right away shows that the folder works.
+        if (folder != null) runAutoBackup()
+    }
+
+    fun setAutoBackupMode(mode: MeasurementBackupMode) = dependencies.autoBackup.setMode(mode)
+
+    fun runAutoBackup() {
+        viewModelScope.launch(dependencies.ioDispatcher) { dependencies.autoBackup.run() }
+    }
 
     fun onBackupRestored(counts: BackupArchive.Counts) {
         if (counts.settings) {

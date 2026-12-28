@@ -3,7 +3,10 @@ package dev.satotek.cellscope
 import android.app.UiModeManager
 import android.content.Context
 import dev.satotek.cellscope.data.DeviceRepository
+import dev.satotek.cellscope.data.backup.AutoBackup
+import dev.satotek.cellscope.data.backup.AutoBackupJob
 import dev.satotek.cellscope.data.backup.BackupArchive
+import dev.satotek.cellscope.data.backup.DocumentTreeFolder
 import dev.satotek.cellscope.data.backup.MeasurementBackupMode
 import dev.satotek.cellscope.data.location.LocationRepository
 import dev.satotek.cellscope.data.location.PlaceNameResolver
@@ -120,6 +123,15 @@ class AppDependencies(
             visits = visits,
         )
     }
+
+    val autoBackup = AutoBackup(
+        prefs = app.getSharedPreferences(AutoBackup.PREFS_NAME, Context.MODE_PRIVATE),
+        clock = clock,
+        openFolder = { DocumentTreeFolder(app, it) },
+        export = { out, mode -> val _ = exportBackup(out, mode) },
+    )
+
+    fun scheduleAutoBackup() = AutoBackupJob.schedule(app, enabled = autoBackup.state.value.folder != null)
 
     init {
         applyThemeMode(settings.themeMode.value)

@@ -358,6 +358,14 @@
         <item quantity="other">%1$d already present, skipped</item>
     </plurals>
     <string name="backup_failed">Failed: %1$s</string>
+    <string name="auto_backup_title">Automatic backup</string>
+    <string name="auto_backup_summary">Once a week while charging, into a folder you choose. The last %1$d are kept.</string>
+    <string name="auto_backup_folder">Folder: %1$s</string>
+    <string name="auto_backup_change">Change</string>
+    <string name="auto_backup_now">Back up now</string>
+    <string name="auto_backup_last">Last backup: %1$s</string>
+    <string name="auto_backup_none_yet">No backup yet</string>
+    <string name="auto_backup_failing">Automatic backup is failing</string>
     <string name="sim_select">Choose SIM</string>
     <string name="home_trend_window">5 min ago</string>
     <string name="home_trend_now">Now</string>

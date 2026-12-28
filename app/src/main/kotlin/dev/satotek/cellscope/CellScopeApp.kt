@@ -10,7 +10,7 @@ class CellScopeApp : Application() {
         deleteSharedPreferences("ai_secrets")
     }
 
-    private val dependencies by lazy { AppDependencies(this) }
+    val dependencies by lazy { AppDependencies(this) }
 
     @Volatile private var vmCreated = false
 
