@@ -26,8 +26,6 @@ object Track {
     const val TILE = 256.0
     const val MAX_ZOOM = 18
 
-    fun points(data: ReplayData): List<TrackPoint> = points(data.samples)
-
     /**
      * Fixes vaguer than this stay in the log but off the drive map and coverage hexagons: a Wi-Fi or
      * cell fix indoors can sit 100 m or more from the phone, which would paint readings onto the

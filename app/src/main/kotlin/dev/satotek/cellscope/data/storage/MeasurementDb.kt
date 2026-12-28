@@ -1,6 +1,7 @@
 package dev.satotek.cellscope.data.storage
 
 import dev.satotek.cellscope.data.map.TrackThinner
+import dev.satotek.cellscope.data.model.NbSample
 import dev.satotek.cellscope.data.model.SignalSample
 import dev.satotek.cellscope.data.speed.SpeedResult
 import dev.satotek.cellscope.data.visits.CellDay
@@ -30,6 +31,24 @@ interface MeasurementDb {
     ): List<SampleRecord>
 
     /**
+     * Up to [limit] rows of [querySamples] that follow [after], or the first ones without it. A week
+     * of samples does not fit in memory, so whoever goes through all of them asks page by page.
+     * Neighbours outnumber the samples several times over and are left out unless [withNeighbours].
+     */
+    fun querySamplePage(
+        fromT: Long,
+        toT: Long,
+        subId: Int?,
+        includePassive: Boolean,
+        after: SampleRecord?,
+        limit: Int,
+        withNeighbours: Boolean,
+    ): List<SampleRecord>
+
+    /** Neighbours by sample id, for rows of [querySamplePage] that were read without them. */
+    fun neighboursOf(sampleIds: List<Long>): Map<Long, List<NbSample>>
+
+    /**
      * Samples of a range for drawing its track, in the order of [querySamples] but without
      * neighbours, which outnumber the samples several times over and are not drawn. Above
      * [thinAbove] rows they go through [TrackThinner].
@@ -41,9 +60,6 @@ interface MeasurementDb {
 
     /** [RangePreview.of] over the samples of [subId] in [[fromT], [toT]], without loading them. */
     fun rangePreview(fromT: Long, toT: Long, subId: Int, buckets: Int = RangePreview.BUCKETS): RangePreview
-
-    /** Loads samples belonging to [session] for replay or export, ordered by `(t ASC, id ASC)`. */
-    fun querySessionSamples(session: SessionRecord): List<SampleRecord>
 
     /** Loads events in [[fromT], [toT]] (inclusive), optionally restricted to [subId]. */
     fun queryEvents(fromT: Long, toT: Long, subId: Int? = null): List<EventRecord>
@@ -114,11 +130,8 @@ interface MeasurementDb {
     /** Compacts free pages and truncates the WAL so on-disk file size reflects earlier deletes. */
     fun reclaimSpace()
 
-    /**
-     * Streams samples outside every session in `(t ASC, id ASC)` order in chunks of [batchSize]
-     * so full-history backup export stays bounded in memory.
-     */
-    fun forEachUnprotectedSampleBatch(batchSize: Int = 500, consumer: (List<SampleRecord>) -> Unit)
+    /** Like [querySamplePage], over the samples outside every session, with neighbours. */
+    fun queryUnprotectedPage(after: SampleRecord?, limit: Int): List<SampleRecord>
 
     // ---- speed_tests ----------------------------------------------------------------------
 

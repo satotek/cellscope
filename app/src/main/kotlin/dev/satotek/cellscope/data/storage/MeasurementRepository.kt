@@ -2,6 +2,7 @@ package dev.satotek.cellscope.data.storage
 
 import dev.satotek.cellscope.data.map.TrackDownsampler
 import dev.satotek.cellscope.data.model.CellEvent
+import dev.satotek.cellscope.data.model.NbSample
 import dev.satotek.cellscope.data.model.SignalSample
 import dev.satotek.cellscope.data.replay.Track
 import dev.satotek.cellscope.data.replay.TrackPoint
@@ -11,7 +12,9 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.isActive
@@ -328,16 +331,53 @@ class MeasurementRepository(
         }
     }
 
-    /** Flushes buffered samples and loads the full sample rows belonging to [sessionId]. */
-    suspend fun loadSessionSamples(sessionId: Long): Pair<SessionRecord, List<SampleRecord>> =
-        withContext(ioDispatcher) {
-            dbMutex.withLock {
-                flushLocked()
-                val session = db.getSession(sessionId)
-                    ?: throw IllegalArgumentException("Session $sessionId not found")
-                session to db.querySessionSamples(session)
-            }
+    suspend fun session(sessionId: Long): SessionRecord = withContext(ioDispatcher) {
+        dbMutex.withLock {
+            flushLocked()
+            db.getSession(sessionId) ?: throw IllegalArgumentException("Session $sessionId not found")
         }
+    }
+
+    /**
+     * Hands the samples of [session], or only those inside [within], to [consumer] page by page: a
+     * week with its neighbours is several times the app's heap. The database is free between pages,
+     * so recording and the screens go on during a long export.
+     *
+     * A session of every SIM leaves out standby ones unless [includeStandby] or nothing else is there.
+     */
+    suspend fun forEachSessionPage(
+        session: SessionRecord,
+        within: LongRange? = null,
+        includeStandby: Boolean = session.subId != null,
+        withNeighbours: Boolean = true,
+        consumer: (List<SampleRecord>) -> Unit,
+    ) = withContext(ioDispatcher) {
+        val from = maxOf(session.startT, within?.first ?: Long.MIN_VALUE)
+        val to = minOf(session.endT ?: Long.MAX_VALUE, within?.last ?: Long.MAX_VALUE)
+        dbMutex.withLock { flushLocked() }
+        val found = forEachPage(consumer) { after ->
+            db.querySamplePage(from, to, session.subId, includeStandby, after, PAGE_ROWS, withNeighbours)
+        }
+        if (!found && !includeStandby) {
+            forEachPage(consumer) { after -> db.querySamplePage(from, to, session.subId, true, after, PAGE_ROWS, withNeighbours) }
+        }
+    }
+
+    /** Returns whether there was anything to hand to [consumer]. */
+    private suspend fun forEachPage(consumer: (List<SampleRecord>) -> Unit, query: (SampleRecord?) -> List<SampleRecord>): Boolean {
+        var last: SampleRecord? = null
+        while (true) {
+            currentCoroutineContext().ensureActive()
+            val page = dbMutex.withLock { query(last) }
+            if (page.isNotEmpty()) consumer(page)
+            last = page.lastOrNull() ?: last
+            if (page.size < PAGE_ROWS) return last != null
+        }
+    }
+
+    suspend fun neighboursOf(sampleIds: List<Long>): Map<Long, List<NbSample>> = withContext(ioDispatcher) {
+        dbMutex.withLock { db.neighboursOf(sampleIds) }
+    }
 
     /**
      * Loads located samples, track points, and cell-change events for [[fromT], [toT]] and [subId]
@@ -424,7 +464,7 @@ class MeasurementRepository(
         session to buildTrackRange(rows, maxPoints)
     }
 
-    /** The rows of [MeasurementDb.querySessionSamples]: without a [subId], standby SIMs only when nothing else is there. */
+    /** The rows of [forEachSessionPage]: without a [subId], standby SIMs only when nothing else is there. */
     private fun trackSamplesLocked(fromT: Long, toT: Long, subId: Int?, maxPoints: Int): TrackSamples {
         val active = db.queryTrackSamples(fromT, toT, subId, includePassive = subId != null, thinAbove = maxPoints)
         if (subId != null || active.samples.isNotEmpty()) return active
@@ -500,26 +540,30 @@ class MeasurementRepository(
     }
 
     /**
-     * Flushes pending writes and streams sessions (and optionally unprotected samples) under
-     * [dbMutex] so a backup archive gets a consistent snapshot without racing retention pruning.
+     * Streams what a backup holds, page by page. Samples outside every session go first: one that
+     * gets saved into a session meanwhile is then written twice, which a restore undoes, where the
+     * other order would miss it.
      */
     suspend fun exportForBackup(
         includeUnprotected: Boolean,
-        onSession: (SessionRecord, List<SampleRecord>) -> Unit,
-        onUnprotectedBatch: (List<SampleRecord>) -> Unit = {},
+        onUnprotected: (List<SampleRecord>) -> Unit,
+        onSessionStart: () -> Unit,
+        onSessionPage: (List<SampleRecord>) -> Unit,
+        onSessionEnd: (SessionRecord) -> Unit,
     ) = withContext(ioDispatcher) {
-        dbMutex.withLock {
-            flushLocked()
-            val sessions = db.listSessions().sortedWith(compareBy<SessionRecord> { it.startT }.thenBy { it.id })
-            for (s in sessions) {
-                val endT = s.endT ?: Long.MAX_VALUE
-                val rows = db.querySamples(s.startT, endT, subId = s.subId, includePassive = true)
-                val closedEndT = s.endT ?: rows.maxOfOrNull { it.t } ?: s.startT
-                onSession(s.copy(endT = closedEndT, sampleCount = rows.size), rows)
+        dbMutex.withLock { flushLocked() }
+        if (includeUnprotected) forEachPage(onUnprotected) { after -> db.queryUnprotectedPage(after, PAGE_ROWS) }
+        val sessions = dbMutex.withLock { db.listSessions() }.sortedWith(compareBy<SessionRecord> { it.startT }.thenBy { it.id })
+        for (s in sessions) {
+            onSessionStart()
+            var count = 0
+            var lastT = s.startT
+            forEachSessionPage(s, includeStandby = true) { page ->
+                count += page.size
+                lastT = page.last().t
+                onSessionPage(page)
             }
-            if (includeUnprotected) {
-                db.forEachUnprotectedSampleBatch(batchSize = BACKUP_BATCH_SIZE, consumer = onUnprotectedBatch)
-            }
+            onSessionEnd(s.copy(endT = s.endT ?: lastT, sampleCount = count))
         }
     }
 
@@ -527,6 +571,9 @@ class MeasurementRepository(
      * Restores one session from a backup archive unless an identical `(startT, endT, kind, subId)`
      * session is already present. Deduplicates samples by `(t, subId, passive)` so overlapping
      * sessions or partial pre-existing history do not create duplicate rows.
+     *
+     * The database stays locked for all [batches]: until the session exists, its older samples are
+     * what retention would delete first.
      */
     suspend fun restoreSession(
         startT: Long,
@@ -534,12 +581,12 @@ class MeasurementRepository(
         kind: SessionKind,
         name: String,
         subId: Int?,
-        samples: List<SampleRecord>,
+        batches: Sequence<List<SampleRecord>>,
     ): Boolean = withContext(ioDispatcher) {
         dbMutex.withLock {
             flushLocked()
             if (db.findSession(startT, endT, kind, subId) != null) return@withLock false
-            insertDeduplicatedSamplesLocked(samples)
+            batches.forEach(::insertDeduplicatedSamplesLocked)
             db.insertSession(startT = startT, endT = endT, kind = kind, name = name, subId = subId)
             _sessions.value = db.listSessions()
             _lastWriteMs.value = clock()
@@ -708,6 +755,7 @@ class MeasurementRepository(
         private const val MAX_BUFFERED_SAMPLES = 200
         const val DEFAULT_SIZE_PRUNE_BATCH = 2_000
         private const val BACKUP_BATCH_SIZE = 500
+        private const val PAGE_ROWS = 2_000
     }
 }
 

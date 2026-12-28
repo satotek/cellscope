@@ -53,7 +53,6 @@ import dev.satotek.cellscope.MainViewModel
 import dev.satotek.cellscope.R
 import dev.satotek.cellscope.data.model.HistoryWindow
 import dev.satotek.cellscope.data.model.Snapshot
-import dev.satotek.cellscope.data.replay.LogReader
 import dev.satotek.cellscope.data.root.PrivAppInstaller
 import dev.satotek.cellscope.data.storage.SessionRecord
 import dev.satotek.cellscope.data.update.InstallState
@@ -158,9 +157,7 @@ fun MoreScreen(
                         SubScreen(title, onBack = goBack) {
                             if (vm != null) {
                                 val panels by vm.stackedPanels.collectAsStateWithLifecycle()
-                                ReplayScreen(sessionId, title, panels, vm::setStackedPanels) { id ->
-                                    LogReader.fromRecords(vm.loadSessionSamples(id).second)
-                                }
+                                ReplayScreen(sessionId, panels, vm::setStackedPanels, vm::loadReplay)
                             }
                         }
                     }

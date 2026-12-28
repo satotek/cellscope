@@ -285,23 +285,35 @@ object BackupArchive {
         if (mode == MeasurementBackupMode.NONE) return 0 to 0
 
         val metaJson = StringBuilder("[\n")
+        val writer = BufferedWriter(OutputStreamWriter(zip, Charsets.UTF_8))
         var sessionIndex = 0
-        var unprotectedEntryOpen = false
-        var unprotectedWriter: BufferedWriter? = null
         var unprotectedCount = 0
+        var entryPath = ""
+        fun openEntry(name: String) {
+            entryPath = "$MEASUREMENTS_DIR/$name"
+            zip.putNextEntry(ZipEntry(entryPath))
+        }
+
+        fun closeEntry() {
+            writer.flush()
+            zip.closeEntry()
+        }
 
         repository.exportForBackup(
             includeUnprotected = mode == MeasurementBackupMode.ALL,
-            onSession = { session, rows ->
+            onUnprotected = { page ->
+                if (unprotectedCount == 0) openEntry(UNPROTECTED_FILE)
+                SessionExporter.writeBackupJsonl(writer, page)
+                unprotectedCount += page.size
+            },
+            onSessionStart = {
+                if (sessionIndex == 0 && unprotectedCount > 0) closeEntry()
                 sessionIndex++
-                val fileName = String.format(Locale.US, "session-%04d.jsonl", sessionIndex)
-                val entryPath = "$MEASUREMENTS_DIR/$fileName"
-                zip.putNextEntry(ZipEntry(entryPath))
-                val writer = BufferedWriter(OutputStreamWriter(zip, Charsets.UTF_8))
-                SessionExporter.writeBackupJsonl(writer, rows)
-                writer.flush()
-                zip.closeEntry()
-
+                openEntry(String.format(Locale.US, "session-%04d.jsonl", sessionIndex))
+            },
+            onSessionPage = { SessionExporter.writeBackupJsonl(writer, it) },
+            onSessionEnd = { session ->
+                closeEntry()
                 if (sessionIndex > 1) metaJson.append(",\n")
                 metaJson.append("  {")
                 metaJson.append("\"file\":\"").append(escapeJson(entryPath)).append('"')
@@ -312,21 +324,8 @@ object BackupArchive {
                 session.subId?.let { metaJson.append(",\"sub_id\":").append(it) }
                 metaJson.append('}')
             },
-            onUnprotectedBatch = { batch ->
-                if (batch.isEmpty()) return@exportForBackup
-                if (!unprotectedEntryOpen) {
-                    zip.putNextEntry(ZipEntry("$MEASUREMENTS_DIR/$UNPROTECTED_FILE"))
-                    unprotectedWriter = BufferedWriter(OutputStreamWriter(zip, Charsets.UTF_8))
-                    unprotectedEntryOpen = true
-                }
-                SessionExporter.writeBackupJsonl(unprotectedWriter!!, batch)
-                unprotectedCount += batch.size
-            },
         )
-        if (unprotectedEntryOpen) {
-            unprotectedWriter?.flush()
-            zip.closeEntry()
-        }
+        if (sessionIndex == 0 && unprotectedCount > 0) closeEntry()
         metaJson.append("\n]\n")
         zip.entry(SESSIONS_META_PATH, metaJson.toString())
         return sessionIndex to unprotectedCount
@@ -847,25 +846,10 @@ object BackupArchive {
                     val name = obj.optString("name") ?: SessionRecord.defaultName(startT, tz)
                     val subId = obj.optInt("sub_id")
                     val rawFile = obj.optString("file")?.replace('\\', '/')?.substringAfterLast('/')
-                    val rows = if (!rawFile.isNullOrEmpty()) {
-                        val file = File(measurementsDir, rawFile)
-                        if (file.isFile) {
-                            file.bufferedReader(Charsets.UTF_8).use { LogFileParser.parseJsonl(it).samples }
-                        } else {
-                            emptyList()
-                        }
-                    } else {
-                        emptyList()
+                    val file = rawFile?.takeIf { it.isNotEmpty() }?.let { File(measurementsDir, it) }?.takeIf { it.isFile }
+                    val inserted = file.useSampleBatches { batches ->
+                        repository.restoreSession(startT = startT, endT = endT, kind = kind, name = name, subId = subId, batches = batches)
                     }
-
-                    val inserted = repository.restoreSession(
-                        startT = startT,
-                        endT = endT,
-                        kind = kind,
-                        name = name,
-                        subId = subId,
-                        samples = rows,
-                    )
                     if (inserted) sessions++ else skipped++
                 }
             }
@@ -891,27 +875,20 @@ object BackupArchive {
         repository: MeasurementRepository,
     ): Int {
         var total = 0
-        val batch = ArrayList<SampleRecord>(RESTORE_BATCH_SIZE)
-        file.bufferedReader(Charsets.UTF_8).use { reader ->
-            while (true) {
-                val raw = reader.readLine() ?: break
-                val line = raw.trim()
-                if (line.isEmpty()) continue
-                val sample = runCatching {
-                    val el = JsonParser.parseString(line)
-                    if (el.isJsonObject) LogFileParser.parseJsonSample(el.asJsonObject) else null
-                }.getOrNull() ?: continue
-                batch.add(sample)
-                if (batch.size >= RESTORE_BATCH_SIZE) {
-                    total += repository.restoreUnprotectedSamples(batch)
-                    batch.clear()
-                }
-            }
-        }
-        if (batch.isNotEmpty()) {
-            total += repository.restoreUnprotectedSamples(batch)
-        }
+        file.useSampleBatches { batches -> for (b in batches) total += repository.restoreUnprotectedSamples(b) }
         return total
+    }
+
+    /** The readable samples of a JSONL file, a few at a time; none without a file. */
+    private inline fun <R> File?.useSampleBatches(block: (Sequence<List<SampleRecord>>) -> R): R {
+        if (this == null) return block(emptySequence())
+        return bufferedReader(Charsets.UTF_8).use { reader ->
+            block(
+                reader.lineSequence().filter { it.isNotBlank() }.mapNotNull { line ->
+                    runCatching { LogFileParser.parseJsonSample(JsonParser.parseString(line).asJsonObject) }.getOrNull()
+                }.chunked(RESTORE_BATCH_SIZE),
+            )
+        }
     }
 
     private suspend fun restoreLegacyLogs(
@@ -946,7 +923,7 @@ object BackupArchive {
                 kind = SessionKind.RECORD,
                 name = name,
                 subId = subId,
-                samples = parsed.samples,
+                batches = parsed.samples.chunked(RESTORE_BATCH_SIZE).asSequence(),
             )
             if (inserted) sessions++ else skipped++
         }

@@ -467,6 +467,45 @@ class CellScopeDatabase(context: Context, name: String = DB_NAME) :
         return out
     }
 
+    override fun querySamplePage(
+        fromT: Long,
+        toT: Long,
+        subId: Int?,
+        includePassive: Boolean,
+        after: SampleRecord?,
+        limit: Int,
+        withNeighbours: Boolean,
+    ): List<SampleRecord> {
+        val where = buildString {
+            append("s.t >= ${maxOf(fromT, after?.t ?: Long.MIN_VALUE)} AND s.t <= $toT")
+            if (after != null) append(" AND (s.t, s.id) > (${after.t}, ${after.id})")
+            if (subId != null) append(" AND s.sub_id = $subId")
+            if (!includePassive) append(" AND s.passive = 0")
+        }
+        return readPage(where, limit, withNeighbours)
+    }
+
+    override fun queryUnprotectedPage(after: SampleRecord?, limit: Int): List<SampleRecord> {
+        val from = after?.let { "s.t >= ${it.t} AND (s.t, s.id) > (${it.t}, ${it.id}) AND " }.orEmpty()
+        return readPage("${from}NOT EXISTS ($SESSION_PROTECTS_SAMPLE_ALIAS)", limit, withNeighbours = true)
+    }
+
+    private fun readPage(where: String, limit: Int, withNeighbours: Boolean): List<SampleRecord> {
+        val rows = ArrayList<SampleRecord>(limit)
+        readableDatabase.rawQuery("SELECT $SAMPLE_COLUMNS FROM samples s WHERE $where ORDER BY s.t, s.id LIMIT $limit", null).use { c ->
+            while (c.moveToNext()) rows.add(readSampleRow(c, c.getLong(0), emptyList()))
+        }
+        if (!withNeighbours) return rows
+        val neighbours = neighboursOf(rows.map { it.id })
+        return rows.map { r -> neighbours[r.id]?.let { r.copy(neighbours = it) } ?: r }
+    }
+
+    override fun neighboursOf(sampleIds: List<Long>): Map<Long, List<NbSample>> {
+        val out = HashMap<Long, List<NbSample>>()
+        sampleIds.chunked(NEIGHBOUR_IDS_PER_QUERY).forEach { out.putAll(loadNeighboursByIds(readableDatabase, it)) }
+        return out
+    }
+
     override fun sampleTimeSpan(fromT: Long, toT: Long, subId: Int): LongRange? {
         readableDatabase.rawQuery(
             "SELECT MIN(t), MAX(t) FROM samples WHERE sub_id = ? AND t >= ? AND t <= ?",
@@ -595,15 +634,6 @@ class CellScopeDatabase(context: Context, name: String = DB_NAME) :
         lon = c.optDouble(18),
         accM = c.optFloat(19),
     ).toSignalSample()
-
-    override fun querySessionSamples(session: SessionRecord): List<SampleRecord> {
-        val end = session.endT ?: Long.MAX_VALUE
-        if (session.subId != null) {
-            return querySamples(session.startT, end, subId = session.subId, includePassive = true)
-        }
-        val active = querySamples(session.startT, end, subId = null, includePassive = false)
-        return active.ifEmpty { querySamples(session.startT, end, subId = null, includePassive = true) }
-    }
 
     override fun queryEvents(fromT: Long, toT: Long, subId: Int?): List<EventRecord> {
         val db = readableDatabase
@@ -898,53 +928,6 @@ class CellScopeDatabase(context: Context, name: String = DB_NAME) :
         // VACUUM rewrites the main DB without free pages; truncating WAL then shrinks disk usage.
         val _ = runCatching { db.execSQL("VACUUM") }
         val _ = runCatching { db.rawQuery("PRAGMA wal_checkpoint(TRUNCATE)", null).close() }
-    }
-
-    override fun forEachUnprotectedSampleBatch(
-        batchSize: Int,
-        consumer: (List<SampleRecord>) -> Unit,
-    ) {
-        val limit = batchSize.coerceIn(1, 500)
-        val db = readableDatabase
-        var lastT = Long.MIN_VALUE
-        var lastId = Long.MIN_VALUE
-        while (true) {
-            val rawRows = ArrayList<SampleRecord>(limit)
-            val ids = ArrayList<Long>(limit)
-            db.rawQuery(
-                """
-                SELECT $SAMPLE_COLUMNS
-                FROM samples s
-                WHERE NOT EXISTS ($SESSION_PROTECTS_SAMPLE_ALIAS)
-                  AND (s.t > ? OR (s.t = ? AND s.id > ?))
-                ORDER BY s.t ASC, s.id ASC
-                LIMIT ?
-                """.trimIndent(),
-                arrayOf(lastT.toString(), lastT.toString(), lastId.toString(), limit.toString()),
-            ).use { c ->
-                while (c.moveToNext()) {
-                    val id = c.getLong(0)
-                    ids.add(id)
-                    rawRows.add(readSampleRow(c, id, emptyList()))
-                }
-            }
-            if (rawRows.isEmpty()) break
-
-            val nbBySample = loadNeighboursByIds(db, ids)
-            val batch = if (nbBySample.isEmpty()) {
-                rawRows
-            } else {
-                rawRows.map { r ->
-                    val nbs = nbBySample[r.id]
-                    if (nbs != null) r.copy(neighbours = nbs) else r
-                }
-            }
-            consumer(batch)
-            val last = rawRows.last()
-            lastT = last.t
-            lastId = last.id
-            if (rawRows.size < limit) break
-        }
     }
 
     // ---- speed_tests ----------------------------------------------------------------------
@@ -1607,6 +1590,9 @@ class CellScopeDatabase(context: Context, name: String = DB_NAME) :
 
         /** Fits one 2 MB CursorWindow at 21 columns of 16 bytes plus the two short strings. */
         private const val TRACK_PAGE_ROWS = 4_000
+
+        /** Under SQLite's limit of 999 bound values in one statement. */
+        private const val NEIGHBOUR_IDS_PER_QUERY = 500
 
         private const val INSERT_SAMPLE_SQL =
             "INSERT INTO samples (" +

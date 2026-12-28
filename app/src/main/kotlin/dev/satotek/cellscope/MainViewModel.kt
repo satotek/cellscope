@@ -10,6 +10,8 @@ import dev.satotek.cellscope.data.model.HistoryWindow
 import dev.satotek.cellscope.data.model.SignalSample
 import dev.satotek.cellscope.data.model.SignalThresholds
 import dev.satotek.cellscope.data.model.Snapshot
+import dev.satotek.cellscope.data.replay.LogReader
+import dev.satotek.cellscope.data.replay.ReplayData
 import dev.satotek.cellscope.data.root.PrivAppInstaller
 import dev.satotek.cellscope.data.root.RootShell
 import dev.satotek.cellscope.data.speed.SpeedKind
@@ -892,8 +894,9 @@ class MainViewModel(private val dependencies: AppDependencies) : ViewModel() {
         }
     }
 
-    suspend fun loadSessionSamples(sessionId: Long): Pair<SessionRecord, List<SampleRecord>> =
-        storage.loadSessionSamples(sessionId)
+    /** A stored session for replay, or a closer look at its part inside [within]. */
+    suspend fun loadReplay(sessionId: Long, within: LongRange?): ReplayData =
+        withContext(dependencies.ioDispatcher) { LogReader.loadSession(storage, sessionId, within) }
 
     suspend fun loadTrackRange(fromT: Long, toT: Long, subId: Int?): TrackRangeResult =
         storage.loadTrackRange(fromT, toT, subId)
@@ -944,11 +947,12 @@ class MainViewModel(private val dependencies: AppDependencies) : ViewModel() {
         val files = ArrayList<File>(sessionIds.size)
         var gpsPoints = 0
         for (id in sessionIds) {
-            val (session, samples) = storage.loadSessionSamples(id)
-            if (format == ExportFormat.GPX) {
-                gpsPoints += samples.count { it.lat?.isFinite() == true && it.lon?.isFinite() == true }
+            val session = storage.session(id)
+            SessionExporter.create(dir, session, format, used).use { out ->
+                storage.forEachSessionPage(session, consumer = out::write)
+                gpsPoints += out.gpsPoints
+                files.add(out.file)
             }
-            files.add(SessionExporter.exportToFile(dir, session, samples, format, used))
         }
         SessionExportResult(files, gpsPoints)
     }

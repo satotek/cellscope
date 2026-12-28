@@ -1,5 +1,6 @@
 package dev.satotek.cellscope
 
+import dev.satotek.cellscope.data.model.NbSample
 import dev.satotek.cellscope.data.speed.SpeedResult
 import dev.satotek.cellscope.data.storage.EventRecord
 import dev.satotek.cellscope.data.storage.LastFix
@@ -90,8 +91,36 @@ class FakeMeasurementDb(
     override fun rangePreview(fromT: Long, toT: Long, subId: Int, buckets: Int): RangePreview =
         RangePreview.of(fromT, toT, querySamples(fromT, toT, subId).map { it.toSignalSample() }, buckets)
 
-    override fun querySessionSamples(session: SessionRecord): List<SampleRecord> =
-        RetentionPolicy.selectSessionSamples(samples, session)
+    override fun querySamplePage(
+        fromT: Long,
+        toT: Long,
+        subId: Int?,
+        includePassive: Boolean,
+        after: SampleRecord?,
+        limit: Int,
+        withNeighbours: Boolean,
+    ): List<SampleRecord> = page(querySamples(fromT, toT, subId, includePassive), after, limit)
+        .map { if (withNeighbours) it else it.copy(neighbours = emptyList()) }
+
+    override fun queryUnprotectedPage(after: SampleRecord?, limit: Int): List<SampleRecord> = page(
+        samples.filter { !RetentionPolicy.isProtected(it.t, it.subId, sessions) }
+            .sortedWith(compareBy<SampleRecord> { it.t }.thenBy { it.id }),
+        after,
+        limit,
+    )
+
+    private fun page(rows: List<SampleRecord>, after: SampleRecord?, limit: Int): List<SampleRecord> = rows
+        .filter { after == null || it.t > after.t || (it.t == after.t && it.id > after.id) }
+        .take(limit)
+        .also { largestPage = maxOf(largestPage, it.size) }
+
+    /** The most samples handed out at once by a paged query. */
+    var largestPage = 0
+
+    override fun neighboursOf(sampleIds: List<Long>): Map<Long, List<NbSample>> {
+        val ids = sampleIds.toSet()
+        return samples.filter { it.id in ids && it.neighbours.isNotEmpty() }.associate { it.id to it.neighbours }
+    }
 
     override fun queryEvents(fromT: Long, toT: Long, subId: Int?): List<EventRecord> = events
         .filter { e -> e.t in fromT..toT && (subId == null || e.subId == subId) }
@@ -203,22 +232,6 @@ class FakeMeasurementDb(
     override fun reclaimSpace() {
         reclaimSpaceCount++
         walOverheadBytes = 0L
-    }
-
-    override fun forEachUnprotectedSampleBatch(
-        batchSize: Int,
-        consumer: (List<SampleRecord>) -> Unit,
-    ) {
-        val step = batchSize.coerceAtLeast(1)
-        val unprotected = samples
-            .filter { !RetentionPolicy.isProtected(it.t, it.subId, sessions) }
-            .sortedWith(compareBy<SampleRecord> { it.t }.thenBy { it.id })
-        var idx = 0
-        while (idx < unprotected.size) {
-            val end = (idx + step).coerceAtMost(unprotected.size)
-            consumer(unprotected.subList(idx, end))
-            idx = end
-        }
     }
 
     // ---- speed_tests ----------------------------------------------------------------------

@@ -33,6 +33,7 @@ import dev.satotek.cellscope.R
 import dev.satotek.cellscope.data.model.CellEvent
 import dev.satotek.cellscope.data.model.CellEventKind
 import dev.satotek.cellscope.data.model.SignalSample
+import dev.satotek.cellscope.data.replay.RECORDING_GAP_MS
 import dev.satotek.cellscope.ui.theme.Numeric
 import dev.satotek.cellscope.ui.theme.Palette
 import kotlinx.coroutines.CoroutineStart
@@ -41,12 +42,21 @@ import kotlinx.coroutines.launch
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
+import java.util.TimeZone
 
 /**
- * Samples further apart than this are separate stretches of recording, not one line: the time
- * between is unrecorded (Doze, the service stopped), and drawing across it would invent readings.
+ * Whether [a] and [b], neighbours on a chart, are separate stretches of recording rather than one
+ * line: the time between is unrecorded (Doze, the service stopped), and drawing across it would
+ * invent readings. Thinned samples are far apart anyway, so those come with their known [pauses].
  */
-internal const val CHART_GAP_MS = 60_000L
+private fun pausedBetween(a: Long, b: Long, pauses: List<LongRange>?): Boolean {
+    if (b - a <= RECORDING_GAP_MS) return false
+    if (pauses == null) return true
+    val at = pauses.binarySearchBy(a) { it.first }.let { if (it < 0) -it - 1 else it }
+    return at < pauses.size && pauses[at].last <= b
+}
+
+private const val DAY_MS = 24 * 3_600_000L
 
 data class Series(val label: String, val color: Color, val pick: (SignalSample) -> Int?)
 
@@ -80,6 +90,7 @@ fun SignalChart(
     scrubEnabled: Boolean = false,
     onScrubbing: (Boolean) -> Unit = {},
     timeLabels: Boolean = true, // off for charts stacked over one that already labels the shared axis
+    pauses: List<LongRange>? = null, // where recording stopped, for thinned samples; null reads it off the samples
     scrubOnLongPress: Boolean = false, // tap selects and a long press then drag scrubs, leaving plain drags to a parent pan
 ) {
     val tm = rememberTextMeasurer()
@@ -90,6 +101,7 @@ fun SignalChart(
     val pillStyle = TextStyle(fontFamily = Numeric, fontFeatureSettings = "tnum", fontSize = 10.sp, color = Palette.bg)
     val timeFmt = SimpleDateFormat("HH:mm", Locale.US)
     val timeFmtSec = SimpleDateFormat("HH:mm:ss", Locale.US)
+    val dayFmt = SimpleDateFormat("M/d", Locale.US)
 
     val cursorColor = Palette.accent
     val gapLabel = stringResource(R.string.chart_gap)
@@ -197,26 +209,37 @@ fun SignalChart(
             g += yStep
         }
         // Keep time labels legible for both live and replay windows.
-        val tickStep = listOf(1L, 5L, 15L, 30L, 60L, 120L, 300L, 900L, 1800L, 3600L, 21600L)
+        val tickStep = listOf(1L, 5L, 15L, 30L, 60L, 120L, 300L, 900L, 1800L, 3600L, 7200L, 21600L, 43200L, 86400L, 172800L)
             .map { it * 1_000L }.firstOrNull { it >= span / 5 } ?: (span / 5).coerceAtLeast(1L)
         val tickFmt = if (tickStep < 60_000L) timeFmtSec else timeFmt
-        var tick = (t0 / tickStep + 1) * tickStep
+        // Local midnights, not UTC ones, once a day has only a few ticks.
+        val zone = TimeZone.getDefault().getOffset(t0)
+        var tick = ((t0 + zone) / tickStep + 1) * tickStep - zone
         while (tick <= t1) {
             val xx = x(tick)
             drawLine(grid, Offset(xx, plot.top), Offset(xx, plot.bottom), 1f, pathEffect = PathEffect.dashPathEffect(floatArrayOf(4f, 6f)))
             if (timeLabels) {
-                val txt = tm.measure(tickFmt.format(Date(tick)), axisStyle)
+                val midnight = (tick + zone) % DAY_MS == 0L
+                val txt = tm.measure((if (span > DAY_MS && midnight) dayFmt else tickFmt).format(Date(tick)), axisStyle)
                 drawText(txt, topLeft = Offset(xx - txt.size.width / 2, plot.bottom + 2.dp.toPx()))
             }
             tick += tickStep
         }
         // cell-change markers
-        events.filter { it.t >= t0 && it.t <= t1 }.forEach { e ->
+        // A week has thousands. Without some room between them they would hide the lines they explain.
+        var markedTo = Float.NEGATIVE_INFINITY
+        var labelledTo = Float.NEGATIVE_INFINITY
+        events.forEach { e ->
+            if (e.t < t0 || e.t > t1) return@forEach
             val xx = x(e.t)
+            if (xx - markedTo < 3.dp.toPx()) return@forEach
+            markedTo = xx
             val col = if (e.kind == CellEventKind.HANDOVER) dim else hoColor
             drawLine(col, Offset(xx, plot.top), Offset(xx, plot.bottom), 1.5f, pathEffect = PathEffect.dashPathEffect(floatArrayOf(6f, 4f)))
+            if (xx < labelledTo) return@forEach
             val txt = tm.measure(e.to.band, TextStyle(fontFamily = Numeric, fontFeatureSettings = "tnum", fontSize = 8.sp, color = col))
             drawText(txt, topLeft = Offset(xx + 2.dp.toPx(), plot.top))
+            labelledTo = xx + 2.dp.toPx() + txt.size.width
         }
         // cursor
         cursorT?.takeIf { it >= t0 && it <= t1 }?.let { ct ->
@@ -226,7 +249,7 @@ fun SignalChart(
         // series
         val visible = samples.filter { it.t >= t0 && it.t <= t1 }
         // Unrecorded stretches get a band of their own, so a flat line across them is not read as data.
-        visible.zipWithNext().filter { (a, b) -> b.t - a.t > CHART_GAP_MS }.forEach { (a, b) ->
+        visible.zipWithNext().filter { (a, b) -> pausedBetween(a.t, b.t, pauses) }.forEach { (a, b) ->
             val left = x(a.t)
             val right = x(b.t)
             drawRect(gapFill, Offset(left, plot.top), Size(right - left, plot.height))
@@ -241,6 +264,7 @@ fun SignalChart(
             val dashed = Path()
             val fill = Path()
             var pen = false
+            var fillDropped = false
             var firstX = 0f
             var lastX = 0f
             var last: Int? = null
@@ -250,11 +274,12 @@ fun SignalChart(
             var open: Path? = null
             visible.forEach { smp ->
                 val v = s.pick(smp)
-                val afterGap = prevT != Long.MIN_VALUE && smp.t - prevT > CHART_GAP_MS
+                val afterGap = prevT != Long.MIN_VALUE && pausedBetween(prevT, smp.t, pauses)
                 prevT = smp.t
-                if (afterGap && pen && idx == 0) {
+                if (afterGap && idx == 0 && !fill.isEmpty && !fillDropped) {
                     // Drop the fill to the axis at the last reading so the gap band stays clear.
                     fill.lineTo(lastX, plot.bottom)
+                    fillDropped = true
                 }
                 if (afterGap) {
                     pen = false
@@ -272,8 +297,9 @@ fun SignalChart(
                     if (idx == 0 && fill.isEmpty) {
                         fill.moveTo(p.x, plot.bottom)
                         firstX = p.x
-                    } else if (idx == 0 && afterGap) {
+                    } else if (idx == 0 && fillDropped) {
                         fill.lineTo(p.x, plot.bottom)
+                        fillDropped = false
                     }
                     if (idx == 0) fill.lineTo(p.x, p.y)
                     pen = true

@@ -2,6 +2,7 @@ package dev.satotek.cellscope.data.storage
 
 import dev.satotek.cellscope.data.model.NbSample
 import java.io.BufferedWriter
+import java.io.Closeable
 import java.io.File
 import java.io.StringWriter
 import java.io.Writer
@@ -18,8 +19,7 @@ enum class ExportFormat(val extension: String, val mime: String) {
 
 /**
  * Generates CSV (exact legacy 27-column layout), JSONL (legacy replay schema), and GPX 1.1 tracks
- * from stored [SampleRecord] rows. Streams directly to a [Writer] so multi-hour sessions stay
- * light on heap.
+ * from stored [SampleRecord] rows, written as they are read so that long sessions stay light on heap.
  */
 object SessionExporter {
     // Trailing columns only: LogReader.loadCsv reads fixed indexes from the left.
@@ -41,7 +41,20 @@ object SessionExporter {
         usedNames: MutableSet<String> = HashSet(),
         tz: TimeZone = TimeZone.getDefault(),
         nowMs: Long = System.currentTimeMillis(),
-    ): File {
+    ): File = create(dir, session, format, usedNames, tz, nowMs).use {
+        it.write(records)
+        it.file
+    }
+
+    /** Starts the file of [session] in [dir]; its samples follow in as many parts as the caller likes. */
+    fun create(
+        dir: File,
+        session: SessionRecord,
+        format: ExportFormat,
+        usedNames: MutableSet<String> = HashSet(),
+        tz: TimeZone = TimeZone.getDefault(),
+        nowMs: Long = System.currentTimeMillis(),
+    ): SessionFile {
         dir.mkdirs()
         pruneStaleExports(dir, nowMs)
         val base = baseFileName(session, tz)
@@ -50,25 +63,57 @@ object SessionExporter {
         while (!usedNames.add(candidate)) {
             candidate = "$base-${n++}.${format.extension}"
         }
-        val file = File(dir, candidate)
-        file.bufferedWriter(Charsets.UTF_8).use { writer ->
+        return SessionFile(File(dir, candidate), session, format, tz)
+    }
+
+    class SessionFile internal constructor(
+        val file: File,
+        session: SessionRecord,
+        private val format: ExportFormat,
+        private val tz: TimeZone,
+    ) : Closeable {
+        private val out = file.bufferedWriter(Charsets.UTF_8)
+
+        /** Samples written that had a position, counted for GPX only. */
+        var gpsPoints = 0
+            private set
+
+        init {
             when (format) {
-                ExportFormat.CSV -> writeCsv(writer, records, tz)
-                ExportFormat.JSONL -> writeJsonl(writer, records)
-                ExportFormat.GPX -> writeGpx(writer, session.name, records, session.startT)
+                ExportFormat.CSV -> writeCsvHeader(out)
+                ExportFormat.JSONL -> {}
+                ExportFormat.GPX -> writeGpxHeader(out, session.name, session.startT)
             }
         }
-        return file
+
+        fun write(records: List<SampleRecord>) {
+            when (format) {
+                ExportFormat.CSV -> writeCsvRows(out, records, tz)
+                ExportFormat.JSONL -> writeJsonl(out, records)
+                ExportFormat.GPX -> gpsPoints += writeGpxPoints(out, records)
+            }
+        }
+
+        override fun close() = out.use { if (format == ExportFormat.GPX) writeGpxFooter(it) }
     }
 
     fun buildCsv(records: List<SampleRecord>, tz: TimeZone = TimeZone.getDefault()): String =
         StringWriter().also { w -> writeCsv(w, records, tz) }.toString()
 
     fun writeCsv(writer: Writer, records: List<SampleRecord>, tz: TimeZone = TimeZone.getDefault()) {
-        val fmt = SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss.SSS", Locale.US).apply { timeZone = tz }
         val out = if (writer is BufferedWriter) writer else BufferedWriter(writer)
+        writeCsvHeader(out)
+        writeCsvRows(out, records, tz)
+        out.flush()
+    }
+
+    private fun writeCsvHeader(out: Writer) {
         out.write(CSV_HEADER)
         out.write('\n'.code)
+    }
+
+    private fun writeCsvRows(out: Writer, records: List<SampleRecord>, tz: TimeZone) {
+        val fmt = SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss.SSS", Locale.US).apply { timeZone = tz }
         for (r in records) {
             out.write(fmt.format(Date(r.t)))
             out.write(','.code)
@@ -125,7 +170,6 @@ object SessionExporter {
             out.write(csvField(r.simLabel ?: ""))
             out.write('\n'.code)
         }
-        out.flush()
     }
 
     fun buildJsonl(records: List<SampleRecord>): String =
@@ -168,10 +212,19 @@ object SessionExporter {
         records: List<SampleRecord>,
         createdAtMs: Long = records.firstOrNull()?.t ?: 0L,
     ): Int {
-        val utcFmt = SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss.SSS'Z'", Locale.US).apply {
-            timeZone = TimeZone.getTimeZone("UTC")
-        }
         val out = if (writer is BufferedWriter) writer else BufferedWriter(writer)
+        writeGpxHeader(out, sessionName, createdAtMs)
+        val points = writeGpxPoints(out, records)
+        writeGpxFooter(out)
+        out.flush()
+        return points
+    }
+
+    private fun gpxTimeFormat() = SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss.SSS'Z'", Locale.US).apply {
+        timeZone = TimeZone.getTimeZone("UTC")
+    }
+
+    private fun writeGpxHeader(out: Writer, sessionName: String, createdAtMs: Long) {
         out.write("""<?xml version="1.0" encoding="UTF-8"?>""")
         out.write('\n'.code)
         out.write("""<gpx version="1.1" creator="CellScope" xmlns="http://www.topografix.com/GPX/1/1">""")
@@ -179,12 +232,17 @@ object SessionExporter {
         out.write("  <metadata>\n")
         out.write("    <name>${escapeXml(sessionName)}</name>\n")
         if (createdAtMs > 0L) {
-            out.write("    <time>${utcFmt.format(Date(createdAtMs))}</time>\n")
+            out.write("    <time>${gpxTimeFormat().format(Date(createdAtMs))}</time>\n")
         }
         out.write("  </metadata>\n")
         out.write("  <trk>\n")
         out.write("    <name>${escapeXml(sessionName)}</name>\n")
         out.write("    <trkseg>\n")
+    }
+
+    /** Returns how many of [records] had a position to write. */
+    private fun writeGpxPoints(out: Writer, records: List<SampleRecord>): Int {
+        val utcFmt = gpxTimeFormat()
         var points = 0
         for (r in records) {
             val lat = r.lat?.takeIf { it.isFinite() } ?: continue
@@ -213,11 +271,13 @@ object SessionExporter {
             out.write("        <desc>${escapeXml(desc)}</desc>\n")
             out.write("      </trkpt>\n")
         }
+        return points
+    }
+
+    private fun writeGpxFooter(out: Writer) {
         out.write("    </trkseg>\n")
         out.write("  </trk>\n")
         out.write("</gpx>\n")
-        out.flush()
-        return points
     }
 
     private fun appendSampleJson(sb: StringBuilder, r: SampleRecord, includeExtended: Boolean) {

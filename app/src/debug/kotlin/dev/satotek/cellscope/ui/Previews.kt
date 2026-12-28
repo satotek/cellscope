@@ -162,5 +162,5 @@ fun PreviewSnapshotCard() = CellScopeTheme(darkTheme = true) {
 fun PreviewReplay() = CellScopeTheme {
     val h = PreviewData.history
     var panels by remember { mutableStateOf(DEFAULT_STACKED_PANELS) }
-    ReplayScreen(ReplayData(h, HistoryStore.eventsFrom(h)), "cellscope-preview.jsonl", panels, { panels = it })
+    ReplayScreen(ReplayData(h, HistoryStore.eventsFrom(h)), panels, { panels = it })
 }

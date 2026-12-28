@@ -653,7 +653,7 @@ class MainViewModelTest {
 
             val session = h.vm.activeSession.value!!
             assertEquals(h.nowMs - 60_000L, session.startT)
-            val (_, persisted) = h.vm.loadSessionSamples(session.id)
+            val (_, persisted) = h.deps.storage.loadSessionSamples(session.id)
             assertEquals(3, persisted.size)
             assertEquals(listOf(42, 42, 42), persisted.map { it.pci })
         } finally {
@@ -720,7 +720,7 @@ class MainViewModelTest {
 
             assertEquals(SessionKind.SAVED, saved.kind)
             assertNotNull(saved.endT)
-            val (_, samples) = h.vm.loadSessionSamples(saved.id)
+            val (_, samples) = h.deps.storage.loadSessionSamples(saved.id)
             assertEquals(2, samples.size)
             assertEquals(listOf(77, 77), samples.map { it.pci })
         } finally {
@@ -778,7 +778,7 @@ class MainViewModelTest {
             val saved = h.vm.saveFrom(preview.fromT, preview.toT)
             h.settle()
             assertEquals(end - 60_000L, saved.endT)
-            assertEquals(listOf(2, 3), h.vm.loadSessionSamples(saved.id).second.map { it.pci })
+            assertEquals(listOf(2, 3), h.deps.storage.loadSessionSamples(saved.id).second.map { it.pci })
         } finally {
             h.close()
         }

@@ -1,5 +1,6 @@
 package dev.satotek.cellscope.ui.replay
 
+import android.util.Log
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.layout.Arrangement
@@ -28,6 +29,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -43,13 +45,13 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.util.fastForEach
 import dev.satotek.cellscope.R
-import dev.satotek.cellscope.data.model.PingStats
 import dev.satotek.cellscope.data.model.Rat
 import dev.satotek.cellscope.data.model.SignalSample
 import dev.satotek.cellscope.data.model.SignalThresholds
+import dev.satotek.cellscope.data.replay.PingCounter
 import dev.satotek.cellscope.data.replay.ReplayData
-import dev.satotek.cellscope.data.replay.Track
 import dev.satotek.cellscope.ui.components.ChartPanel
+import dev.satotek.cellscope.ui.components.ChartWindows
 import dev.satotek.cellscope.ui.components.EventRow
 import dev.satotek.cellscope.ui.components.Legend
 import dev.satotek.cellscope.ui.components.Panel
@@ -66,6 +68,8 @@ import dev.satotek.cellscope.ui.signal.SampleSheet
 import dev.satotek.cellscope.ui.theme.LocalSignalThresholds
 import dev.satotek.cellscope.ui.theme.Numeric
 import dev.satotek.cellscope.ui.theme.Palette
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.delay
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -76,10 +80,9 @@ import kotlin.math.hypot
 @Composable
 fun ReplayScreen(
     sessionId: Long,
-    sessionName: String,
     panels: List<String>,
     onPanelsChange: (List<String>) -> Unit,
-    loadSession: suspend (Long) -> ReplayData,
+    load: suspend (sessionId: Long, within: LongRange?) -> ReplayData,
 ) {
     var data by remember(sessionId) { mutableStateOf<ReplayData?>(null) }
     var error by remember(sessionId) { mutableStateOf<String?>(null) }
@@ -87,14 +90,14 @@ fun ReplayScreen(
     LaunchedEffect(sessionId) {
         data = null
         error = null
-        runCatching { loadSession(sessionId) }
+        runCatching { load(sessionId, null) }
             .onSuccess { data = it }
             .onFailure { error = it.message ?: failed }
     }
     when {
         error != null -> Text(error!!, fontFamily = Numeric, color = Palette.poor, modifier = Modifier.padding(16.dp))
         data == null -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { LoadingIndicator() }
-        else -> ReplayBody(data!!, sessionName, panels, onPanelsChange)
+        else -> ReplayBody(data!!, panels, onPanelsChange) { load(sessionId, it) }
     }
 }
 
@@ -102,26 +105,24 @@ fun ReplayScreen(
 @Composable
 fun ReplayScreen(
     data: ReplayData,
-    fileName: String,
     panels: List<String> = DEFAULT_STACKED_PANELS,
     onPanelsChange: (List<String>) -> Unit = {},
 ) {
-    ReplayBody(data, fileName, panels, onPanelsChange)
+    ReplayBody(data, panels, onPanelsChange) { data }
 }
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 private fun ReplayBody(
     data: ReplayData,
-    fileName: String,
     panels: List<String>,
     onPanelsChange: (List<String>) -> Unit,
+    loadPart: suspend (LongRange) -> ReplayData,
 ) {
-    val h = data.samples
-    val track = remember(data) { Track.points(data) }
+    val track = data.track
     val events = data.events
-    val dataStart = h.firstOrNull()?.t ?: 0L
-    val dataEnd = h.lastOrNull()?.t ?: 0L
+    val dataStart = data.samples.firstOrNull()?.t ?: 0L
+    val dataEnd = data.samples.lastOrNull()?.t ?: 0L
     val viewStart = remember { mutableLongStateOf(dataStart) }
     val viewEnd = remember { mutableLongStateOf(if (dataEnd > dataStart) dataEnd else dataStart + 10_000L) }
     LaunchedEffect(dataStart, dataEnd) {
@@ -131,6 +132,20 @@ private fun ReplayBody(
     val vs = viewStart.longValue
     val ve = viewEnd.longValue
     val range = vs..ve
+    // A long session arrives thinned. Zooming in loads what is in view once the fingers rest.
+    var closer by remember(data) { mutableStateOf<ReplayData?>(null) }
+    if (data.thinned != null) {
+        LaunchedEffect(data, vs, ve) {
+            if (vs <= dataStart && ve >= dataEnd) {
+                closer = null
+                return@LaunchedEffect
+            }
+            delay(PART_LOAD_DELAY_MS)
+            loadOrNull { loadPart(vs..ve) }?.let { closer = it }
+        }
+    }
+    val h = remember(data, closer) { data.samplesWith(closer) }
+    val pauses = data.thinned?.pauses
     var selectedT by remember { mutableStateOf<Long?>(null) }
     var selectedMetric by remember { mutableStateOf("RSRP") }
     val onTap: (SignalSample) -> Unit = { selectedT = it.t }
@@ -138,7 +153,9 @@ private fun ReplayBody(
     val last = h.lastOrNull()
     val hasNr = vis.any { it.nrRsrp != null }
     val servingColor = Palette.rat(last?.rat ?: Rat.LTE)
-    val fmtT = remember { SimpleDateFormat("HH:mm:ss", Locale.getDefault()) }
+    val fmtT = remember(dataStart, dataEnd) {
+        SimpleDateFormat(if (dataEnd - dataStart > 24 * 3_600_000L) "M/d HH:mm:ss" else "HH:mm:ss", Locale.getDefault())
+    }
     val spanMin = 10_000L
     val spanMax = (dataEnd - dataStart).coerceAtLeast(spanMin)
 
@@ -176,7 +193,7 @@ private fun ReplayBody(
                         Text(
                             stringResource(
                                 R.string.replay_meta,
-                                pluralStringResource(R.plurals.session_samples_count, h.size, h.size),
+                                pluralStringResource(R.plurals.session_samples_count, data.sampleCount, data.sampleCount),
                                 pluralStringResource(R.plurals.replay_cell_changes, events.size, events.size),
                                 fmtT.format(Date(dataStart)),
                                 fmtT.format(Date(dataEnd)),
@@ -301,7 +318,7 @@ private fun ReplayBody(
                             -140, -60, 20, zonesRsrp, cursorT = selectedT, onTapSample = {
                                 selectedMetric = "RSRP"
                                 onTap(it)
-                            }, range = range,
+                            }, range = range, pauses = pauses,
                         )
                     }
                     ChartPanel("RSRQ", "dB", last?.rsrq, Palette.rsrq(last?.rsrq), hasNr, last?.nrRsrq, servingColor = servingColor) {
@@ -314,7 +331,7 @@ private fun ReplayBody(
                             -25, 0, 5, zonesRsrq, heightDp = 150, cursorT = selectedT, onTapSample = {
                                 selectedMetric = "RSRQ"
                                 onTap(it)
-                            }, range = range,
+                            }, range = range, pauses = pauses,
                         )
                     }
                     ChartPanel("SINR", "dB", last?.sinr, Palette.sinr(last?.sinr), hasNr, last?.nrSinr, servingColor = servingColor) {
@@ -327,7 +344,7 @@ private fun ReplayBody(
                             -10, 30, 10, zonesSinr, heightDp = 150, cursorT = selectedT, onTapSample = {
                                 selectedMetric = "SINR"
                                 onTap(it)
-                            }, range = range,
+                            }, range = range, pauses = pauses,
                         )
                     }
                     run {
@@ -343,7 +360,7 @@ private fun ReplayBody(
                                 0, top * 10, top * 10 / 5, emptyList(), heightDp = 140, yFormat = { (it / 10).toString() }, cursorT = selectedT, onTapSample = {
                                     selectedMetric = "SPEED"
                                     onTap(it)
-                                }, range = range,
+                                }, range = range, pauses = pauses,
                             )
                         }
                     }
@@ -365,21 +382,13 @@ private fun ReplayBody(
                                 listOf(Series("serving", servingColor) { it.rsrp }) + keys.mapIndexed { i, k ->
                                     Series(k, palette[i]) { smp -> smp.neighbours.firstOrNull { it.key == k }?.rsrp }
                                 },
-                                -140, -60, 20, zonesRsrp, heightDp = 200, pillsFor = 1, cursorT = selectedT, onTapSample = onTap, range = range,
+                                -140, -60, 20, zonesRsrp, heightDp = 200, pillsFor = 1, cursorT = selectedT, onTapSample = onTap, range = range, pauses = pauses,
                             )
                         }
                     }
                     run {
-                        val rtts = vis.mapNotNull { it.rttMs }
-                        val ok = rtts.filter { it >= 0 }
-                        val st = PingStats(
-                            rtts.size,
-                            rtts.count { it < 0 },
-                            ok.minOrNull(),
-                            ok.average().takeIf { ok.isNotEmpty() },
-                            ok.maxOrNull(),
-                            jitter = if (ok.size > 1) ok.zipWithNext { a, b -> abs(a - b) }.average() else null,
-                        )
+                        val part = closer ?: data
+                        val st = part.thinned?.ping ?: remember(vis) { PingCounter().apply { vis.forEach { add(it.rttMs) } }.stats() }
                         val top = listOf(50, 100, 200, 500, 1000, 2000).firstOrNull { it > (st.max ?: 0.0) } ?: 5000
                         val lastRtt = last?.rttMs
                         Panel {
@@ -410,7 +419,7 @@ private fun ReplayBody(
                                 0, top, top / 5, listOf(Zone(SignalThresholds.RTT_GOOD_MS, Palette.good.copy(alpha = 0.05f)), Zone(SignalThresholds.RTT_FAIR_MS, Palette.fair.copy(alpha = 0.06f)), Zone(top, Palette.poor.copy(alpha = 0.07f))), heightDp = 140, cursorT = selectedT, onTapSample = {
                                     selectedMetric = "RTT"
                                     onTap(it)
-                                }, range = range,
+                                }, range = range, pauses = pauses,
                             )
                         }
                     }
@@ -422,10 +431,14 @@ private fun ReplayBody(
         items(events.asReversed().take(30)) { EventRow(it) }
     }
     selectedT?.let { t ->
-        if (h.isNotEmpty()) {
+        // The sheet steps from sample to sample, so it needs all of them around the one picked.
+        val around by produceState(data.takeIf { it.thinned == null }, data, t) {
+            if (data.thinned != null) value = loadOrNull { loadPart(t - SHEET_REACH_MS..t + SHEET_REACH_MS) }
+        }
+        around?.takeIf { it.samples.isNotEmpty() }?.let { shown ->
             SampleSheet(
-                h,
-                events,
+                shown.samples,
+                shown.events,
                 t,
                 onDismiss = { selectedT = null },
                 panels = panels,
@@ -436,3 +449,19 @@ private fun ReplayBody(
         }
     }
 }
+
+/** A part that cannot be read leaves the coarser one on screen. */
+private suspend fun loadOrNull(load: suspend () -> ReplayData): ReplayData? = try {
+    load()
+} catch (e: CancellationException) {
+    throw e
+} catch (e: Exception) {
+    Log.w("CellScope:replay", "part of the session not loaded", e)
+    null
+}
+
+/** Long enough that a pinch does not start a load on every frame. */
+private const val PART_LOAD_DELAY_MS = 200L
+
+/** Half of the widest window the sheet offers. */
+private val SHEET_REACH_MS = ChartWindows.minutes.last() * 30_000L

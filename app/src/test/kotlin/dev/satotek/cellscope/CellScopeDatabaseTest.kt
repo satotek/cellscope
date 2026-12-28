@@ -55,6 +55,34 @@ class CellScopeDatabaseTest {
         assertEquals(expected, actual)
     }
 
+    @Test fun pagesTogetherAreTheWholeRange() {
+        val nb = NbSample(Rat.LTE, "B1", 7, 100, -100, -12, 3)
+        val rows = List(1_300) { i ->
+            // Three samples share each timestamp, so pages end between equal ones.
+            sample(1_000L + i / 3, subId = 1 + i % 2, passive = i % 5 == 0).copy(neighbours = if (i % 4 == 0) listOf(nb) else emptyList())
+        }
+        db.insertBatch(rows, emptyList())
+        db.insertSession(1_000L, 1_100L, SessionKind.SAVED, "s", null)
+
+        fun all(query: (SampleRecord?) -> List<SampleRecord>) = buildList<SampleRecord> {
+            while (true) addAll(query(lastOrNull()).ifEmpty { break })
+        }
+        for (sub in listOf(null, 1)) {
+            for (passive in listOf(true, false)) {
+                assertEquals(
+                    db.querySamples(1_050L, 1_400L, sub, passive),
+                    all { db.querySamplePage(1_050L, 1_400L, sub, passive, it, limit = 100, withNeighbours = true) },
+                )
+            }
+        }
+        val every = db.querySamples(0L, Long.MAX_VALUE)
+        assertEquals(every.filter { it.t > 1_100L }, all { db.queryUnprotectedPage(it, limit = 100) })
+        val bare = db.querySamplePage(0L, Long.MAX_VALUE, null, true, null, limit = 2_000, withNeighbours = false)
+        assertTrue(bare.all { it.neighbours.isEmpty() })
+        val found = db.neighboursOf(bare.map { it.id })
+        assertEquals(every, bare.map { it.copy(neighbours = found[it.id].orEmpty()) })
+    }
+
     @Test fun rangePreviewOfAnEmptyRangeHasNoReadings() {
         assertNull(db.sampleTimeSpan(0, 1_000, subId = 1))
         val p = db.rangePreview(0, 1_000, subId = 1)
