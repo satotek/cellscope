@@ -368,6 +368,14 @@ class MeasurementRepository(
         }
     }
 
+    /** Start of what automatic deletion would take first, or null when sessions keep everything. */
+    suspend fun oldestUnsavedTime(): Long? = withContext(ioDispatcher) {
+        dbMutex.withLock {
+            flushLocked()
+            db.oldestUnprotectedTime()
+        }
+    }
+
     /**
      * Loads a saved or active session's track on [ioDispatcher], or only its part inside [within],
      * downsampling if above [maxPoints].

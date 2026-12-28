@@ -808,6 +808,7 @@ class MainViewModel(private val dependencies: AppDependencies) : ViewModel() {
      */
     suspend fun previewFrom(startAt: Long, endAt: Long? = null): RangePreview {
         val now = dependencies.clock()
+        if (startAt == RangePreview.FROM_OLDEST_UNSAVED) return previewFrom(storage.oldestUnsavedTime() ?: now, endAt)
         val end = endAt?.coerceAtMost(now) ?: now
         val sub = selectedSub.value
         // Start at the first measurement, not the requested time: "today" on a phone that only began

@@ -80,6 +80,11 @@ private sealed interface RangeStart {
     data object Today : RangeStart {
         override fun startAt(now: Long): Long = startOfDay(now)
     }
+
+    /** Everything automatic deletion could still take. The preview resolves where that starts. */
+    data object Unsaved : RangeStart {
+        override fun startAt(now: Long) = RangePreview.FROM_OLDEST_UNSAVED
+    }
     data class At(val t: Long) : RangeStart {
         override fun startAt(now: Long) = t
     }
@@ -138,7 +143,7 @@ private fun rememberRangeState(
 
 @OptIn(ExperimentalLayoutApi::class, ExperimentalMaterial3Api::class)
 @Composable
-private fun RangeChips(state: RangeState, alwaysRecord: Boolean, includeNow: Boolean, allowSpan: Boolean = false) {
+private fun RangeChips(state: RangeState, alwaysRecord: Boolean, includeNow: Boolean, saving: Boolean = false) {
     var picking by remember { mutableStateOf(false) }
     FlowRow(
         horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -154,6 +159,7 @@ private fun RangeChips(state: RangeState, alwaysRecord: Boolean, includeNow: Boo
         if (alwaysRecord) {
             LONG_RANGE_HOURS.forEach { h -> chip(RangeStart.Minutes(h * 60), stringResource(R.string.save_range_hours, h)) }
             chip(RangeStart.Today, stringResource(R.string.save_range_today))
+            if (saving) chip(RangeStart.Unsaved, stringResource(R.string.save_range_all))
         }
         val picked = state.choice
         FilterChip(
@@ -164,14 +170,14 @@ private fun RangeChips(state: RangeState, alwaysRecord: Boolean, includeNow: Boo
                     when (picked) {
                         is RangeStart.At -> stringResource(R.string.save_range_from, clockLabel(picked.t))
                         is RangeStart.Span -> stringResource(R.string.save_range_span_label, clockLabel(picked.start), clockLabel(picked.end))
-                        else -> stringResource(if (allowSpan) R.string.save_range_pick_span else R.string.save_range_pick)
+                        else -> stringResource(if (saving) R.string.save_range_pick_span else R.string.save_range_pick)
                     },
                 )
             },
             leadingIcon = { Icon(Icons.Outlined.Schedule, null, Modifier.size(18.dp)) },
         )
     }
-    if (picking && allowSpan) {
+    if (picking && saving) {
         val current = state.choice as? RangeStart.Span
         val today = startOfDay(System.currentTimeMillis())
         SpanPickerDialog(
@@ -299,9 +305,17 @@ fun SaveRecentDialog(
         title = { Text(stringResource(R.string.session_save_recent)) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                RangeChips(state, alwaysRecord, includeNow = false, allowSpan = true)
+                RangeChips(state, alwaysRecord, includeNow = false, saving = true)
                 RangePreviewGraph(state.preview)
                 RangeSummary(state.preview)
+                val days = state.preview?.let { it.toT - it.fromT > DAY_MS } ?: false
+                if (state.choice == RangeStart.Unsaved || days) {
+                    Text(
+                        stringResource(if (state.choice == RangeStart.Unsaved) R.string.save_range_all_note else R.string.save_range_kept_note),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = Palette.textDim,
+                    )
+                }
                 MemoryOnlyNote(alwaysRecord)
             }
         },

@@ -620,6 +620,9 @@
     <string name="save_range_min">%1$d 分</string>
     <string name="save_range_hours">%1$d 時間</string>
     <string name="save_range_today">今日</string>
+    <string name="save_range_all">未保存すべて</string>
+    <string name="save_range_all_note">まだ保存していない最も古い記録から今までを保存します。保存済みのセッションはそのまま残ります。保存した範囲は自動削除されないので、長いほど保存容量の上限に近づきます。</string>
+    <string name="save_range_kept_note">保存した範囲は自動削除されないので、長いほど保存容量の上限に近づきます。</string>
     <string name="save_range_pick">時刻を指定</string>
     <string name="save_range_from">%1$s から</string>
     <string name="save_range_pick_title">開始時刻</string>

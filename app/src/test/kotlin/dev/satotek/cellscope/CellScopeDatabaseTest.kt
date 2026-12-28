@@ -126,6 +126,13 @@ class CellScopeDatabaseTest {
         assertEquals(setOf("440-10:LTE:5"), track.cells)
     }
 
+    @Test fun oldestUnprotectedTimeSkipsWhatSessionsKeep() {
+        assertNull(db.oldestUnprotectedTime())
+        db.insertBatch(listOf(sample(1_000), sample(2_000), sample(3_000)), emptyList())
+        db.insertSession(1_000, 2_000, SessionKind.SAVED, "all", null)
+        assertEquals(3_000L, db.oldestUnprotectedTime())
+    }
+
     @Test fun hasUnprotectedSamplesSeesOnlyRowsOutsideSessions() {
         assertFalse(db.hasUnprotectedSamples())
         db.insertBatch(listOf(sample(1_000), sample(2_000)), emptyList())

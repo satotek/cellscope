@@ -94,6 +94,9 @@ interface MeasurementDb {
     /** Timestamp of the oldest row in `samples`, or null when the table is empty. */
     fun oldestSampleTime(): Long?
 
+    /** Time of the oldest sample outside every session, or null when all are kept by one. */
+    fun oldestUnprotectedTime(): Long?
+
     /** Whether any sample row is outside every session. */
     fun hasUnprotectedSamples(): Boolean
 

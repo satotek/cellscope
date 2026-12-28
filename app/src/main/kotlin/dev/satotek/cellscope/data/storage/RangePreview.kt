@@ -21,6 +21,9 @@ data class RangePreview(
     companion object {
         const val BUCKETS = 120
 
+        /** As a start time: from the oldest measurement no session keeps yet. */
+        const val FROM_OLDEST_UNSAVED = Long.MIN_VALUE
+
         fun of(fromT: Long, toT: Long, samples: List<SignalSample>, buckets: Int = BUCKETS): RangePreview {
             val span = (toT - fromT).coerceAtLeast(1L)
             val sums = DoubleArray(buckets)

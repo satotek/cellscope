@@ -792,6 +792,13 @@ class CellScopeDatabase(context: Context, name: String = DB_NAME) :
         }
     }
 
+    override fun oldestUnprotectedTime(): Long? {
+        readableDatabase.rawQuery(
+            "SELECT t FROM samples WHERE NOT EXISTS ($SESSION_PROTECTS_SAMPLE) ORDER BY t LIMIT 1",
+            null,
+        ).use { c -> return if (c.moveToFirst()) c.getLong(0) else null }
+    }
+
     override fun hasUnprotectedSamples(): Boolean {
         // Newest first: with always-record on, the latest rows are the likeliest to be outside a session.
         readableDatabase.rawQuery(

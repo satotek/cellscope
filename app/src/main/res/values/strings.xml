@@ -655,6 +655,9 @@
     <string name="save_range_min">%1$d min</string>
     <string name="save_range_hours">%1$d h</string>
     <string name="save_range_today">Today</string>
+    <string name="save_range_all">All unsaved</string>
+    <string name="save_range_all_note">From the oldest measurement no session keeps yet up to now. Sessions already saved stay as they are. Saved ranges are never deleted automatically, so long ones fill the storage limit.</string>
+    <string name="save_range_kept_note">Saved ranges are never deleted automatically, so long ones fill the storage limit.</string>
     <string name="save_range_pick">Pick time</string>
     <string name="save_range_from">From %1$s</string>
     <string name="save_range_pick_title">Start time</string>
