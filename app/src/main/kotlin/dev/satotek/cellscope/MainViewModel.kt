@@ -810,14 +810,11 @@ class MainViewModel(private val dependencies: AppDependencies) : ViewModel() {
         val now = dependencies.clock()
         val end = endAt?.coerceAtMost(now) ?: now
         val sub = selectedSub.value
-        val samples = if (settings.alwaysRecord.value) {
-            storage.loadRangeSamples(startAt, end, sub)
-        } else {
-            historyStore.samples(sub).filter { it.t in startAt..end }
-        }
         // Start at the first measurement, not the requested time: "today" on a phone that only began
         // measuring an hour ago would otherwise plot and save 22 empty hours. A past end is trimmed
         // the same way; a range up to now keeps now, because sampling goes on until it is saved.
+        if (settings.alwaysRecord.value) return storage.loadRangePreview(startAt, end, sub, trimEnd = endAt != null)
+        val samples = historyStore.samples(sub).filter { it.t in startAt..end }
         val from = samples.minOfOrNull { it.t }?.coerceAtLeast(startAt) ?: startAt
         val to = if (endAt == null) now else samples.maxOfOrNull { it.t }?.coerceAtMost(end) ?: end
         return RangePreview.of(from, to, samples)

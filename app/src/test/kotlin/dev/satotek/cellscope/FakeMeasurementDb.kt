@@ -4,11 +4,13 @@ import dev.satotek.cellscope.data.speed.SpeedResult
 import dev.satotek.cellscope.data.storage.EventRecord
 import dev.satotek.cellscope.data.storage.LastFix
 import dev.satotek.cellscope.data.storage.MeasurementDb
+import dev.satotek.cellscope.data.storage.RangePreview
 import dev.satotek.cellscope.data.storage.RetentionPolicy
 import dev.satotek.cellscope.data.storage.SampleRecord
 import dev.satotek.cellscope.data.storage.SessionKind
 import dev.satotek.cellscope.data.storage.SessionRecord
 import dev.satotek.cellscope.data.storage.SnapshotRecord
+import dev.satotek.cellscope.data.storage.TrackSamples
 import dev.satotek.cellscope.data.storage.VisitMergeResult
 import dev.satotek.cellscope.data.visits.VisitedCell
 import dev.satotek.cellscope.data.visits.VisitedSite
@@ -64,6 +66,25 @@ class FakeMeasurementDb(
                 (includePassive || !s.passive)
         }
         .sortedWith(compareBy<SampleRecord> { it.t }.thenBy { it.id })
+
+    /** Leaves out the thinning, which only saves work. */
+    override fun queryTrackSamples(fromT: Long, toT: Long, subId: Int?, includePassive: Boolean, thinAbove: Int): TrackSamples {
+        val rows = querySamples(fromT, toT, subId, includePassive).map { it.copy(neighbours = emptyList()).toSignalSample() }
+        return TrackSamples(
+            samples = rows,
+            locatedCount = rows.count { it.lat != null && it.lon != null },
+            totalCount = rows.size,
+            meanRsrp = rows.mapNotNull { it.rsrp ?: it.nrRsrp }.takeIf { it.isNotEmpty() }?.average(),
+            cells = querySamples(fromT, toT, subId, includePassive).filter { it.cellId != null }
+                .mapTo(HashSet()) { "${it.mcc}-${it.mnc}:${it.rat.name}:${it.cellId}" },
+        )
+    }
+
+    override fun sampleTimeSpan(fromT: Long, toT: Long, subId: Int): LongRange? =
+        querySamples(fromT, toT, subId).takeIf { it.isNotEmpty() }?.let { it.first().t..it.last().t }
+
+    override fun rangePreview(fromT: Long, toT: Long, subId: Int, buckets: Int): RangePreview =
+        RangePreview.of(fromT, toT, querySamples(fromT, toT, subId).map { it.toSignalSample() }, buckets)
 
     override fun querySessionSamples(session: SessionRecord): List<SampleRecord> =
         RetentionPolicy.selectSessionSamples(samples, session)
@@ -152,8 +173,8 @@ class FakeMeasurementDb(
 
     override fun oldestSampleTime(): Long? = samples.minOfOrNull { it.t }
 
-    override fun unprotectedSampleCount(): Int =
-        samples.count { !RetentionPolicy.isProtected(it.t, it.subId, sessions) }
+    override fun hasUnprotectedSamples(): Boolean =
+        samples.any { !RetentionPolicy.isProtected(it.t, it.subId, sessions) }
 
     override fun deleteOldestUnprotected(limit: Int): Int {
         if (limit <= 0) return 0

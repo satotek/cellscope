@@ -7,7 +7,9 @@ import android.database.sqlite.SQLiteDatabase
 import android.database.sqlite.SQLiteOpenHelper
 import android.database.sqlite.SQLiteStatement
 import androidx.core.database.sqlite.transaction
+import dev.satotek.cellscope.data.map.TrackThinner
 import dev.satotek.cellscope.data.model.NbSample
+import dev.satotek.cellscope.data.model.SignalSample
 import dev.satotek.cellscope.data.speed.SpeedDetail
 import dev.satotek.cellscope.data.speed.SpeedResult
 import dev.satotek.cellscope.data.visits.VisitedCell
@@ -265,6 +267,9 @@ class CellScopeDatabase(context: Context, name: String = DB_NAME) :
         }
     }
 
+    /** Sample counts of closed sessions by id; see [sampleCount]. Guarded by itself. */
+    private val closedCounts = HashMap<Long, SessionRecord>()
+
     override fun insertBatch(samples: List<SampleRecord>, events: List<EventRecord>) {
         if (samples.isEmpty() && events.isEmpty()) return
         val db = writableDatabase
@@ -351,6 +356,20 @@ class CellScopeDatabase(context: Context, name: String = DB_NAME) :
                 }
             }
         }
+        forgetCountsCovering(samples)
+    }
+
+    /**
+     * Backfills and imports can land inside a closed session. Runs after the commit, so a count that
+     * was read before it is dropped here and a later one already sees the new rows.
+     */
+    private fun forgetCountsCovering(samples: List<SampleRecord>) {
+        if (samples.isEmpty()) return
+        val from = samples.minOf { it.t }
+        val to = samples.maxOf { it.t }
+        synchronized(closedCounts) {
+            closedCounts.values.removeAll { it.startT <= to && (it.endT ?: Long.MAX_VALUE) >= from }
+        }
     }
 
     override fun querySamples(
@@ -418,6 +437,135 @@ class CellScopeDatabase(context: Context, name: String = DB_NAME) :
         }
         return out
     }
+
+    override fun sampleTimeSpan(fromT: Long, toT: Long, subId: Int): LongRange? {
+        readableDatabase.rawQuery(
+            "SELECT MIN(t), MAX(t) FROM samples WHERE sub_id = ? AND t >= ? AND t <= ?",
+            arrayOf(subId.toString(), fromT.toString(), toT.toString()),
+        ).use { c ->
+            return if (c.moveToFirst() && !c.isNull(0)) c.getLong(0)..c.getLong(1) else null
+        }
+    }
+
+    override fun rangePreview(fromT: Long, toT: Long, subId: Int, buckets: Int): RangePreview {
+        val db = readableDatabase
+        val span = (toT - fromT).coerceAtLeast(1L)
+        val rangeArgs = arrayOf(subId.toString(), fromT.toString(), toT.toString())
+        val rsrp = arrayOfNulls<Float>(buckets)
+        var count = 0
+        // The numbers are inlined because rawQuery binds text, which would turn off numeric maths.
+        db.rawQuery(
+            """
+            SELECT MIN(${buckets - 1}, CAST((t - $fromT) * 1.0 / $span * $buckets AS INTEGER)) AS b,
+                   COUNT(*), AVG(COALESCE(rsrp, nr_rsrp))
+            FROM samples
+            WHERE sub_id = ? AND t >= ? AND t <= ?
+            GROUP BY b
+            """.trimIndent(),
+            rangeArgs,
+        ).use { c ->
+            while (c.moveToNext()) {
+                count += c.getInt(1)
+                rsrp[c.getInt(0)] = c.optFloat(2)
+            }
+        }
+        // Same rule as HistoryStore.eventOrNull, so only the changes themselves leave SQLite.
+        val changeAt = ArrayList<Float>()
+        db.rawQuery(
+            """
+            SELECT t FROM (
+                SELECT t, id, pci, band, rat,
+                       LAG(pci) OVER w AS prev_pci, LAG(band) OVER w AS prev_band, LAG(rat) OVER w AS prev_rat
+                FROM samples
+                WHERE sub_id = ? AND t >= ? AND t <= ?
+                WINDOW w AS (ORDER BY t, id)
+            )
+            WHERE pci IS NOT NULL AND prev_pci IS NOT NULL
+              AND (pci <> prev_pci OR band IS NOT prev_band OR rat <> prev_rat)
+            ORDER BY t, id
+            """.trimIndent(),
+            rangeArgs,
+        ).use { c ->
+            while (c.moveToNext()) {
+                changeAt.add(((c.getLong(0) - fromT).toFloat() / span).coerceIn(0f, 1f))
+            }
+        }
+        return RangePreview(fromT, toT, sampleCount = count, cellChanges = changeAt.size, rsrp = rsrp.asList(), changeAt = changeAt)
+    }
+
+    override fun queryTrackSamples(
+        fromT: Long,
+        toT: Long,
+        subId: Int?,
+        includePassive: Boolean,
+        thinAbove: Int,
+    ): TrackSamples {
+        val db = readableDatabase
+        val where = buildString {
+            append("t >= $fromT AND t <= $toT")
+            if (subId != null) append(" AND sub_id = $subId")
+            if (!includePassive) append(" AND passive = 0")
+        }
+        var total = 0
+        var located = 0
+        var meanRsrp: Double? = null
+        db.rawQuery("SELECT COUNT(*), COUNT(lat + lon), AVG(COALESCE(rsrp, nr_rsrp)) FROM samples WHERE $where", null).use { c ->
+            if (c.moveToFirst()) {
+                total = c.getInt(0)
+                located = c.getInt(1)
+                meanRsrp = c.optDouble(2)
+            }
+        }
+        val cells = HashSet<String>()
+        db.rawQuery("SELECT DISTINCT mcc, mnc, rat, cell_id FROM samples WHERE $where AND cell_id IS NOT NULL", null).use { c ->
+            while (c.moveToNext()) cells.add("${c.optString(0)}-${c.optString(1)}:${c.optString(2)}:${c.getLong(3)}")
+        }
+        val out = TrackThinner(enabled = total > thinAbove)
+        var lastT = fromT
+        var lastId = -1L
+        while (true) {
+            // Pages, not one long cursor: Android re-runs the query and skips to the row each time a
+            // CursorWindow fills, so the cost of one cursor grows with the square of its length.
+            val read = db.rawQuery(
+                "SELECT $TRACK_COLUMNS, id FROM samples WHERE $where AND t >= $lastT AND (t, id) > ($lastT, $lastId) " +
+                    "ORDER BY t, id LIMIT $TRACK_PAGE_ROWS",
+                null,
+            ).use { c ->
+                while (c.moveToNext()) {
+                    lastT = c.getLong(0)
+                    lastId = c.getLong(20)
+                    out.add(readTrackRow(c))
+                }
+                c.count
+            }
+            if (read < TRACK_PAGE_ROWS) break
+        }
+        return TrackSamples(out.finish(), located, total, meanRsrp, cells)
+    }
+
+    /** Reads [TRACK_COLUMNS]. */
+    private fun readTrackRow(c: Cursor): SignalSample = SampleRecord(
+        t = c.getLong(0),
+        rat = parseRat(c.optString(1)),
+        band = c.optString(2) ?: "—",
+        pci = c.optInt(3),
+        rsrp = c.optInt(4),
+        rsrq = c.optInt(5),
+        sinr = c.optInt(6),
+        nrRsrp = c.optInt(7),
+        nrRsrq = c.optInt(8),
+        nrSinr = c.optInt(9),
+        nrPci = c.optInt(10),
+        rxBps = c.optLong(11),
+        txBps = c.optLong(12),
+        ccLte = c.getInt(13),
+        ccNr = c.getInt(14),
+        rttMs = c.optDouble(15),
+        passive = c.getInt(16) != 0,
+        lat = c.optDouble(17),
+        lon = c.optDouble(18),
+        accM = c.optFloat(19),
+    ).toSignalSample()
 
     override fun querySessionSamples(session: SessionRecord): List<SampleRecord> {
         val end = session.endT ?: Long.MAX_VALUE
@@ -506,13 +654,7 @@ class CellScopeDatabase(context: Context, name: String = DB_NAME) :
         val out = ArrayList<SessionRecord>()
         readableDatabase.rawQuery(
             """
-            SELECT
-                s.id, s.start_t, s.end_t, s.kind, s.name, s.sub_id,
-                (SELECT COUNT(*) FROM samples m
-                 WHERE m.t >= s.start_t
-                   AND (s.end_t IS NULL OR m.t <= s.end_t)
-                   AND ((s.sub_id IS NOT NULL AND m.sub_id = s.sub_id)
-                        OR (s.sub_id IS NULL AND m.passive = 0))) AS cnt
+            SELECT s.id, s.start_t, s.end_t, s.kind, s.name, s.sub_id
             FROM sessions s
             ORDER BY s.start_t DESC, s.id DESC
             """.trimIndent(),
@@ -538,13 +680,7 @@ class CellScopeDatabase(context: Context, name: String = DB_NAME) :
     override fun getSession(id: Long): SessionRecord? {
         readableDatabase.rawQuery(
             """
-            SELECT
-                s.id, s.start_t, s.end_t, s.kind, s.name, s.sub_id,
-                (SELECT COUNT(*) FROM samples m
-                 WHERE m.t >= s.start_t
-                   AND (s.end_t IS NULL OR m.t <= s.end_t)
-                   AND ((s.sub_id IS NOT NULL AND m.sub_id = s.sub_id)
-                        OR (s.sub_id IS NULL AND m.passive = 0))) AS cnt
+            SELECT s.id, s.start_t, s.end_t, s.kind, s.name, s.sub_id
             FROM sessions s
             WHERE s.id = ?
             """.trimIndent(),
@@ -574,13 +710,7 @@ class CellScopeDatabase(context: Context, name: String = DB_NAME) :
         }
         readableDatabase.rawQuery(
             """
-            SELECT
-                s.id, s.start_t, s.end_t, s.kind, s.name, s.sub_id,
-                (SELECT COUNT(*) FROM samples m
-                 WHERE m.t >= s.start_t
-                   AND (s.end_t IS NULL OR m.t <= s.end_t)
-                   AND ((s.sub_id IS NOT NULL AND m.sub_id = s.sub_id)
-                        OR (s.sub_id IS NULL AND m.passive = 0))) AS cnt
+            SELECT s.id, s.start_t, s.end_t, s.kind, s.name, s.sub_id
             FROM sessions s
             WHERE $where
             LIMIT 1
@@ -606,6 +736,7 @@ class CellScopeDatabase(context: Context, name: String = DB_NAME) :
                 stmt.close()
             }
         }
+        synchronized(closedCounts) { closedCounts.keys.removeAll(ids.toSet()) }
     }
 
     override fun pruneOlderThan(cutoffT: Long): Int {
@@ -661,13 +792,12 @@ class CellScopeDatabase(context: Context, name: String = DB_NAME) :
         }
     }
 
-    override fun unprotectedSampleCount(): Int {
+    override fun hasUnprotectedSamples(): Boolean {
+        // Newest first: with always-record on, the latest rows are the likeliest to be outside a session.
         readableDatabase.rawQuery(
-            "SELECT COUNT(*) FROM samples WHERE NOT EXISTS ($SESSION_PROTECTS_SAMPLE)",
+            "SELECT 1 FROM samples WHERE NOT EXISTS ($SESSION_PROTECTS_SAMPLE) ORDER BY t DESC LIMIT 1",
             null,
-        ).use { c ->
-            return if (c.moveToFirst()) c.getInt(0) else 0
-        }
+        ).use { c -> return c.moveToFirst() }
     }
 
     override fun deleteOldestUnprotected(limit: Int): Int {
@@ -1257,6 +1387,22 @@ class CellScopeDatabase(context: Context, name: String = DB_NAME) :
         neighbours = neighbours,
     )
 
+    /**
+     * Sample count of [s]. Counting walks the session's whole range, and the list is refreshed after
+     * every write while the logs are open, so closed sessions are counted once per process: retention
+     * never deletes their rows, and [forgetCountsCovering] handles late inserts.
+     */
+    private fun sampleCount(s: SessionRecord): Int = synchronized(closedCounts) {
+        closedCounts[s.id]?.let { if (it.startT == s.startT && it.endT == s.endT && it.subId == s.subId) return it.sampleCount }
+        val where = if (s.subId != null) "sub_id = ${s.subId}" else "passive = 0"
+        val count = readableDatabase.rawQuery(
+            "SELECT COUNT(*) FROM samples WHERE t >= ? AND t <= ? AND $where",
+            arrayOf(s.startT.toString(), (s.endT ?: Long.MAX_VALUE).toString()),
+        ).use { c -> if (c.moveToFirst()) c.getInt(0) else 0 }
+        if (s.endT != null) closedCounts[s.id] = s.copy(sampleCount = count)
+        count
+    }
+
     private fun readSessionRow(c: Cursor): SessionRecord = SessionRecord(
         id = c.getLong(0),
         startT = c.getLong(1),
@@ -1264,8 +1410,7 @@ class CellScopeDatabase(context: Context, name: String = DB_NAME) :
         kind = SessionKind.fromDb(c.optString(3)),
         name = c.getString(4),
         subId = c.optInt(5),
-        sampleCount = c.getInt(6),
-    )
+    ).let { it.copy(sampleCount = sampleCount(it)) }
 
     private fun SQLiteStatement.bindOptInt(idx: Int, v: Int?) {
         if (v != null) bindLong(idx, v.toLong()) else bindNull(idx)
@@ -1312,6 +1457,13 @@ class CellScopeDatabase(context: Context, name: String = DB_NAME) :
                 "s.band, s.dl_mhz, s.bw_khz, s.rsrp, s.rsrq, s.sinr, s.cqi, s.ta, s.level, " +
                 "s.nr_rsrp, s.nr_rsrq, s.nr_sinr, s.nr_pci, s.cc_lte, s.cc_nr, s.rx_bps, s.tx_bps, " +
                 "s.rtt_ms, s.lat, s.lon, s.acc_m"
+
+        private const val TRACK_COLUMNS =
+            "t, rat, band, pci, rsrp, rsrq, sinr, nr_rsrp, nr_rsrq, nr_sinr, nr_pci, rx_bps, tx_bps, " +
+                "cc_lte, cc_nr, rtt_ms, passive, lat, lon, acc_m"
+
+        /** Fits one 2 MB CursorWindow at 21 columns of 16 bytes plus the two short strings. */
+        private const val TRACK_PAGE_ROWS = 4_000
 
         private const val INSERT_SAMPLE_SQL =
             "INSERT INTO samples (" +

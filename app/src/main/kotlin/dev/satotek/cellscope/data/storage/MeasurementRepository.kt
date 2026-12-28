@@ -351,40 +351,52 @@ class MeasurementRepository(
     ): TrackRangeResult = withContext(ioDispatcher) {
         val rows = dbMutex.withLock {
             flushLocked()
-            if (subId != null) {
-                db.querySamples(fromT, toT, subId = subId, includePassive = true)
-            } else {
-                val active = db.querySamples(fromT, toT, subId = null, includePassive = false)
-                active.ifEmpty { db.querySamples(fromT, toT, subId = null, includePassive = true) }
-            }
+            trackSamplesLocked(fromT, toT, subId, maxPoints)
         }
         buildTrackRange(rows, maxPoints)
     }
 
-    /** Every sample in [[fromT], [toT]] for [subId], located or not, for previews that plot signal over time. */
-    suspend fun loadRangeSamples(fromT: Long, toT: Long, subId: Int): List<SignalSample> = withContext(ioDispatcher) {
+    /**
+     * Preview of [subId] in [[fromT], [toT]], starting at its first measurement there. The end is
+     * trimmed to the last one only with [trimEnd].
+     */
+    suspend fun loadRangePreview(fromT: Long, toT: Long, subId: Int, trimEnd: Boolean): RangePreview = withContext(ioDispatcher) {
         dbMutex.withLock {
             flushLocked()
-            db.querySamples(fromT, toT, subId = subId, includePassive = true)
-        }.map { it.toSignalSample() }
+            val span = db.sampleTimeSpan(fromT, toT, subId)
+            db.rangePreview(span?.first ?: fromT, if (trimEnd) span?.last ?: toT else toT, subId)
+        }
     }
 
-    /** Loads a saved or active session's track on [ioDispatcher], downsampling if above [maxPoints]. */
+    /**
+     * Loads a saved or active session's track on [ioDispatcher], or only its part inside [within],
+     * downsampling if above [maxPoints].
+     */
     suspend fun loadSessionTrack(
         sessionId: Long,
         maxPoints: Int = TrackDownsampler.DEFAULT_MAX_POINTS,
+        within: LongRange? = null,
     ): Pair<SessionRecord, TrackRangeResult> = withContext(ioDispatcher) {
         val (session, rows) = dbMutex.withLock {
             flushLocked()
             val sess = db.getSession(sessionId)
                 ?: throw IllegalArgumentException("Session $sessionId not found")
-            sess to db.querySessionSamples(sess)
+            val from = maxOf(sess.startT, within?.first ?: Long.MIN_VALUE)
+            val to = minOf(sess.endT ?: Long.MAX_VALUE, within?.last ?: Long.MAX_VALUE)
+            sess to trackSamplesLocked(from, to, sess.subId, maxPoints)
         }
         session to buildTrackRange(rows, maxPoints)
     }
 
-    private fun buildTrackRange(rows: List<SampleRecord>, maxPoints: Int): TrackRangeResult {
-        val allSamples = rows.map { it.toSignalSample() }
+    /** The rows of [MeasurementDb.querySessionSamples]: without a [subId], standby SIMs only when nothing else is there. */
+    private fun trackSamplesLocked(fromT: Long, toT: Long, subId: Int?, maxPoints: Int): TrackSamples {
+        val active = db.queryTrackSamples(fromT, toT, subId, includePassive = subId != null, thinAbove = maxPoints)
+        if (subId != null || active.samples.isNotEmpty()) return active
+        return db.queryTrackSamples(fromT, toT, subId = null, includePassive = true, thinAbove = maxPoints)
+    }
+
+    private fun buildTrackRange(rows: TrackSamples, maxPoints: Int): TrackRangeResult {
+        val allSamples = rows.samples
         val events = HistoryStore.eventsFrom(allSamples)
         val located = allSamples.filter { it.lat?.isFinite() == true && it.lon?.isFinite() == true }
         val eventTs = events.mapTo(HashSet(events.size)) { it.t }
@@ -393,7 +405,10 @@ class MeasurementRepository(
             samples = kept,
             points = Track.points(kept),
             events = events,
-            totalLocatedCount = located.size,
+            totalLocatedCount = rows.locatedCount,
+            sampleCount = rows.totalCount,
+            meanRsrp = rows.meanRsrp,
+            cells = rows.cells,
         )
     }
 
@@ -600,8 +615,7 @@ class MeasurementRepository(
         deleted += sizeDeleted
         val dbBytes = db.databaseSizeBytes()
         val snapBytes = currentSnapshotImagesBytes()
-        val unprotected = db.unprotectedSampleCount()
-        lastPruneSessionsExceedCap = dbBytes > cap && unprotected == 0
+        lastPruneSessionsExceedCap = dbBytes > cap && !db.hasUnprotectedSamples()
         _sessions.value = db.listSessions()
         _storageUsage.value = StorageUsage(
             totalBytes = dbBytes + snapBytes,
@@ -618,10 +632,9 @@ class MeasurementRepository(
         val dbBytes = db.databaseSizeBytes()
         val snapBytes = currentSnapshotImagesBytes()
         val cap = sizeCapBytes
-        val unprotected = db.unprotectedSampleCount()
         lastPruneSessionsExceedCap = when {
             dbBytes <= cap -> false
-            unprotected == 0 -> true
+            !db.hasUnprotectedSamples() -> true
             else -> lastPruneSessionsExceedCap
         }
         val usage = StorageUsage(
@@ -668,6 +681,10 @@ data class TrackRangeResult(
     val points: List<TrackPoint>,
     val events: List<CellEvent>,
     val totalLocatedCount: Int,
+    val sampleCount: Int,
+    val meanRsrp: Double?,
+    /** Serving cells of the range as "plmn:rat:cellId". */
+    val cells: Set<String>,
 )
 
 /** Result of importing a parsed log file into SQLite as a verified session. */

@@ -1,5 +1,7 @@
 package dev.satotek.cellscope.data.storage
 
+import dev.satotek.cellscope.data.map.TrackThinner
+import dev.satotek.cellscope.data.model.SignalSample
 import dev.satotek.cellscope.data.speed.SpeedResult
 import dev.satotek.cellscope.data.visits.VisitedCell
 import dev.satotek.cellscope.data.visits.VisitedSite
@@ -24,6 +26,19 @@ interface MeasurementDb {
         subId: Int? = null,
         includePassive: Boolean = true,
     ): List<SampleRecord>
+
+    /**
+     * Samples of a range for drawing its track, in the order of [querySamples] but without
+     * neighbours, which outnumber the samples several times over and are not drawn. Above
+     * [thinAbove] rows they go through [TrackThinner].
+     */
+    fun queryTrackSamples(fromT: Long, toT: Long, subId: Int?, includePassive: Boolean, thinAbove: Int): TrackSamples
+
+    /** First and last sample time of [subId] in [[fromT], [toT]], or null when it has none there. */
+    fun sampleTimeSpan(fromT: Long, toT: Long, subId: Int): LongRange?
+
+    /** [RangePreview.of] over the samples of [subId] in [[fromT], [toT]], without loading them. */
+    fun rangePreview(fromT: Long, toT: Long, subId: Int, buckets: Int = RangePreview.BUCKETS): RangePreview
 
     /** Loads samples belonging to [session] for replay or export, ordered by `(t ASC, id ASC)`. */
     fun querySessionSamples(session: SessionRecord): List<SampleRecord>
@@ -79,8 +94,8 @@ interface MeasurementDb {
     /** Timestamp of the oldest row in `samples`, or null when the table is empty. */
     fun oldestSampleTime(): Long?
 
-    /** Number of sample rows currently outside every session. */
-    fun unprotectedSampleCount(): Int
+    /** Whether any sample row is outside every session. */
+    fun hasUnprotectedSamples(): Boolean
 
     /**
      * Deletes up to [limit] oldest samples outside any session (and unprotected events up to the
@@ -154,3 +169,15 @@ interface MeasurementDb {
     /** Deletes snapshot catalogue entries matching [filePaths]. Returns removed row count. */
     fun deleteSnapshotsByPaths(filePaths: Collection<String>): Int
 }
+
+/**
+ * Result of [MeasurementDb.queryTrackSamples]. The counts and [meanRsrp] are taken before thinning,
+ * and [cells] names every serving cell of the range as "plmn:rat:cellId", the key of a visited cell.
+ */
+data class TrackSamples(
+    val samples: List<SignalSample>,
+    val locatedCount: Int,
+    val totalCount: Int,
+    val meanRsrp: Double?,
+    val cells: Set<String>,
+)
